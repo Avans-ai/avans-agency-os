@@ -284,34 +284,34 @@ select tests.ok(not has_table_privilege('anon', 'public.client_financials', 'SEL
 
 select tests.login('11111111-0000-0000-0000-000000000002');
 select tests.ok((select monthly_fee = 1000 from public.client_financials), 'el socio ve el fee de su organización');
-select tests.ok(tests.rows($select 1 from public.audit_events where table_name = 'client_financials' and new_data->>'monthly_fee' is not null$) = 1,
+select tests.ok(tests.rows($$select 1 from public.audit_events where table_name = 'client_financials' and new_data->>'monthly_fee' is not null$$) = 1,
   'el socio ve la auditoría financiera');
-select tests.ok(tests.affected($update public.client_financials set margin_percent = 30$) = 1, 'el socio puede actualizar el margen');
+select tests.ok(tests.affected($$update public.client_financials set margin_percent = 30$$) = 1, 'el socio puede actualizar el margen');
 select tests.logout();
 
 select tests.login('11111111-0000-0000-0000-000000000003');
-select tests.ok(tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+select tests.ok(tests.rows($$select 1 from public.audit_events where table_name = 'client_financials'$$) = 0,
   'el PM asignado tampoco ve los importes históricos en auditoría');
 select tests.logout();
 
 select tests.login('11111111-0000-0000-0000-000000000001');
 select tests.ok(tests.rows('select 1 from public.client_financials') = 0 and
-  tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+  tests.rows($$select 1 from public.audit_events where table_name = 'client_financials'$$) = 0,
   'un administrador sin rol de socio queda fuera de ambos accesos financieros');
-select tests.ok(tests.rows($select 1 from public.audit_events where table_name = 'tasks'$) > 0,
+select tests.ok(tests.rows($$select 1 from public.audit_events where table_name = 'tasks'$$) > 0,
   'el administrador conserva la auditoría operativa');
 select tests.logout();
 
 update public.organization_members set role = 'gerencia' where user_id = '11111111-0000-0000-0000-000000000007';
 select tests.login('11111111-0000-0000-0000-000000000007');
 select tests.ok(tests.rows('select 1 from public.client_financials') = 0 and
-  tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+  tests.rows($$select 1 from public.audit_events where table_name = 'client_financials'$$) = 0,
   'gerencia conserva su alcance operativo sin acceso financiero');
 select tests.logout();
 update public.organization_members set role = 'finance' where user_id = '11111111-0000-0000-0000-000000000007';
 select tests.login('11111111-0000-0000-0000-000000000007');
 select tests.ok(tests.rows('select 1 from public.client_financials') = 0 and
-  tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+  tests.rows($$select 1 from public.audit_events where table_name = 'client_financials'$$) = 0,
   'el rol heredado de finanzas no habilita importes ni auditoría financiera');
 select tests.logout();
 \endif
