@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { authMode, isInternalEmail, isPublicPath, LOGIN_MESSAGES } from "../lib/auth/config";
 import { interfaceRoleFor, isMemberRole, MEMBER_ROLES } from "../lib/auth/roles";
-import { canEditService, canManageClient, canReadClient, canReadService, primaryRole, type AuthContext } from "../lib/auth/authorize";
+import { canReadAvansFinancials, canEditService, canManageClient, canReadClient, canReadService, primaryRole, type AuthContext } from "../lib/auth/authorize";
 
 /* Autenticación y autorización del servidor (modelo puro). La RLS de Postgres se
  * prueba aparte con scripts/db/test-rls.sh; estos casos deben coincidir con ella. */
@@ -96,4 +96,15 @@ test("external roles: client reads its account but never edits; provider edits o
 test("primary role picks the widest membership", () => {
   expect(primaryRole(ctx([{ organizationId: OTHER, role: "cliente" }, { organizationId: ORG, role: "socio" }]))).toBe("socio");
   expect(primaryRole(ctx([]))).toBeNull();
+});
+
+test("only the Avans partner membership unlocks client financials", () => {
+  for (const role of MEMBER_ROLES) {
+    const c = ctx([{ organizationId: ORG, organizationSlug: "avans", role }]);
+    expect(canReadAvansFinancials(c)).toBe(role === "socio");
+  }
+  expect(canReadAvansFinancials(ctx([
+    { organizationId: OTHER, organizationSlug: "otra-agencia", role: "socio" },
+    { organizationId: ORG, organizationSlug: "avans", role: "admin" },
+  ]))).toBe(false);
 });

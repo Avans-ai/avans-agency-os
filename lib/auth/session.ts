@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "../supabase/server";
 import { authMode, isInternalEmail } from "./config";
 import { interfaceRoleFor, isMemberRole, MEMBER_ROLE_LABELS } from "./roles";
-import { primaryRole, type AuthContext } from "./authorize";
+import { canReadAvansFinancials, primaryRole, type AuthContext } from "./authorize";
 import type { PreviewRole } from "../../app/v2/os/preview-roles";
 
 export async function getAuthContext(): Promise<AuthContext | null> {
@@ -17,7 +17,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   const user = data.user;
 
   const [members, assignments, profile] = await Promise.all([
-    supabase.from("organization_members").select("organization_id, role").eq("user_id", user.id),
+    supabase.from("organization_members").select("organization_id, role, organization:organizations(slug)").eq("user_id", user.id),
     supabase.from("client_assignments").select("organization_id, client_id, service_id, can_manage, can_edit, active").eq("user_id", user.id),
     supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle(),
   ]);
@@ -31,7 +31,10 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     name: (profile.data?.full_name as string | null | undefined) ?? null,
     memberships: (members.data ?? [])
       .filter((row) => isMemberRole(row.role))
-      .map((row) => ({ organizationId: String(row.organization_id), role: row.role })),
+      .map((row) => {
+        const org = Array.isArray(row.organization) ? row.organization[0] : row.organization;
+        return { organizationId: String(row.organization_id), organizationSlug: org?.slug ?? null, role: row.role };
+      }),
     assignments: (assignments.data ?? []).map((row) => ({
       organizationId: String(row.organization_id),
       clientId: String(row.client_id),
@@ -50,6 +53,7 @@ export type ShellIdentity = {
   roleLabel: string;
   interfaceRole: PreviewRole;
   internal: boolean;
+  canReadClientFinancials: boolean;
 };
 
 /** Identidad para la interfaz. null en modo preview (no toca cookies: la preview sigue estática). */
@@ -68,6 +72,7 @@ export async function getShellIdentity(): Promise<ShellIdentity | null> {
     // Sin membresía: la vista más restringida (la RLS no le devuelve datos de todos modos).
     interfaceRole: role ? interfaceRoleFor(role) : "client",
     internal: isInternalEmail(ctx.email),
+    canReadClientFinancials: canReadAvansFinancials(ctx),
   };
 }
 

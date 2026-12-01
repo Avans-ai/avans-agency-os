@@ -54,7 +54,11 @@ create or replace function storage.foldername(name text) returns text[] language
 $$;
 grant execute on function storage.foldername(text) to anon, authenticated, service_role;
 
--- Supabase otorga por defecto privilegios sobre public a los roles de API.
+-- Un proyecto anterior a octubre de 2026 podía otorgar privilegios implícitos.
+-- La segunda instalación usa únicamente los GRANT de las migraciones.
+\if :{?modern_api_defaults}
+\else
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+\endif

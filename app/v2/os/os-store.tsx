@@ -130,6 +130,7 @@ export type OsIdentity = {
   roleLabel: string;
   interfaceRole: PreviewRole;
   internal: boolean;
+  canReadClientFinancials?: boolean;
 };
 
 type Store = {

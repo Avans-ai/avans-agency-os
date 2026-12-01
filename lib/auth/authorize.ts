@@ -3,7 +3,7 @@
  * interfaz; la decisión final siempre la toma la RLS de Postgres. Pura y testeable. */
 import { isExternal, isLeadership, type MemberRole } from "./roles";
 
-export type Membership = { organizationId: string; role: MemberRole };
+export type Membership = { organizationId: string; organizationSlug?: string | null; role: MemberRole };
 export type Assignment = {
   organizationId: string;
   clientId: string;
@@ -24,6 +24,11 @@ const normalizeService = (serviceId: string | null | undefined) => serviceId?.tr
 
 export function roleIn(ctx: AuthContext, organizationId: string): MemberRole | null {
   return ctx.memberships.find((m) => m.organizationId === organizationId)?.role ?? null;
+}
+
+/** The client directory belongs to the Avans organization, even for users with multiple memberships. */
+export function canReadAvansFinancials(ctx: AuthContext) {
+  return ctx.memberships.some((member) => member.organizationSlug === "avans" && member.role === "socio");
 }
 
 function activeAssignments(ctx: AuthContext, organizationId: string, clientId: string) {

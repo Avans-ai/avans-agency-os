@@ -69,21 +69,6 @@ begin
 end;
 $$;
 
-create or replace function public.is_org_member(target_organization_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1
-    from public.organization_members om
-    where om.organization_id = target_organization_id
-      and om.user_id = auth.uid()
-  );
-$$;
-
 -- Core tables
 create table public.organizations (
   id uuid primary key default gen_random_uuid(),
@@ -112,6 +97,21 @@ create table public.organization_members (
   updated_at timestamptz not null default now(),
   unique (organization_id, user_id)
 );
+
+create or replace function public.is_org_member(target_organization_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.organization_members om
+    where om.organization_id = target_organization_id
+      and om.user_id = auth.uid()
+  );
+$$;
 
 create table public.clients (
   id uuid primary key default gen_random_uuid(),
