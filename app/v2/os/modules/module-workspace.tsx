@@ -17,7 +17,7 @@ import { BackButton } from "../navigation/back";
 import { ActivateDemoModuleButton } from "../screens/service-modules-dialog";
 import { CollectionView, useWorkItems } from "./collection-view";
 import { collectionDef, moduleCollections, primaryWorkCollection } from "./collections";
-import { AxesSection, CalendarSection, CONTENT_LEGACY_SECTIONS, CONTENT_OPERATION_SECTIONS, ContentResultsSection, ContentSummary, IdeasSection, PiecesSection, PlansSection } from "./content";
+import { AxesSection, CalendarSection, CONTENT_LEGACY_SECTIONS, CONTENT_OPERATION_SECTIONS, ContentResultsSection, ContentSummary, ContentValidations, IdeasSection, PiecesSection, PlansSection } from "./content";
 import { BrandSummary, DesignLibrarySection, DesignOperationSection, DesignRequestsSection } from "./design-workspace";
 import { DesignGuidelines } from "./design-guidelines";
 import { ServiceGuidelines } from "./service-guidelines";
@@ -56,7 +56,7 @@ export function moduleSections(serviceId: ServiceId): Section[] {
       ];
     case "contenidos":
       // Operación mensual concentrada en el Plan de contenidos y el Calendario (herramienta principal).
-      return [...CONTENT_OPERATION_SECTIONS, ...COMMON_TAIL];
+      return [...CONTENT_OPERATION_SECTIONS];
     case "diseno-marca":
       return [
         { id: "resumen", label: "Resumen" },
@@ -112,6 +112,7 @@ function collectionSection(ctx: Ctx, collection: string) {
 function renderSection(section: string, ctx: Ctx): ReactNode {
   const { client, serviceId, editable, go, params } = ctx;
   if (section === "tareas") return ctx.tasksBoard;
+  if (section === "aprobaciones" && serviceId === "contenidos") return <ContentValidations client={client} />;
   if (section === "aprobaciones") return (
     <div className={m.stack}>
       <DeliverablesSection client={client} serviceId={serviceId} />

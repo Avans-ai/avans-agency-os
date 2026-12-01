@@ -13,7 +13,6 @@ import { canEditService, canManageClient, isArchivedTask, serviceForTask, TASK_A
 import { TASK_STATUSES, serviceCatalog, serviceLabel, type OsClient, type OsTask, type Priority } from "../os-data";
 import { useOsStore } from "../os-store";
 import { useLocalStorageState } from "../local-persistence";
-import { previewActor } from "../preview-roles";
 import { dueLabel, getProject } from "../selectors";
 import { serviceHref } from "../service-workspace-data";
 import { moduleTaskHref, NewTaskModal, TaskSidePanel } from "../task-blocks";
@@ -21,7 +20,7 @@ import { ReturnLink } from "../navigation/back";
 import { filterTasks, ownersOf, TaskFilterBar, TasksByOwner, useTaskFilters } from "../task-lists";
 import { REMINDERS_NOTE, taskOrigin } from "../workflow-tasks";
 import { Avatar, Badge, buttonClass, OSDue, OSEmptyState, OSPriority } from "../ui";
-import { dueSortKey, generatePeriodicTasks, isProcedureTask, PROCEDURE_ROLE_LABEL, procedureRows, PROCEDURES_DEMO_LABEL, PROCEDURES_DEMO_NOTE, shortIsoDate } from "../procedures-periodic";
+import { dueSortKey, isProcedureTask, shortIsoDate } from "../procedures-periodic";
 import s from "../os.module.css";
 import d from "./director-update.module.css";
 import m from "../modules/modules.module.css";
@@ -60,7 +59,7 @@ const CLIENT_DEFAULTS = {};
 type Group = { id: string; title: string; subtitle: string; tasks: OsTask[]; href?: string; hrefLabel?: string; inactive?: boolean; person?: string };
 
 export function ClientTasksWorkspace({ client }: { client: OsClient }) {
-  const { tasks, role, servicesOf, commitTasks, notify, localHydrated } = useOsStore();
+  const { tasks, role, servicesOf } = useOsStore();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -87,8 +86,6 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
   const canCreate = canManageClient(role, client.slug) && activeIds.some((serviceId) => canEditService(role, client.slug, serviceId));
   const selected = all.find((task) => task.id === params.get("task"));
   const now = new Date().toISOString();
-  const rows = procedureRows(client, activeIds, all, now);
-  const pendingProcedures = rows.filter((row) => !row.task).length;
 
   const visible = filterTasks(archived ? archivedTasks : current, filters, now).filter((task) => project === "todos" || task.projectSlug === project).sort(compareTasks(sort));
 
@@ -114,17 +111,6 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
     const qs = next.toString();
     router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false });
   }
-  function generate() {
-    if (!canCreate || !localHydrated) return;
-    const at = new Date().toISOString();
-    const actor = previewActor(role);
-    const preview = generatePeriodicTasks(client, activeIds, tasks, actor, at);
-    if (!preview.created.length) { notify("Las tareas periódicas de este período ya están generadas: no se duplicaron."); return; }
-    let created = 0;
-    const ok = commitTasks((latest) => { const result = generatePeriodicTasks(client, activeIds, latest, actor, at); created = result.created.length; return result.tasks; }, [], preview.notifications);
-    if (ok) notify(created ? `${created} ${created === 1 ? "tarea periódica generada y asignada" : "tareas periódicas generadas y asignadas"} · guardado en este navegador` : "Las tareas periódicas ya estaban generadas.", "success");
-  }
-
   const card = (task: OsTask) => {
     const serviceId = serviceForTask(task);
     const origin = originOf(task);
@@ -279,27 +265,9 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
           <div className={m.panelFoot}>Guardado en este navegador: sin sincronización entre usuarios. Las tareas completadas se archivan a los {TASK_ARCHIVE_AFTER_DAYS} días. Avisos: al asignarse una tarea y cuando se acerca su vencimiento (campana de notificaciones). {REMINDERS_NOTE}</div>
         </section>
 
-        <>
-          <Panel title="Procedimientos periódicos" id="tasks-procedures" description="Tareas que el sistema crea a partir de los procedimientos del manual, una por período y sin duplicados." actions={<><span className={t.demoTag}>{PROCEDURES_DEMO_LABEL}</span><button type="button" className={buttonClass("secondary", true)} onClick={generate} disabled={!canCreate || !localHydrated} title={!canCreate ? "Solo el PM o el administrador generan tareas periódicas" : undefined}>Generar tareas periódicas</button></>} footer={<>{PROCEDURES_DEMO_NOTE} {pendingProcedures ? `${pendingProcedures} pendientes de generar para el próximo período.` : "Todas las del próximo período ya están generadas."}</>}>
-            {rows.length ? (
-              <div className={t.procedures}>
-                {rows.map((row) => (
-                  <div className={t.procRow} key={row.procedure.id} data-procedure={row.procedure.id}>
-                    <div><strong>{row.procedure.title}</strong><small>{serviceLabel(row.procedure.serviceId)} · {row.procedure.frequency === "semanal" ? "Semanal" : "Mensual"} · {row.occurrence.periodLabel}</small></div>
-                    <div><span className={t.chip}>{PROCEDURE_ROLE_LABEL[row.procedure.ownerRole]}</span> <small style={{ display: "inline" }}>{row.owner}</small></div>
-                    <div className={t.procState}>
-                      <small>Vence {shortIsoDate(row.occurrence.due)}</small>
-                      {row.task ? <ReturnLink className={s.link} href={moduleTaskHref(row.task)}>Tarea generada</ReturnLink> : <Badge tone="stone">Pendiente de generar</Badge>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : <div className={m.panelBody}><p className={s.cellSub} style={{ margin: 0 }}>Activá módulos de servicio para ver sus procedimientos.</p></div>}
-          </Panel>
-          <Panel title={`Bloqueos · ${blocked.length}`} id="tasks-blocked" description="Qué frena a cada módulo">
-            {blocked.length ? <div className={m.rows}>{blocked.map((task) => <div className={m.markRow} key={task.id}><i className={m.mark} data-tone="error" /><div><ReturnLink className={m.rowLink} href={moduleTaskHref(task)}>{task.title}</ReturnLink><small>{serviceLabel(serviceForTask(task))} · {task.blocked} · {task.id}</small></div><span className={s.cellSub}>{task.owner}</span></div>)}</div> : <div className={m.panelBody}><p className={s.cellSub} style={{ margin: 0 }}>Sin bloqueos activos.</p></div>}
-          </Panel>
-        </>
+        <Panel title={`Bloqueos · ${blocked.length}`} id="tasks-blocked" description="Qué frena a cada módulo">
+          {blocked.length ? <div className={m.rows}>{blocked.map((task) => <div className={m.markRow} key={task.id}><i className={m.mark} data-tone="error" /><div><ReturnLink className={m.rowLink} href={moduleTaskHref(task)}>{task.title}</ReturnLink><small>{serviceLabel(serviceForTask(task))} · {task.blocked} · {task.id}</small></div><span className={s.cellSub}>{task.owner}</span></div>)}</div> : <div className={m.panelBody}><p className={s.cellSub} style={{ margin: 0 }}>Sin bloqueos activos.</p></div>}
+        </Panel>
         {!canCreate ? <p className={s.demoNote}>Tu rol puede visualizar todas las tareas, pero solo modifica módulos permitidos de clientes asignados. Los permisos son visuales: todavía no se aplican en servidor.</p> : null}
       </div>
 

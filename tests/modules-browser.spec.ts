@@ -206,13 +206,16 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   const errors = errorsOf(page);
   await page.goto("/v2/clientes/epsa/contenido");
   const contentNav = sectionNav(page, "Contenidos");
-  for (const label of ["Plan de contenidos", "Calendario", "Tareas", "Resultados", "Aprobaciones y seguimiento"]) {
+  for (const label of ["Plan de contenidos", "Calendario", "Tareas", "Resultados", "Validaciones"]) {
     await expect(contentNav.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
   }
   await expect(page.getByRole("navigation", { name: "Áreas de Contenidos" }).getByRole("link")).toHaveText(["Lineamientos", "Operación mensual"]);
   await contentNav.getByRole("link", { name: "Calendario" }).click();
   await expect(page.getByRole("grid", { name: /Calendario editorial · noviembre de 2026/i })).toBeVisible();
-  await page.getByRole("button", { name: /Teaser del lanzamiento Line Up/ }).click();
+  await contentNav.getByRole("link", { name: "Validaciones", exact: true }).click();
+  const validations = page.getByRole("region", { name: "Piezas pendientes de validación" });
+  await expect(page.getByRole("heading", { name: "Historial del módulo" })).toHaveCount(0);
+  await validations.getByRole("link", { name: "Teaser del lanzamiento Line Up" }).click();
   const panel = page.getByRole("dialog", { name: "Contenido: Teaser del lanzamiento Line Up", exact: true });
   // A legacy approval stays an approval, never an implicit scheduled publication.
   await expect(panel.getByText("Aprobación final del cliente", { exact: true }).first()).toBeVisible();
@@ -237,6 +240,9 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   expect(persistedPiece.values).toMatchObject({ copy: "Algo nuevo llega a la línea técnica.", estado: "Programado", version: "v3", archivoDiseno: "https://example.com/line-up-v3.pdf" });
   expect(JSON.parse(persistedPiece.values.contentTransitions).map((entry: { to: string }) => entry.to)).toEqual(["Ajustes", "Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado"]);
   await page.keyboard.press("Escape");
+  await expect(validations).toBeVisible();
+  await expect(validations.getByRole("link", { name: "Teaser del lanzamiento Line Up" })).toHaveCount(0);
+  await contentNav.getByRole("link", { name: "Calendario" }).click();
   await page.getByRole("group", { name: "Vista del calendario" }).getByRole("button", { name: "Semana" }).click();
   await expect(page.getByText(/Semana del/)).toBeVisible();
 

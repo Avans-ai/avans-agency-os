@@ -68,36 +68,14 @@ test("tasks: grouped by person by default, by module, list sorted by priority or
   expect(errors).toEqual([]);
 });
 
-test("periodic procedures generate one task per period, idempotent, with assignment notice and client isolation", async ({ page }) => {
-  const errors = errorsOf(page);
-  await page.goto("/v2/clientes/epsa/tareas");
-  const panel = page.getByRole("region", { name: "Procedimientos periódicos" });
-  await expect(panel).toContainText("Procedimientos de demostración");
-  await expect(panel.getByText("Pendiente de generar")).toHaveCount(6);
-  await panel.getByRole("button", { name: "Generar tareas periódicas" }).click();
-  await expect(panel.getByRole("link", { name: "Tarea generada" })).toHaveCount(6);
-  const first = await workspace(page);
-  const generated = first.tasks.filter((task: { id: string }) => task.id.startsWith("PROC-epsa-"));
-  expect(generated).toHaveLength(6);
-  expect(first.notifications.filter((item: { kind: string; taskId: string }) => item.kind === "assignment" && item.taskId.startsWith("PROC-epsa-"))).toHaveLength(6);
-  await expect(page.locator(`[data-task-id="${generated[0].id}"]`)).toHaveCount(1);
-  await expect(page.getByText("Procedimiento periódico").first()).toBeVisible();
-
-  await panel.getByRole("button", { name: "Generar tareas periódicas" }).click();
-  await page.reload();
-  await page.getByRole("region", { name: "Procedimientos periódicos" }).getByRole("button", { name: "Generar tareas periódicas" }).click();
-  const second = await workspace(page);
-  expect(second.tasks.filter((task: { id: string }) => task.id.startsWith("PROC-epsa-"))).toHaveLength(6);
-  expect(second.notifications).toHaveLength(first.notifications.length);
-
-  await page.goto("/v2/clientes/aca/tareas");
-  await expect(page.locator('[data-task-id^="PROC-epsa-"]')).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Procedimientos periódicos" }).getByText("Pendiente de generar")).toHaveCount(4);
-
-  // Un rol sin gestión de la cuenta no genera tareas.
-  await setRole(page, "Diseñador");
-  await expect(page.getByRole("button", { name: "Generar tareas periódicas" })).toBeDisabled();
-  expect(errors).toEqual([]);
+test("client tasks keep the task list and blockers without the periodic generator", async ({ page }) => {
+  for (const slug of ["aca", "epsa"]) {
+    await page.goto(`/v2/clientes/${slug}/tareas`);
+    await expect(page.getByRole("region", { name: "Tareas de la cuenta" })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Bloqueos ·/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Procedimientos periódicos" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Generar tareas periódicas" })).toHaveCount(0);
+  }
 });
 
 test("Plan de contenidos is a read-only consultation of the Plan with previous notes preserved and proposable", async ({ page }) => {

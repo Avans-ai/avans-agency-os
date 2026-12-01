@@ -10,7 +10,7 @@
  * CalendarSection) siguen exportados como alias para los enlaces y secciones existentes. */
 import type { OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
-import { useReturnNavigation } from "../navigation/back";
+import { ReturnLink, useReturnNavigation } from "../navigation/back";
 import { serviceHref } from "../service-workspace-data";
 import { buttonClass } from "../ui";
 import { ContentReportView } from "../reports/report-views";
@@ -21,7 +21,7 @@ import { ContentCalendarSection } from "./content-calendar";
 import { pieceHref } from "./content-calendar-state";
 import { ContentPlanSection, PlanSnapshot } from "./content-plan";
 import { ChannelChip, CONTENT_PLANNERS, ContentDemoBanner, MetricoolNote, StagePill, Thumb, monthLabel, pickPlan, planPieces, shortDate, stateCount, useContentDemoTasks, useContentThumbs } from "./content-ui";
-import { CONTENT_FLOW, contentState, type ContentState } from "./content-workflow";
+import { CONTENT_FLOW, contentState, contentTaskOwner, type ContentState } from "./content-workflow";
 import { TaskHealthStrip } from "./module-common";
 import { Panel } from "./module-ui";
 import { useModuleRecords } from "./store";
@@ -38,6 +38,7 @@ export const CONTENT_OPERATION_SECTIONS = [
   { id: "calendario", label: "Calendario" },
   { id: "tareas", label: "Tareas" },
   { id: "resultados", label: "Resultados" },
+  { id: "aprobaciones", label: "Validaciones" },
 ] as const;
 /** Secciones anteriores y a dónde llevan (conservando el resto de la query). */
 export const CONTENT_LEGACY_SECTIONS: Record<string, { section: "planes" | "calendario"; params?: Record<string, string> }> = {
@@ -89,6 +90,40 @@ export function ContentSummary({ client, go }: { client: OsClient; go: (section:
     </div>
     <MetricoolNote />
   </div>;
+}
+
+const REVIEW_STATES: ReadonlySet<ContentState> = new Set([
+  "Revisión interna de producción",
+  "Revisión preliminar del cliente",
+  "Revisión interna del diseño",
+  "Aprobación final del cliente",
+]);
+
+export function ContentValidations({ client }: { client: OsClient }) {
+  const { data } = useModuleRecords(client.slug, SERVICE, ["piezas"]);
+  const pending = (data.piezas || []).filter((piece) => REVIEW_STATES.has(contentState(piece)));
+  const base = serviceHref(client.slug, SERVICE);
+
+  return (
+    <Panel id="content-validations" title="Piezas pendientes de validación">
+      {pending.length ? (
+        <ul className={c.validationList}>
+          {pending.map((piece) => {
+            const state = contentState(piece);
+            return (
+              <li key={piece.id}>
+                <ReturnLink href={pieceHref(base, piece.id, piece.values.fecha)} className={s.linkInk}>
+                  {piece.values.titulo || piece.id}
+                </ReturnLink>
+                <StagePill state={state} />
+                <small>Revisa: {contentTaskOwner(piece, state)}</small>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className={c.empty}>No hay piezas pendientes de validación.</p>}
+    </Panel>
+  );
 }
 
 export function ContentResultsSection({ client, editable }: { client: OsClient; editable: boolean }) {
