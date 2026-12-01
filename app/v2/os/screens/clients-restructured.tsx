@@ -139,7 +139,7 @@ function ExpandButton({ client, open, controls, onToggle }: { client: OsClient; 
 
 export function ClientsRestructured() {
   const params = useSearchParams();
-  const { role, notify, servicesOf, tasks } = useOsStore();
+  const { role, identity, notify, servicesOf, tasks } = useOsStore();
   const [tab, setTab] = useState<ClientTab>(() => validTab(params.get("tab")));
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"todos" | ClientStatus>("todos");
@@ -148,7 +148,7 @@ export function ClientsRestructured() {
   const [view, setView] = useState<ViewMode>("list");
   const [sort, setSort] = useState<SortKey>(() => (params.get("orden") === "atencion" ? "attention" : "name"));
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const showFinancials = canViewFinancials(role);
+  const showFinancials = canViewFinancials(role, identity);
   const activeSort: SortKey = !showFinancials && (sort === "fee" || sort === "margin") ? "name" : sort;
 
   const operations = useMemo(() => new Map(osClients.map((client) => [client.slug, clientOperation(client, tasks)])), [tasks]);
@@ -337,7 +337,7 @@ export function ClientsRestructured() {
               );
             })}
           </ul>
-          <div className={sc.tableFoot}><span>{showFinancials ? "Facturación y margen visibles para la vista de socios/administración." : "Facturación y margen restringidos para este rol."}</span><span>Operación calculada con las tareas vivas: {operationSummaryTotals(rows.map((row) => row.op))}.</span></div>
+          <div className={sc.tableFoot}><span>{showFinancials ? "Facturación y margen visibles para socios." : "Facturación y margen restringidos para este rol."}</span><span>Operación calculada con las tareas vivas: {operationSummaryTotals(rows.map((row) => row.op))}.</span></div>
         </section>
       )}
     </div>

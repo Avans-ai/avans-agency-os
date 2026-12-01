@@ -423,8 +423,8 @@ export function isActiveClient(client: OsClient) {
   return Boolean(metaByClient[client.slug]?.active) && client.status !== "pausado";
 }
 
-export function canViewFinancials(role: import("./preview-roles").PreviewRole) {
-  return role === "admin";
+export function canViewFinancials(role: import("./preview-roles").PreviewRole, identity?: { canReadClientFinancials?: boolean } | null) {
+  return identity ? identity.canReadClientFinancials === true : role === "admin";
 }
 
 export function canManageClient(role: import("./preview-roles").PreviewRole, clientSlug: string) {

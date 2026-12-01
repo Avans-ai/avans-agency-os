@@ -7,6 +7,7 @@ import type { ClientBenchmark } from "../../benchmark-data";
 import type { ClientDepth } from "../../client-depth-data";
 import { AvansIcon, AvansModuleIcon, type AvansIconName } from "../brand";
 import { Glyph } from "../glyphs";
+import { canViewFinancials } from "../director-data";
 import { IDEA_STATES, knowledgeByClient, serviceCatalog, serviceLabel, strategyByClient, supportRequests, type IdeaState, type OsClient, type ServiceId } from "../os-data";
 import { useOsStore } from "../os-store";
 import { formatMoney, getProject, pendingApprovals, projectProgress, projectsOf, tasksOf } from "../selectors";
@@ -122,7 +123,7 @@ export function ClientProfile({ client, depth, benchmark }: { client: OsClient; 
 }
 
 function Summary({ client, depth, onProjectsTab, onServicesTab }: { client: OsClient; depth?: ClientDepth; onProjectsTab: () => void; onServicesTab: () => void }) {
-  const { tasks, role, servicesOf } = useOsStore();
+  const { tasks, role, identity, servicesOf } = useOsStore();
   const projects = projectsOf(client.slug);
   return (
     <>
@@ -167,10 +168,10 @@ function Summary({ client, depth, onProjectsTab, onServicesTab }: { client: OsCl
           <div className={s.cardHead} style={{ borderBottom: 0 }}><h2 id="services-title" style={{ fontSize: 18 }}>Servicios contratados</h2><button type="button" className={buttonClass("ghost")} onClick={onServicesTab}>Ver módulos</button></div>
           <div className={sc.serviceTags}>{servicesOf(client.slug).map(service => <Badge key={service} tone="stone">{serviceLabel(service)}</Badge>)}</div>
         </section>
-        {role === "admin" ? (
+        {canViewFinancials(role, identity) ? (
           <section className={sc.commercial} aria-labelledby="commercial-title">
             <h2 id="commercial-title"><Glyph name="lock" size={16} />Datos comerciales</h2>
-            <p>Visible para Administrador y Gerencia. Fuente: Finanzas.</p>
+            <p>Facturación y margen visibles para socios.</p>
             <div className={sc.commercialGrid}>
               <div><span>Fee mensual</span><strong>{formatMoney(client.feeMonthly)}</strong></div>
               <div><span>Contrato hasta</span><strong>{client.contractUntil}</strong></div>
@@ -185,7 +186,7 @@ function Summary({ client, depth, onProjectsTab, onServicesTab }: { client: OsCl
                 <div style={{ background: "var(--av-bg)", padding: 12 }}><span className={s.cellSub}>Fee mensual</span><RestrictedValue /></div>
                 <div style={{ background: "var(--av-bg)", padding: 12 }}><span className={s.cellSub}>Contrato hasta</span><strong style={{ fontWeight: 500 }}>{client.contractUntil}</strong></div>
               </div>
-              <p className={s.demoNote} style={{ margin: 0 }}>Vista previa de rol operativo: los montos no se muestran. Cuando exista backend, se filtrarán en el servidor.</p>
+              <p className={s.demoNote} style={{ margin: 0 }}>El acceso a los importes está reservado a socios.</p>
             </div>
           </section>
         )}

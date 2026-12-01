@@ -52,7 +52,6 @@ psql_db() { PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=${PG_LEVEL:-warning
 psql_admin -c "drop database if exists $DB" -c "create database $DB"
 psql_db -f "$TESTS/supabase-shim.sql"
 
-is_foundation() { local f; for f in "${FOUNDATION[@]}"; do [[ "$1" == "$f" ]] && return 0; done; return 1; }
 snapshot() {
   psql_db -At <<'SQL'
 select 'policy|' || tablename || '|' || policyname || '|' || cmd || '|' || array_to_string(roles, ',') || '|' || coalesce(qual, '') || '|' || coalesce(with_check, '')
@@ -75,10 +74,10 @@ SQL
 }
 
 run_tests() {
-  local label="$1" total=0 file out count
+  local label="$1" verify_data_api="${2:-false}" total=0 file out count
   psql_db -f "$TESTS/lib.sql"
   for file in "$TESTS"/*.test.sql; do
-    if ! out="$(PG_LEVEL=notice psql_db -o /dev/null -f "$file" 2>&1)"; then
+    if ! out="$(PG_LEVEL=notice psql_db -v verify_data_api="$verify_data_api" -o /dev/null -f "$file" 2>&1)"; then
       echo "$out" | grep -E "ok -|ERROR|CONTEXT" | sed 's/^psql:[^:]*:[0-9]*: //' >&2
       echo "FALLÓ ($label): $(basename "$file")" >&2
       exit 1
@@ -93,7 +92,8 @@ run_tests() {
 
 echo "1. Base anterior"
 for file in "$MIGRATIONS"/*.sql; do
-  is_foundation "$(basename "$file")" || psql_db -f "$file"
+  [[ "$(basename "$file")" < "${FOUNDATION[0]}" ]] || break
+  psql_db -f "$file"
 done
 BASE_FUNCTIONS="$(psql_db -At -c "select string_agg(p.oid::regprocedure::text, ';') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public','private')")"
 psql_admin -c "alter database $DB set avans.base_functions = '$BASE_FUNCTIONS'"
@@ -117,5 +117,14 @@ echo "  políticas, funciones, triggers y permisos idénticos a la base anterior
 
 echo "4. Reaplicación + pruebas"
 for f in "${FOUNDATION[@]}"; do psql_db -f "$MIGRATIONS/$f"; done
-run_tests "reaplicada"
+for file in "$MIGRATIONS"/*.sql; do
+  if [[ "$(basename "$file")" > "${FOUNDATION[1]}" ]]; then psql_db -f "$file"; fi
+done
+run_tests "reaplicada y actualizada" true
+
+echo "5. Instalación limpia con los permisos actuales de la Data API"
+psql_admin -c "drop database $DB" -c "create database $DB"
+psql_db -v modern_api_defaults=true -f "$TESTS/supabase-shim.sql"
+for file in "$MIGRATIONS"/*.sql; do psql_db -f "$file"; done
+run_tests "permisos explícitos" true
 echo "OK"

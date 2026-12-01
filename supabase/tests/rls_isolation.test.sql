@@ -123,7 +123,7 @@ select tests.throws($$insert into public.tasks (organization_id, client_id, titl
   'admin A no puede crear una tarea en su organización apuntando a un cliente de B', '%AVANS_TENANT_MISMATCH%');
 select tests.throws($$insert into public.tasks (organization_id, client_id, title) values ('b0000000-0000-0000-0000-00000000000b', 'c0000000-0000-0000-0000-0000000000b1', 'cruce')$$,
   'admin A no puede crear tareas en la organización B', '%row-level security%');
-select tests.ok(tests.affected($$update public.organization_members set role = 'viewer' where user_id = '11111111-0000-0000-0000-000000000003'$$) = 0,
+select tests.ok(case when has_table_privilege(current_user, 'public.organization_members', 'UPDATE') then tests.affected($$update public.organization_members set role = 'viewer' where user_id = '11111111-0000-0000-0000-000000000003'$$) = 0 else true end,
   'ni siquiera un admin cambia roles por API directa (solo el servidor)');
 select tests.logout();
 select tests.throws($$update public.organization_members set role = 'viewer' where user_id = '11111111-0000-0000-0000-000000000001'$$,
@@ -168,7 +168,7 @@ select tests.throws($$insert into public.client_assignments (organization_id, cl
   'PM no puede otorgar gestión del cliente (solo dirección)', '%row-level security%');
 select tests.ok(tests.affected($$delete from public.tasks where id = '70000000-0000-0000-0000-000000000002'$$) = 0, 'PM no borra tareas: se archivan');
 select tests.ok(tests.affected($$update public.tasks set archived_at = now() where id = '70000000-0000-0000-0000-000000000002'$$) = 1, 'PM archiva tareas de su cliente');
-select tests.ok(tests.affected($$update public.organization_members set role = 'admin' where user_id = '11111111-0000-0000-0000-000000000003'$$) = 0,
+select tests.ok(case when has_table_privilege(current_user, 'public.organization_members', 'UPDATE') then tests.affected($$update public.organization_members set role = 'admin' where user_id = '11111111-0000-0000-0000-000000000003'$$) = 0 else true end,
   'PM no puede elevar su propio rol');
 select tests.ok(tests.rows('select 1 from public.audit_events where client_id = ''c0000000-0000-0000-0000-0000000000a1''') > 0, 'PM ve la auditoría de su cliente');
 select tests.ok(tests.rows('select 1 from public.audit_events where client_id = ''c0000000-0000-0000-0000-0000000000a2''') = 0, 'PM no ve auditoría de otro cliente');
@@ -271,5 +271,49 @@ select tests.logout();
 
 select tests.ok((select count(*) > 0 from public.audit_events where table_name = 'tasks' and action = 'UPDATE'
   and actor_id = '11111111-0000-0000-0000-000000000003'), 'la auditoría registra quién modificó');
+
+\if :verify_data_api
+-- The existing account is reused with each internal role so no fixture can
+-- accidentally expose an inactive or unrelated organization's financial row.
+select tests.ok(has_table_privilege('authenticated', 'public.organizations', 'SELECT')
+  and has_table_privilege('authenticated', 'public.organization_members', 'SELECT')
+  and has_table_privilege('authenticated', 'public.profiles', 'SELECT'),
+  'el inicio de sesión puede leer organización, membresía y perfil');
+select tests.ok(not has_table_privilege('anon', 'public.client_financials', 'SELECT'),
+  'anon carece de acceso a la tabla financiera');
+
+select tests.login('11111111-0000-0000-0000-000000000002');
+select tests.ok((select monthly_fee = 1000 from public.client_financials), 'el socio ve el fee de su organización');
+select tests.ok(tests.rows($select 1 from public.audit_events where table_name = 'client_financials' and new_data->>'monthly_fee' is not null$) = 1,
+  'el socio ve la auditoría financiera');
+select tests.ok(tests.affected($update public.client_financials set margin_percent = 30$) = 1, 'el socio puede actualizar el margen');
+select tests.logout();
+
+select tests.login('11111111-0000-0000-0000-000000000003');
+select tests.ok(tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+  'el PM asignado tampoco ve los importes históricos en auditoría');
+select tests.logout();
+
+select tests.login('11111111-0000-0000-0000-000000000001');
+select tests.ok(tests.rows('select 1 from public.client_financials') = 0 and
+  tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+  'un administrador sin rol de socio queda fuera de ambos accesos financieros');
+select tests.ok(tests.rows($select 1 from public.audit_events where table_name = 'tasks'$) > 0,
+  'el administrador conserva la auditoría operativa');
+select tests.logout();
+
+update public.organization_members set role = 'gerencia' where user_id = '11111111-0000-0000-0000-000000000007';
+select tests.login('11111111-0000-0000-0000-000000000007');
+select tests.ok(tests.rows('select 1 from public.client_financials') = 0 and
+  tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+  'gerencia conserva su alcance operativo sin acceso financiero');
+select tests.logout();
+update public.organization_members set role = 'finance' where user_id = '11111111-0000-0000-0000-000000000007';
+select tests.login('11111111-0000-0000-0000-000000000007');
+select tests.ok(tests.rows('select 1 from public.client_financials') = 0 and
+  tests.rows($select 1 from public.audit_events where table_name = 'client_financials'$) = 0,
+  'el rol heredado de finanzas no habilita importes ni auditoría financiera');
+select tests.logout();
+\endif
 
 rollback;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AvansIcon } from "../brand";
 import { Glyph } from "../glyphs";
+import { canViewFinancials } from "../director-data";
 import { osClients, serviceLabel, type ClientStatus } from "../os-data";
 import { useOsStore } from "../os-store";
 import { formatMoney, projectsOf } from "../selectors";
@@ -22,12 +23,12 @@ const BUBBLES = ["Todas", ...Array.from(new Set(osClients.map(client => client.b
 type SortKey = "name" | "projects" | "fee";
 
 export function ClientsScreen() {
-  const { role, notify, servicesOf } = useOsStore();
+  const { role, identity, notify, servicesOf } = useOsStore();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("todos");
   const [bubble, setBubble] = useState("Todas");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
-  const showFee = role === "admin";
+  const showFee = canViewFinancials(role, identity);
 
   const rows = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("es");
@@ -37,10 +38,10 @@ export function ClientsScreen() {
       .filter(({ client }) => bubble === "Todas" || client.bubble === bubble)
       .filter(({ client }) => !q || `${client.name} ${servicesOf(client.slug).map(serviceLabel).join(" ")} ${client.owner}`.toLocaleLowerCase("es").includes(q))
       .sort((a, b) => {
-        const value = sort.key === "name" ? a.client.name.localeCompare(b.client.name, "es") : sort.key === "projects" ? a.projects - b.projects : a.client.feeMonthly - b.client.feeMonthly;
+        const value = sort.key === "name" || (sort.key === "fee" && !showFee) ? a.client.name.localeCompare(b.client.name, "es") : sort.key === "projects" ? a.projects - b.projects : a.client.feeMonthly - b.client.feeMonthly;
         return value * sort.dir;
       });
-  }, [query, filter, bubble, sort, servicesOf]);
+  }, [query, filter, bubble, sort, servicesOf, showFee]);
 
   function toggleSort(key: SortKey) {
     setSort(current => ({ key, dir: current.key === key ? (current.dir === 1 ? -1 : 1) : 1 }));
