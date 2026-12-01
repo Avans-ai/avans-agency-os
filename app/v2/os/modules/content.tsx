@@ -112,7 +112,7 @@ export function ContentValidations({ client }: { client: OsClient }) {
             const state = contentState(piece);
             return (
               <li key={piece.id}>
-                <ReturnLink href={pieceHref(base, piece.id, piece.values.fecha)} className={s.linkInk}>
+                <ReturnLink href={pieceHref(base, piece.id, piece.values.fecha)} className={m.rowLink}>
                   {piece.values.titulo || piece.id}
                 </ReturnLink>
                 <StagePill state={state} />
