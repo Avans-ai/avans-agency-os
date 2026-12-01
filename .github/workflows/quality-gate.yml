@@ -30,6 +30,13 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Generate access migration filename with the Supabase CLI
+        run: |
+          mkdir -p "$RUNNER_TEMP/avans-migration"
+          cd "$RUNNER_TEMP/avans-migration"
+          npm exec --yes --package=supabase@2.79.0 -- supabase migration new --help
+          npm exec --yes --package=supabase@2.79.0 -- supabase migration new avans_data_api_permissions
+
       - name: Install dependencies
         run: npm ci
 
