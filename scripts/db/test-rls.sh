@@ -53,17 +53,6 @@ psql_admin -c "drop database if exists $DB" -c "create database $DB"
 psql_db -f "$TESTS/supabase-shim.sql"
 
 is_foundation() { local f; for f in "${FOUNDATION[@]}"; do [[ "$1" == "$f" ]] && return 0; done; return 1; }
-apply_migration() {
-  local file="$1"
-  # La migración inicial referencia una tabla antes de crearla dentro de una
-  # función SQL; se aplica sin validar cuerpos (igual que un pg_dump).
-  if [[ "$(basename "$file")" == 20260814012500_initial_schema.sql ]]; then
-    PGOPTIONS="-c check_function_bodies=off" psql_db -f "$file"
-  else
-    psql_db -f "$file"
-  fi
-}
-
 snapshot() {
   psql_db -At <<'SQL'
 select 'policy|' || tablename || '|' || policyname || '|' || cmd || '|' || array_to_string(roles, ',') || '|' || coalesce(qual, '') || '|' || coalesce(with_check, '')
@@ -104,14 +93,14 @@ run_tests() {
 
 echo "1. Base anterior"
 for file in "$MIGRATIONS"/*.sql; do
-  is_foundation "$(basename "$file")" || apply_migration "$file"
+  is_foundation "$(basename "$file")" || psql_db -f "$file"
 done
 BASE_FUNCTIONS="$(psql_db -At -c "select string_agg(p.oid::regprocedure::text, ';') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public','private')")"
 psql_admin -c "alter database $DB set avans.base_functions = '$BASE_FUNCTIONS'"
 BEFORE="$(snapshot)"
 
 echo "2. Migraciones nuevas + pruebas"
-for f in "${FOUNDATION[@]}"; do apply_migration "$MIGRATIONS/$f"; done
+for f in "${FOUNDATION[@]}"; do psql_db -f "$MIGRATIONS/$f"; done
 run_tests "aplicada"
 AFTER_UP="$(snapshot)"
 [[ "$BEFORE" != "$AFTER_UP" ]] || { echo "La migración no cambió políticas/permisos: revisar" >&2; exit 1; }
@@ -127,6 +116,6 @@ fi
 echo "  políticas, funciones, triggers y permisos idénticos a la base anterior"
 
 echo "4. Reaplicación + pruebas"
-for f in "${FOUNDATION[@]}"; do apply_migration "$MIGRATIONS/$f"; done
+for f in "${FOUNDATION[@]}"; do psql_db -f "$MIGRATIONS/$f"; done
 run_tests "reaplicada"
 echo "OK"
