@@ -33,17 +33,19 @@ test("Gestión y estrategia keeps its five sections in the new order", async ({ 
     await expect(page).toHaveURL(url);
     await expect(mainNav(page).getByRole("link", { name: "Gestión y estrategia" })).toHaveAttribute("data-active", "true");
   }
-  await expect(page.getByRole("heading", { name: "Archivos y documentos", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Documentos y actualizaciones" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Biblioteca de archivos" }).click();
-  await expect(page).toHaveURL(/archivos=biblioteca/);
-  await expect(page.getByRole("heading", { name: "Biblioteca de archivos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Archivos de la cuenta", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(managementNav(page).getByRole("link", { name: "Ficha del cliente", exact: true })).toHaveCount(1);
+  const reviewTools = page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true });
+  await expect(reviewTools).toBeVisible();
+  await reviewTools.click();
+  await expect(page.getByRole("button", { name: "Cambios para aprobar", exact: true })).toBeVisible();
 });
 
 test("old Materiales links open the unified Archivos y documentos", async ({ page }) => {
   await page.goto("/v2/clientes/epsa?view=ficha&ficha=materiales");
-  await expect(page).toHaveURL(/view=documentos&archivos=biblioteca/);
-  await expect(page.getByRole("heading", { name: "Biblioteca de archivos" })).toBeVisible();
+  await expect(page).toHaveURL(/view=documentos/);
+  await expect(page.getByRole("heading", { name: "Archivos de la cuenta" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Materiales" })).toHaveCount(0);
 });
 
@@ -71,13 +73,14 @@ test("Volver returns to the real origin with its context, and direct links get a
 test("service Lineamientos read the Plan de marketing (general guidelines first)", async ({ page }) => {
   await page.goto("/v2/clientes/epsa?view=plan");
   const index = page.getByRole("navigation", { name: "Índice de Plan de Marketing" });
-  await expect(index.getByRole("link").first()).toHaveText("Lineamientos generales");
+  await expect(index.getByRole("link").first()).toHaveText("Estrategia general");
   for (const block of ["Posicionamiento", "Claim y storytelling", "Objetivos del plan", "Ecosistema digital"])
     await expect(page.locator("#plan-lineamientos-generales").getByRole("heading", { name: block, exact: true })).toBeVisible();
   await page.goto("/v2/clientes/epsa/campanas?area=lineamientos");
   await expect(page.getByRole("navigation", { name: "Áreas de Publicidad digital" }).getByRole("link")).toHaveText(["Lineamientos", "Operación mensual"]);
-  await expect(page.getByRole("heading", { name: "Lineamientos generales de la cuenta" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Capítulo del servicio en el Plan" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Estrategia general de la cuenta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lineamientos de este módulo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "+ Agregar", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Editar procedimientos" })).toHaveCount(0);
 });
 
