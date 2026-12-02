@@ -10,6 +10,7 @@ export type BrandMaterial = {
   category: typeof materialCategories[number];
   kind: "Archivo" | "URL" | "Texto";
   description: string;
+  folder?: string;
   productIds: string[];
   serviceIds: ServiceId[];
   file?: { id: string; name: string; type: string; size: number };
@@ -43,7 +44,7 @@ export function offeringProfile(offering: Offering): OfferingProfile {
 }
 export function materialOf(source: KnowledgeSource): BrandMaterial {
   const existing = source.metadata.brandMaterial as BrandMaterial | undefined;
-  return existing ?? { category: source.type === "catalog" ? "Catálogos" : source.type === "brochure" ? "Brochures" : "Otros", kind: source.externalUrl ? "URL" : "Texto", description: source.notes || "", productIds: [], serviceIds: [] };
+  return existing ?? { category: source.type === "catalog" ? "Catálogos" : source.type === "brochure" ? "Brochures" : "Otros", kind: source.externalUrl ? "URL" : "Texto", description: source.notes || "", folder: "", productIds: [], serviceIds: [] };
 }
 export function httpUrl(value: string) {
   try { const url = new URL(value); return ["https:", "http:"].includes(url.protocol) ? url.href : null; } catch { return null; }
@@ -64,7 +65,7 @@ export function saveMaterial(k: KnowledgeState, source: KnowledgeSource, materia
   if (k.sources.some(s => s.id !== source.id && ((source.contentHash && s.contentHash === source.contentHash) || (source.externalUrl && httpUrl(s.externalUrl) === httpUrl(source.externalUrl)))))
     throw new Error("Este material ya existe. Editá su ficha para agregar relaciones.");
   const previous = k.sources.find(s => s.id === source.id);
-  const value = { ...source, title: source.title.trim(), version: (previous?.version ?? 0) + 1, metadata: { ...source.metadata, brandMaterial: material, updatedAt: ctx.at, updatedBy: ctx.actor } };
+  const value = { ...source, title: source.title.trim(), version: (previous?.version ?? 0) + 1, metadata: { ...source.metadata, brandMaterial: { ...material, folder: material.folder?.trim().slice(0, 80) || "" }, updatedAt: ctx.at, updatedBy: ctx.actor } };
   return { ...versionChange(k, "material", source.id, previous, value, ctx, source.id), sources: [...k.sources.filter(s => s.id !== source.id), value] };
 }
 export function createMaterialSource(slug: string, ctx: MutationContext) { return { ...newSource(slug, ctx), type: "document" as const, status: "imported" as const, occurredAt: ctx.at.slice(0, 10) }; }

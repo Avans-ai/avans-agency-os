@@ -207,3 +207,12 @@
   .documentRow,.changeItem{grid-template-columns:minmax(0,1fr)}
   .operationsProject{grid-template-columns:minmax(0,1fr);gap:7px}
 }
+
+
+.fileOperations {
+  border: 1px solid var(--av-border);
+  background: var(--av-bg-raised);
+  padding: 13px 16px;
+}
+.fileOperations > summary { cursor: pointer; font-weight: 600; }
+.fileOperations[open] > summary { padding-bottom: 14px; border-bottom: 1px solid var(--av-border); margin-bottom: 14px; }
