@@ -21,12 +21,13 @@ import { ProfileChecks, MaterialPreview } from "./profile-library";
 import { httpUrl, materialOf, newOffering, offeringProfile, saveOffering, type OfferingProfile } from "./profile-model";
 import p from "./profile.module.css";
 import m from "./knowledge.module.css";
+import type { CatalogCandidate } from "../../../../lib/catalog/extract";
 
 export function ProfileProducts({ client }: { client: OsClient }) {
   const { k, editable } = useKnowledge(client);
-  const [query, setQuery] = useState(""), [editing, setEditing] = useState<Offering | null>(null), [importing, setImporting] = useState(false);
+  const [query, setQuery] = useState(""), [editing, setEditing] = useState<Offering | null>(null), [importing, setImporting] = useState(false), [importingUrl, setImportingUrl] = useState(false);
   const products = k.discovery.offerings.filter(o => o.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  return <section className={p.root} aria-label="Productos y servicios del cliente"><div className={p.head}><div><h3>Productos y servicios</h3><p>Oferta del Discovery · carga manual o importación de catálogos</p></div><div className={p.actions}>{editable && <><button className={buttonClass("secondary")} onClick={() => setImporting(true)}>Importar CSV / Excel</button><button className={buttonClass("primary")} onClick={() => setEditing(newOffering(newId()))}>Crear producto o servicio</button></>}</div></div>
+  return <section className={p.root} aria-label="Productos y servicios del cliente"><div className={p.head}><div><h3>Productos y servicios</h3><p>Oferta del Discovery · carga manual o importación de catálogos</p></div><div className={p.actions}>{editable && <><button className={buttonClass("secondary")} onClick={() => setImporting(true)}>Importar CSV / Excel</button><button className={buttonClass("secondary")} onClick={() => setImportingUrl(true)}>Importar desde URL</button><button className={buttonClass("primary")} onClick={() => setEditing(newOffering(newId()))}>Crear producto o servicio</button></>}</div></div>
     <label className={m.field}><span>Buscar producto</span><input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
     <div className={p.grid}>{products.map(o => { const profile = offeringProfile(o), sources = k.sources.filter(s => sourceVisible(s, editable) && (o.sourceIds.includes(s.id) || materialOf(s).productIds.includes(o.id))); const segments = k.discovery.targetSegments.filter(s => s.offeringIds.includes(o.id)); const photo = sources.find(s => ["Fotografías", "Logos"].includes(materialOf(s).category)); const imageUrl = httpUrl(o.image); return <article key={o.id} className={p.card} aria-label={o.name}>{photo ? <MaterialPreview source={photo} /> : <div className={p.preview}>{imageUrl ? <Image src={imageUrl} alt={o.name} width={400} height={240} unoptimized /> : <><Package size={34} /><span>{o.type}</span></>}</div>}<div className={p.body}><div className={p.meta}>{profile.category || "Sin categoría"} · {o.status}{o.demo ? " · DEMO" : ""}</div><h4>{o.name}</h4><p>{o.description || "Sin descripción"}</p><span className={p.meta}>{k.discovery.businessUnits.find(u => u.id === o.businessUnitId)?.name || "Sin unidad de negocio"}</span>
       {profile.benefits && <p><strong>Beneficios:</strong> {profile.benefits}</p>}{o.differentiators && <p><strong>Diferenciales:</strong> {o.differentiators}</p>}{profile.audience && <p><strong>Público:</strong> {profile.audience}</p>}
@@ -36,6 +37,7 @@ export function ProfileProducts({ client }: { client: OsClient }) {
       {editable && <button className={buttonClass("secondary", true)} onClick={() => setEditing(o)}>Editar producto</button>}</div></article>; })}</div>
     {!products.length && <div className={p.empty}>Creá la ficha de un producto o servicio y vinculá sus materiales. Los registros se comparten con el Discovery.</div>}
     {importing && <CatalogImportPanel client={client} onClose={() => setImporting(false)} />}
+    {importingUrl && <CatalogUrlImportPanel client={client} onClose={() => setImportingUrl(false)} />}
     {editing && <ProductEditor client={client} offering={editing} onClose={() => setEditing(null)} />}
   </section>;
 }
@@ -66,7 +68,9 @@ function parseCsvRows(input: string) {
 function parseXlsxRows(input: string) {
   const lines = input.split(/\r?\n/).filter(line => line.trim());
   const start = lines.findIndex(line => /^Hoja 1$/i.test(line.trim()));
-  const selected = (start >= 0 ? lines.slice(start + 1) : lines).filter(line => !/^Hoja \d+$/i.test(line.trim()));
+  const firstSheet = start >= 0 ? lines.slice(start + 1) : lines;
+  const end = firstSheet.findIndex(line => /^Hoja \d+$/i.test(line.trim()));
+  const selected = end >= 0 ? firstSheet.slice(0, end) : firstSheet;
   return selected.map(line => line.split(" | ").map(value => value.trim())).filter(row => row.some(Boolean));
 }
 function findHeader(headers: string[], pattern: RegExp) {
@@ -218,7 +222,146 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
     {error && <p className={m.error} role="alert">{error}</p>}
   </OSSidePanel>;
 }
-\nfunction ProductEditor({ client, offering, onClose }: { client: OsClient; offering: Offering; onClose: () => void }) {
+\nfunction CatalogUrlImportPanel({ client, onClose }: { client: OsClient; onClose: () => void }) {
+  const { k, mutate, editable } = useKnowledge(client);
+  const { notify } = useOsStore();
+  const [url, setUrl] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [items, setItems] = useState<CatalogCandidate[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [unitId, setUnitId] = useState(k.discovery.businessUnits[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function analyze() {
+    setError("");
+    setItems([]);
+    let parsed: URL;
+    try {
+      parsed = new URL(url.trim());
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("Ingresá una URL HTTPS pública.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "URL inválida.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch("/api/catalog-extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ url: parsed.href, clientSlug: client.slug }),
+      });
+      const payload = await response.json() as { sourceUrl?: string; items?: CatalogCandidate[]; warnings?: string[]; message?: string; error?: string };
+      if (!response.ok) throw new Error(payload.message || payload.error || "No se pudo leer el catálogo.");
+      if (!Array.isArray(payload.items) || !payload.items.length) throw new Error("La URL no devolvió productos o servicios reconocibles.");
+      setSourceUrl(payload.sourceUrl || parsed.href);
+      setItems(payload.items);
+      setWarnings(payload.warnings || []);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo leer el catálogo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importItems() {
+    if (!editable || !items.length) return;
+    setSaving(true);
+    setError("");
+    try {
+      const seen = new Set(k.discovery.offerings.map(item => item.name.trim().toLocaleLowerCase()));
+      const accepted = items.filter(item => {
+        const normalized = item.name.trim().toLocaleLowerCase();
+        if (!normalized || seen.has(normalized)) return false;
+        seen.add(normalized);
+        return true;
+      });
+      if (!accepted.length) throw new Error("No hay productos nuevos. Los nombres detectados ya existen en esta cuenta.");
+      const sourceId = newId();
+      const createdIds = accepted.map(() => newId());
+      const rawText = JSON.stringify({ sourceUrl, items: accepted }, null, 2);
+      const digest = await contentHash(rawText);
+      const ok = mutate((state, ctx) => {
+        const source = {
+          ...newSource(client.slug, ctx),
+          id: sourceId,
+          type: "catalog" as const,
+          title: `Catálogo importado · ${new URL(sourceUrl).hostname}`,
+          externalUrl: sourceUrl,
+          rawText,
+          contentHash: digest,
+          status: "processed" as const,
+          validationStatus: "Borrador" as const,
+          notes: "Catálogo leído desde una URL pública. Revisar y completar cada ficha antes de validarla.",
+          metadata: {
+            brandMaterial: {
+              category: "Catálogos" as const,
+              kind: "URL" as const,
+              description: `${accepted.length} registros detectados desde la fuente`,
+              folder: "Catálogos",
+              productIds: createdIds,
+              serviceIds: [],
+            },
+          },
+        };
+        let next = { ...state, sources: [...state.sources.filter(item => item.id !== sourceId), source] };
+        let discovery = discoveryOf(next);
+        accepted.forEach((row, index) => {
+          const base = newOffering(createdIds[index]);
+          const offering: Offering = {
+            ...base,
+            name: row.name,
+            type: row.type,
+            businessUnitId: unitId,
+            description: row.description,
+            catalog: row.catalog || sourceUrl,
+            sourceIds: [sourceId],
+            status: "Borrador",
+            profile: { ...offeringProfile(base), category: row.category },
+            notes: `Importado desde ${sourceUrl}. Completar los datos faltantes antes de validar.`,
+            evidence: `Fuente de catálogo: ${sourceUrl}`,
+            updatedAt: ctx.at,
+            updatedBy: ctx.actor,
+          };
+          discovery = putEntity(discovery, "offerings", offering as unknown as EditableRecord);
+        });
+        return replaceDiscovery(next, discovery, ctx);
+      }, k.revision);
+      if (!ok) throw new Error("No se guardó la importación. Revisá el aviso y volvé a intentar.");
+      notify(`${accepted.length} fichas importadas como borrador. Revisá los datos antes de validarlas.`);
+      onClose();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo importar el catálogo.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <OSSidePanel
+    label="Importar catálogo desde URL"
+    heading={<h3>Leer productos o servicios desde una URL</h3>}
+    onClose={() => { if (!busy && !saving) onClose(); }}
+    wide
+    footer={<button disabled={!items.length || !editable || busy || saving} className={buttonClass("primary")} onClick={importItems}>{saving ? "Importando…" : `Importar ${items.length} registros`}</button>}
+    persistentFooter
+  >
+    <p className={m.muted}>Admite feeds CSV/JSON/XML y páginas HTTPS que publiquen datos estructurados Schema.org (Product o Service). La lectura no inicia sesión en el sitio de origen ni envía credenciales.</p>
+    <label className={m.field}><span>URL pública del catálogo</span><input type="url" value={url} onChange={event => setUrl(event.target.value)} placeholder="https://empresa.com/catalogo" /></label>
+    <div className={p.actions}><button className={buttonClass("secondary")} disabled={busy || !url.trim()} onClick={analyze}>{busy ? "Leyendo catálogo…" : "Leer URL"}</button></div>
+    {items.length ? <>
+      <p className={m.muted}>{items.length} registros detectados en {sourceUrl}</p>
+      {warnings.map((warning, index) => <p className={m.muted} key={index}>{warning}</p>)}
+      <label className={m.field}><span>Unidad de negocio para los registros</span><select value={unitId} onChange={event => setUnitId(event.target.value)}><option value="">Sin asignar</option>{k.discovery.businessUnits.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label>
+      <div className={p.grid}>{items.slice(0, 12).map((item, index) => <article className={p.card} key={`${item.name}-${index}`}><div className={p.body}><div className={p.meta}>{item.type} · {item.category || "Sin categoría"}</div><strong>{item.name}</strong><p>{item.description || "Sin descripción en la fuente"}</p>{item.catalog ? <span className={p.meta}>{item.catalog}</span> : null}</div></article>)}</div>
+      {items.length > 12 ? <p className={m.muted}>Se muestran los primeros 12 registros de la vista previa.</p> : null}
+    </> : null}
+    {error ? <p className={m.error} role="alert">{error}</p> : null}
+  </OSSidePanel>;
+}
+
+function ProductEditor({ client, offering, onClose }: { client: OsClient; offering: Offering; onClose: () => void }) {
   const { k, mutate, editable } = useKnowledge(client), [revision] = useState(k.revision);
   const [draft, setDraft] = useState(offering), [profile, setProfile] = useState(offeringProfile(offering));
   const [segments, setSegments] = useState(k.discovery.targetSegments.filter(s => s.offeringIds.includes(offering.id)).map(s => s.id));
