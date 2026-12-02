@@ -4,17 +4,19 @@ import { test, expect } from "@playwright/test";
 test("Ficha: local file, product relationship and glossary persist, isolate clients and respect visual role", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/v2/clientes/epsa?view=documentos&archivos=biblioteca");
+  await page.goto("/v2/clientes/epsa?view=documentos");
   await page.getByRole("button", { name: "Agregar archivo", exact: true }).click();
   let editor = page.getByRole("dialog", { name: "Ficha de material" });
   await editor.getByLabel("Nombre del material *", { exact: true }).fill("Catálogo local QA");
   await editor.getByLabel("Categoría", { exact: true }).selectOption("Catálogos");
+  await editor.getByLabel("Carpeta (opcional)", { exact: true }).fill("Catálogos");
   await editor.getByLabel("Tipo de material").selectOption("Archivo");
   await editor.getByLabel("Adjuntar archivo").setInputFiles({ name: "catalogo-qa.txt", mimeType: "text/plain", buffer: Buffer.from("Catálogo QA: oferta comercial vigente") });
   await editor.getByRole("button", { name: "Guardar material" }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole("article", { name: "Catálogo local QA" })).toBeVisible();
   await page.reload();
+  await page.getByLabel("Carpeta", { exact: true }).selectOption("Catálogos");
   const card = page.getByRole("article", { name: "Catálogo local QA" });
   const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Descargar" }).click()]);
   expect(download.suggestedFilename()).toBe("catalogo-qa.txt");
@@ -59,8 +61,8 @@ test("Ficha: local file, product relationship and glossary persist, isolate clie
   expect(errors).toEqual([]);
 });
 
-test("materials preserve edits and prevent duplicate URL; independent questionnaire remains accessible", async ({ page }) => {
-  await page.goto("/v2/clientes/epsa?view=documentos&archivos=biblioteca");
+test("materials preserve edits and prevent duplicate URL; questionnaire lives in the client sheet", async ({ page }) => {
+  await page.goto("/v2/clientes/epsa?view=documentos");
   await page.getByRole("button", { name: "Agregar archivo", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Ficha de material" });
   await editor.getByLabel("Nombre del material *").fill("Manual de marca QA");
@@ -77,7 +79,7 @@ test("materials preserve edits and prevent duplicate URL; independent questionna
   await expect(page.getByRole("article", { name: "Duplicado QA" })).toHaveCount(0);
   await editor.getByRole("button", { name: "Cerrar panel" }).click();
   await page.goto("/v2/clientes/epsa?view=ficha");
-  await page.getByRole("link", { name: "Cuestionario inicial", exact: true }).first().click();
-  await expect(page).toHaveURL(/view=cuestionario/);
-  await expect(page.getByRole("button", { name: "Imprimir cuestionario vacío", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Cuestionario inicial", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("¿Qué cobertura tiene?", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enviar respuestas a revisión", exact: true })).toBeVisible();
 });

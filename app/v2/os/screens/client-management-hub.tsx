@@ -1,16 +1,14 @@
 "use client";
 
-/* Gestión y estrategia: información de la cuenta, accesos a Ficha,
- * Benchmark, Plan, Reportes y Documentos, y estado/actualizaciones recientes.
- * Todo lo que antes ocupaba la cabecera del cliente vive acá. */
+/* Gestión y estrategia: resumen de la cuenta y estado/actualizaciones recientes.
+ * La navegación a cada sección vive en una única subnavegación. */
 import Link from "next/link";
 import { BackButton } from "../navigation/back";
 import { useMemo, useState } from "react";
 import { AvansIcon, AvansModuleIcon, type AvansIconName } from "../brand";
 import { canManageClient, directorMeta, type ClientChannel } from "../director-data";
-import { externalBrands } from "../knowledge/benchmark";
-import { questionnaireProgress } from "../knowledge/questionnaire";
 import { useKnowledge } from "../knowledge/use-knowledge";
+import { AddServiceModuleButton } from "./service-modules-dialog";
 import { useLocalStorageState } from "../local-persistence";
 import { serviceCatalog, type OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
@@ -58,11 +56,11 @@ const KIND_FOR: Record<ChannelType, ClientChannel["kind"]> = {
 };
 
 export const MANAGEMENT_SECTIONS: { id: ClientManagementView; label: string; description: string; icon: AvansIconName }[] = [
-  { id: "ficha", label: "Ficha del cliente", description: "Alcance, Discovery y cuestionario", icon: "identidad" },
+  { id: "ficha", label: "Ficha del cliente", description: "Cuestionario, Discovery, oferta y voz de marca", icon: "identidad" },
   { id: "reportes", label: "Reportes", description: "Informes para el cliente", icon: "datos" },
-  { id: "benchmark", label: "Benchmark", description: "Competidores y referencias externas", icon: "monitor" },
-  { id: "plan", label: "Plan de marketing", description: "Lineamientos generales y por servicio", icon: "objetivo" },
-  { id: "documentos", label: "Archivos y documentos", description: "Material y conocimiento del cliente", icon: "registro" },
+  { id: "benchmark", label: "Benchmark", description: "Competidores y oportunidades", icon: "monitor" },
+  { id: "plan", label: "Plan de marketing", description: "Estrategia general de la empresa", icon: "objetivo" },
+  { id: "documentos", label: "Archivos y documentos", description: "Biblioteca global de la cuenta", icon: "registro" },
 ];
 
 /** Subnavegación dentro de Gestión y estrategia (resumen + cinco accesos). */
@@ -89,26 +87,13 @@ function formatDate(value: string) {
 
 export function ClientManagementHub({ client }: { client: OsClient }) {
   const { servicesOf } = useOsStore();
-  const { k, d: discovery } = useKnowledge(client);
+  const { k } = useKnowledge(client);
   const active = serviceCatalog.filter((service) => servicesOf(client.slug).includes(service.id));
 
-  const status = useMemo(() => {
-    const progress = questionnaireProgress(k.questionnaire);
-    const brands = externalBrands(k.benchmark);
-    const planItems = Object.values(k.plan.modules).flat().filter(Boolean);
-    const validatedPlan = planItems.filter((item) => item?.status === "Validado").length;
-    const pendingProposals = k.proposals.filter((proposal) => proposal.status === "pending").length;
-    const openReviews = k.reviews.filter((review) => !review.resolvedAt).length;
-    return {
-      ficha: { line: `Discovery ${discovery.status.toLowerCase()} · Cuestionario ${progress.answered} de ${progress.total}`, tone: discovery.status === "Validado" ? ("cool" as const) : ("peach" as const), badge: discovery.status },
-      benchmark: { line: `${brands.length} ${brands.length === 1 ? "marca analizada" : "marcas analizadas"} · ${k.benchmark.findings.length} conclusiones`, tone: k.benchmark.findings.length ? ("cool" as const) : ("stone" as const), badge: k.benchmark.findings.length ? "Con conclusiones" : "Sin conclusiones" },
-      plan: { line: `${active.length} módulos · ${validatedPlan} de ${planItems.length} decisiones validadas`, tone: planItems.length && validatedPlan === planItems.length ? ("cool" as const) : ("peach" as const), badge: planItems.length ? `${validatedPlan}/${planItems.length}` : "Sin decisiones" },
-      reportes: { line: "Semanal operativo y mensual de resultados", tone: "stone" as const, badge: "Datos demo" },
-      documentos: { line: `${k.sources.length} fuentes · ${pendingProposals} cambios para aprobar`, tone: pendingProposals || openReviews ? ("peach" as const) : ("cool" as const), badge: pendingProposals || openReviews ? `${pendingProposals + openReviews} pendientes` : "Al día" },
-      pendingProposals,
-      openReviews,
-    };
-  }, [active.length, discovery.status, k]);
+  const status = useMemo(() => ({
+    pendingProposals: k.proposals.filter((proposal) => proposal.status === "pending").length,
+    openReviews: k.reviews.filter((review) => !review.resolvedAt).length,
+  }), [k]);
 
   const updates = useMemo(() => [...k.audit].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6), [k.audit]);
   return (
@@ -119,7 +104,10 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
             <span className={h.eyebrow}>Cuenta</span>
             <h2 id="account-title">Información de la cuenta</h2>
           </div>
-          <Link className={s.link} href={`/v2/clientes/${client.slug}?view=ficha`}>Canales y plataformas en la Ficha</Link>
+          <div className={s.actions}>
+            <AddServiceModuleButton client={client} label="Gestionar módulos" variant="secondary" />
+            <Link className={s.link} href={`/v2/clientes/${client.slug}?view=ficha`}>Canales y plataformas en la Ficha</Link>
+          </div>
         </div>
         <dl className={h.facts}>
           <div><dt>Cliente desde</dt><dd>{client.since}</dd></div>
@@ -128,28 +116,6 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
           <div><dt>Equipo</dt><dd className={h.team}>{client.team.slice(0, 5).map((person) => <Avatar key={person.name} name={person.name} size="sm" />)}<span>{client.team.length}</span></dd></div>
           <div className={h.wide}><dt>Módulos activos</dt><dd className={h.modules}>{active.length ? active.map((service) => <span key={service.id}><AvansModuleIcon name={service.icon} size={20} />{service.label}</span>) : "Sin módulos activos"}</dd></div>
         </dl>
-      </section>
-
-      <section aria-labelledby="management-access-title">
-        <div className={h.sectionHead}>
-          <div>
-            <span className={h.eyebrow}>Gestión y estrategia</span>
-            <h2 id="management-access-title">Ficha, Reportes, Benchmark, Plan y Archivos</h2>
-          </div>
-        </div>
-        <nav className={h.accessGrid} aria-label={`Accesos de gestión de ${client.name}`}>
-          {MANAGEMENT_SECTIONS.map((item) => {
-            const info = status[item.id as "ficha" | "benchmark" | "plan" | "reportes" | "documentos"];
-            return (
-              <Link key={item.id} href={`/v2/clientes/${client.slug}?view=${item.id}`} className={h.access}>
-                <span className={h.accessIcon}><AvansIcon name={item.icon} size={22} /></span>
-                <strong>{item.label}</strong>
-                <span className={h.accessDesc}>{item.description}</span>
-                <span className={h.accessStatus}><Badge tone={info.tone}>{info.badge}</Badge><small>{info.line}</small></span>
-              </Link>
-            );
-          })}
-        </nav>
       </section>
 
       <section className={h.updates} aria-labelledby="management-updates-title">

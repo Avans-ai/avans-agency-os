@@ -242,6 +242,9 @@ export function questionnaireToProposals(
             );
           }
         }
+      } else if (q.responseType === "repeatable") {
+        // Respuesta narrativa: se conserva en la fuente del cuestionario.
+        // No se transforma en un registro estructurado sin campos suficientes.
       } else if (q.sectionId === "materials") {
         const id = `questionnaire-material-${q.id}`;
         if (!next.sources.some((s) => s.id === id))
