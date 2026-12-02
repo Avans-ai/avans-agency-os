@@ -1,11 +1,14 @@
 import { test, expect } from "@playwright/test";
 test.use({ actionTimeout: 15000 });
 
+const mainNav = (page: import("@playwright/test").Page, name: string) =>
+  page.getByRole("navigation", { name: `Navegación de ${name}` });
+
 test("service modules: add with scope and confirmation, persist after reload, feed navigation and Plan, deactivate keeping data, isolate clients", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/v2/clientes/aca");
-  await page.getByRole("button", { name: "+ Agregar módulo de servicio" }).click();
+  await page.goto("/v2/clientes/aca?view=gestion");
+  await page.getByRole("button", { name: "Gestionar módulos", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const web = dialog.locator("li").filter({ has: page.getByText("Desarrollo web", { exact: true }) }).first();
   await web.getByRole("checkbox").first().check();
@@ -19,9 +22,9 @@ test("service modules: add with scope and confirmation, persist after reload, fe
   await dialog.getByRole("checkbox", { name: /Confirmo que los cambios/ }).check();
   await dialog.getByRole("button", { name: /^Guardar 1 cambio/ }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(dailyNav(page, "ACA").getByRole("link", { name: /Desarrollo web/ })).toBeVisible();
+  await expect(mainNav(page, "ACA").getByRole("link", { name: "Desarrollo web", exact: true })).toBeVisible();
   await page.reload();
-  await expect(dailyNav(page, "ACA").getByRole("link", { name: /Desarrollo web/ })).toBeVisible();
+  await expect(mainNav(page, "ACA").getByRole("link", { name: "Desarrollo web", exact: true })).toBeVisible();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("avans-os:preview:v1:client:aca:service-modules") || "null")?.value);
   expect(stored.modules["desarrollo-web"]).toMatchObject({ active: true, kind: "contracted", startDate: "2026-11-16" });
   expect(stored.modules["desarrollo-web"].history.length).toBeGreaterThan(0);
@@ -39,21 +42,21 @@ test("service modules: add with scope and confirmation, persist after reload, fe
   await expect(page.getByRole("heading", { name: /Desarrollo web no está activo/ })).toBeVisible();
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("avans-os:preview:v1:client:aca:service-modules") || "null")?.value);
   expect(after.modules["desarrollo-web"]).toMatchObject({ active: false, scope: "Landing de captación y mantenimiento mensual" });
-  await page.goto("/v2/clientes/epsa");
-  await expect(dailyNav(page, "EPSA / Line Up").getByRole("link", { name: /Desarrollo web/ })).toHaveCount(0);
+  await page.goto("/v2/clientes/epsa?view=gestion");
+  await expect(mainNav(page, "EPSA / Line Up").getByRole("link", { name: "Desarrollo web", exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
 test("operative role cannot manage modules; assigned PM can", async ({ page }) => {
-  await page.goto("/v2/clientes/epsa");
+  await page.goto("/v2/clientes/epsa?view=gestion");
   await page.getByRole("button", { name: /^Perfil:/ }).click();
   await page.getByRole("group", { name: "Rol simulado" }).getByRole("button", { name: "Ejecutiva de cuentas", exact: true }).click();
   await page.getByRole("button", { name: /^Perfil:/ }).click();
-  await expect(page.getByRole("button", { name: "+ Agregar módulo de servicio" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Gestionar módulos", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /^Perfil:/ }).click();
   await page.getByRole("group", { name: "Rol simulado" }).getByRole("button", { name: "Project Manager · Valentina Ríos", exact: true }).click();
   await page.getByRole("button", { name: /^Perfil:/ }).click();
-  await expect(page.getByRole("button", { name: "+ Agregar módulo de servicio" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Gestionar módulos", exact: true })).toBeVisible();
 });
 
 test("Cuestionario inicial se integra en la Ficha y Discovery ofrece un mapa visual del negocio", async ({ page }) => {
