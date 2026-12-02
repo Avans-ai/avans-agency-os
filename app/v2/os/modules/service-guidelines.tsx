@@ -112,7 +112,7 @@ export function ServiceGuidelines({ client, serviceId, compact = false }: { clie
     </Panel>
     <PlanReference client={client} serviceId={serviceId} />
     {defined.length ? (
-      <Panel title="Notas operativas anteriores" id="service-procedures" description="Guardadas antes de que los lineamientos se leyeran del Plan. Se conservan sin cambios; para que rijan, cargalas en el Plan de marketing.">
+      <Panel title="Notas operativas anteriores" id="service-procedures" description="Guardadas antes de que los lineamientos se leyeran del Plan. Se conservan sin cambios; para que rijan, cargalas en los lineamientos de este módulo.">
         <div className={m.panelBody}>{defined.map(([id, label]) => <div key={id}><strong>{label}</strong><p style={{ whiteSpace: "pre-wrap" }}>{saved.values[id]}</p></div>)}
           {saved.history?.length ? <details><summary>Historial</summary>{saved.history.map((entry, i) => <p key={i}>{entry.text} · {entry.actor} · {formatDateTime(entry.at)}</p>)}</details> : null}
         </div>

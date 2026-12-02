@@ -704,3 +704,32 @@
 .subhead{margin:6px 0 0;font-size:17px;font-weight:500}
 .filter{max-width:360px}
 @media (max-width:767px){.pending li{grid-template-columns:minmax(0,1fr)}.docHeader{padding:16px}.docTitle h2{font-size:26px}}
+
+
+/* Mapa visual de Discovery: cuatro entradas al conocimiento central del negocio. */
+.mapGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.mapCard {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 16px;
+  color: var(--av-text);
+  text-decoration: none;
+  border: 1px solid var(--av-border);
+  background: var(--av-bg-raised);
+  transition: border-color .18s ease, transform .18s ease;
+}
+.mapCard:hover { border-color: var(--av-coral-300); transform: translateY(-2px); }
+.mapCard:focus-visible { outline: 2px solid var(--av-link); outline-offset: 2px; }
+.mapCard > strong { font-size: 17px; font-weight: 600; }
+.mapEyebrow { color: var(--av-link); font-size: 10px; text-transform: uppercase; letter-spacing: .12em; }
+.mapNote { color: var(--av-text-muted); font-size: 12px; line-height: 1.45; }
+.mapProgress { display: flex; align-items: center; gap: 8px; }
+.mapProgress progress { width: 100%; min-width: 0; height: 6px; accent-color: var(--av-coral); }
+.mapProgress span { color: var(--av-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .mapGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .mapGrid { grid-template-columns: minmax(0, 1fr); } .mapCard { padding: 14px; } }
