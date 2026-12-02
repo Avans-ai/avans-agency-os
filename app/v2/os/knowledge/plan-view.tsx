@@ -250,8 +250,7 @@ export function PlanView({
                 </>
               )}
             </DocumentSection>
-          );
-        })}
+        ))}
       </DocumentShell>
       <History k={k} type="marketing-plan" />
       {editor ? (

@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { AvansIcon, AvansModuleIcon, type AvansIconName } from "../brand";
 import { canManageClient, directorMeta, type ClientChannel } from "../director-data";
 import { useKnowledge } from "../knowledge/use-knowledge";
+import { AddServiceModuleButton } from "./service-modules-dialog";
 import { useLocalStorageState } from "../local-persistence";
 import { serviceCatalog, type OsClient } from "../os-data";
 import { useOsStore } from "../os-store";

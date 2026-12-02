@@ -172,7 +172,7 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
             },
           },
         };
-        let next = { ...state, sources: [...state.sources.filter(item => item.id !== sourceId), source] };
+        const next = { ...state, sources: [...state.sources.filter(item => item.id !== sourceId), source] };
         let discovery = discoveryOf(next);
         accepted.forEach((row, index) => {
           const base = newOffering(createdIds[index]);

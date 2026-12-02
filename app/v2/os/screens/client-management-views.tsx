@@ -93,7 +93,13 @@ function ClientSheet({ client }: { client: OsClient }) {
   }
   useEffect(() => {
     if (params.get("view") === "cuestionario") router.replace(questionnaireHref(client.slug));
-    if (window.location.hash === "#discovery-cuestionario") setTab("questionnaire");
+    if (window.location.hash === "#discovery-cuestionario") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", "ficha");
+      url.searchParams.set("ficha", "cuestionario");
+      url.hash = "";
+      router.replace(`${url.pathname}${url.search}`, { scroll: false });
+    }
     if (params.get("ficha") === "materiales") router.replace(`/v2/clientes/${client.slug}?view=documentos`);
   }, [client.slug, params, router]);
 

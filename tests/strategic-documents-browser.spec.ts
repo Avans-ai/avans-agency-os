@@ -1,18 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 test.use({ actionTimeout: 15000 });
-
-async function knowledge(page: Page, slug = "epsa") {
-  return page.evaluate(
-    (slug) =>
-      JSON.parse(localStorage.getItem(`avans-os:preview:v1:client:${slug}:knowledge:v1`) || "null")?.value,
-    slug,
-  );
-}
-/** Los módulos activos se abren desde el resumen de Inicio (ya no son pestañas de la navegación principal). */
-function dailyNav(page: Page, _name: string) {
-  void _name;
-  return page.getByRole("region", { name: "Resumen de módulos" });
-}
 
 test("service modules: add with scope and confirmation, persist after reload, feed navigation and Plan, deactivate keeping data, isolate clients", async ({ page }) => {
   const errors: string[] = [];
