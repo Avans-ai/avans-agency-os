@@ -401,3 +401,74 @@
   .uploadList li { grid-template-columns: minmax(0, 1fr); }
   .uploadOpen { text-align: left; }
 }
+
+
+/* Cuestionario simplificado: una pregunta clara y un único campo de respuesta. */
+.questionnaireProgress {
+  display: grid;
+  gap: 9px;
+  padding: 16px 18px;
+  border: 1px solid var(--av-border);
+  background: var(--av-bg-raised);
+}
+.questionnaireProgress > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.questionnaireProgress strong { font-size: 14px; font-weight: 600; }
+.questionnaireProgress span { color: var(--av-text-muted); font-size: 12px; }
+.questionnaireSections { display: grid; gap: 16px; }
+.questionnaireSection {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--av-border);
+  background: var(--av-bg-raised);
+  min-width: 0;
+}
+.questionnaireSection > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--av-border);
+}
+.questionnaireSection > header h3 { margin: 4px 0 0; font-size: 18px; font-weight: 500; }
+.questionnaireCount {
+  padding: 5px 9px;
+  background: var(--av-bg);
+  color: var(--av-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.questionnaireQuestions { display: grid; gap: 12px; }
+.questionnaireCard {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.questionnaireCard > label { font-size: 14px; line-height: 1.45; }
+.questionnaireCard > p { margin: 0; color: var(--av-text-muted); font-size: 12px; line-height: 1.5; }
+.questionnaireCard textarea {
+  width: 100%;
+  min-height: 88px;
+  box-sizing: border-box;
+  border: 1px solid var(--av-border-strong);
+  border-radius: 0;
+  padding: 12px;
+  background: var(--av-bg-base);
+  color: var(--av-text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.questionnaireCard textarea:focus { outline: 2px solid var(--av-link); outline-offset: 1px; }
+.questionnaireActions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 700px) {
+  .questionnaireSection { padding: 15px; }
+  .questionnaireActions > button { flex: 1 1 100%; }
+}

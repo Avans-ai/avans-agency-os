@@ -150,17 +150,17 @@ const blockNames: [EntityKind, string, string][] = [
   [
     "relevantFacts",
     "Datos relevantes",
-    "Años, clientes, productos, puntos de venta, sedes, usuarios, equipo o capacidad. Indicá valor, unidad, fuente y autorización. Una respuesta por dato.",
+    "¿Qué cifras, hitos o hechos ayudan a entender la empresa? Podés mencionar años de experiencia, clientes, cobertura, sedes, equipo o capacidad.",
   ],
   [
     "businessUnits",
     "Unidades de negocio",
-    "Agregá las líneas o áreas que componen el negocio.",
+    "¿Qué áreas, unidades o líneas de negocio componen la empresa? Contanos brevemente qué hace cada una.",
   ],
   [
     "offerings",
     "Productos y servicios",
-    "Una respuesta por producto o servicio.",
+    "¿Qué productos o servicios ofrece la empresa? Describí los principales y qué necesidad resuelven. El catálogo detallado se puede importar por separado.",
   ],
   [
     "salesProcess",
@@ -170,22 +170,22 @@ const blockNames: [EntityKind, string, string][] = [
   [
     "stages",
     "Etapas de la venta",
-    "Cómo llega, primer contacto, propuesta, decisión y cierre. Podés agregar o cambiar etapas.",
+    "¿Cómo es el recorrido desde que llega una consulta hasta que se concreta una venta? Contalo paso a paso.",
   ],
   [
     "targetSegments",
     "Grupos de clientes",
-    "Describí los tipos de clientes actuales y potenciales. B2B significa empresas; B2C, personas consumidoras.",
+    "¿Qué tipos de clientes atiende hoy la empresa y cuáles le gustaría captar? Podés diferenciar empresas y personas.",
   ],
   [
     "b2bIcps",
     "Perfil de empresa que compra",
-    "Describí una empresa ideal y las personas que intervienen en su compra.",
+    "¿Cómo es la empresa que mejor encaja como cliente? Mencioná rubro, tamaño, ubicación y quién decide.",
   ],
   [
     "b2cIcps",
     "Perfil de persona que compra",
-    "Describí las situaciones, necesidades y decisiones de una persona consumidora.",
+    "¿Cómo es la persona que mejor encaja como cliente? Contanos qué necesita, qué valora y qué puede frenarla.",
   ],
 ];
 export const questionnaireTemplate: QuestionnaireTemplate = {
@@ -210,7 +210,15 @@ export const questionnaireTemplate: QuestionnaireTemplate = {
             {
               id: `${kind}.records`,
               sectionId: kind,
-              label: `Contanos sobre: ${label.toLowerCase()}`,
+              label: ({
+                relevantFacts: "¿Qué datos importantes deberíamos conocer de la empresa?",
+                businessUnits: "¿Qué unidades o áreas de negocio tiene la empresa?",
+                offerings: "¿Qué productos o servicios ofrece la empresa?",
+                stages: "¿Cómo es el proceso comercial, desde la consulta hasta el cierre?",
+                targetSegments: "¿Qué tipos de clientes atiende y quiere captar?",
+                b2bIcps: "¿Cómo es la empresa que mejor encaja como cliente?",
+                b2cIcps: "¿Cómo es la persona que mejor encaja como cliente?",
+              } as Partial<Record<EntityKind, string>>)[kind] ?? `¿Qué nos podés contar sobre ${label.toLowerCase()}?`,
               helpText,
               responseType: "repeatable",
               required: true,
