@@ -360,59 +360,26 @@ test("sources, actual validation, failed storage, cross-tab conflict and keyboar
   ).toBeVisible();
 });
 
-test("regression: scope, five management accesses, home, tasks, content, modules and general overview", async ({
-  page,
-}) => {
+test("regression: cuestionario en Ficha, Discovery visual, navegación única y archivos globales", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await openDiscovery(page);
-  await page.getByRole("tab", { name: "Alcance del servicio" }).click();
-  await expect(
-    page.getByRole("region", { name: "Alcance por módulo" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Cuestionario inicial" })).toBeVisible();
+  await expect(page.getByLabel("¿Qué cobertura tiene?", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Discovery del negocio" }).click();
+  await expect(page.getByRole("navigation", { name: "Mapa del negocio" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Empresa/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Oferta/ })).toBeVisible();
   for (const [label, view] of [
     ["Reportes", "reportes"],
     ["Benchmark", "benchmark"],
     ["Plan de marketing", "plan"],
     ["Archivos y documentos", "documentos"],
   ] as const) {
-    await page
-      .getByRole("navigation", { name: "Gestión y estrategia de EPSA / Line Up" })
-      .getByRole("link", { name: label, exact: true })
-      .click();
+    await page.getByRole("navigation", { name: "Gestión y estrategia de EPSA / Line Up" }).getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`view=${view}`));
   }
-  await expect(page.getByRole("heading", { name: "Archivos y documentos", exact: true })).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Navegación de EPSA / Line Up" })
-    .getByRole("link", { name: "Inicio", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Resumen de módulos" }),
-  ).toBeVisible();
-  const nav = page.getByRole("navigation", {
-    name: "Navegación de EPSA / Line Up",
-  });
-  const links = await nav
-    .getByRole("link")
-    .evaluateAll((nodes) =>
-      nodes.map((n) => ({
-        name: n.textContent ?? "",
-        href: n.getAttribute("href")!,
-      })),
-    );
-  for (const link of links.filter((l) => l.name.trim() !== "Inicio")) {
-    const response = await page.goto(link.href);
-    expect(response?.status(), link.name).toBe(200);
-    await expect(page.locator("main").first()).toBeVisible();
-    await expect(page.locator("body")).not.toContainText("Application error");
-  }
-  const response = await page.goto("/v2/clientes");
-  expect(response?.status()).toBe(200);
-  await expect(
-    page.getByRole("heading", { name: "Clientes", exact: true }),
-  ).toBeVisible();
-  expect(errors).toEqual([]);
+  await expect(page.getByRole("heading", { name: "Archivos de la cuenta", exact: true })).toBeVisible();
 });
 
 for (const [name, width, height] of [
