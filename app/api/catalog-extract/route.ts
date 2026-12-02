@@ -1,7 +1,7 @@
 import { lookup as dnsLookup } from "node:dns";
 import { isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
-import type { LookupFunction, LookupAddress } from "node:dns";
+import type { LookupFunction } from "node:dns";
 import { NextResponse } from "next/server";
 import { canManageClient, type AuthContext } from "../../../lib/auth/authorize";
 import { isSameOrigin, requireApiAuth } from "../../../lib/auth/session";

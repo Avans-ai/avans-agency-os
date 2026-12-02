@@ -222,7 +222,8 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
     {error && <p className={m.error} role="alert">{error}</p>}
   </OSSidePanel>;
 }
-\nfunction CatalogUrlImportPanel({ client, onClose }: { client: OsClient; onClose: () => void }) {
+
+function CatalogUrlImportPanel({ client, onClose }: { client: OsClient; onClose: () => void }) {
   const { k, mutate, editable } = useKnowledge(client);
   const { notify } = useOsStore();
   const [url, setUrl] = useState("");
