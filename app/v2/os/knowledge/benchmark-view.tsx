@@ -410,7 +410,7 @@ export function BenchmarkView({
                 const segmentNames = brand.segmentIds
                   .map((id) => segments.find((segment) => segment.id === id)?.name)
                   .filter(Boolean);
-                const completedBlocks = benchmarkBlueprints.filter((blueprint) => coverageOf(brand.id, blueprint.id)?.loaded).length;
+                const completedBlocks = benchmarkBlueprints.filter((blueprint) => (coverageOf(brand.id, blueprint.id)?.count ?? 0) > 0).length;
                 return (
                   <article className={m.card} key={brand.id}>
                     <div className={m.head}>

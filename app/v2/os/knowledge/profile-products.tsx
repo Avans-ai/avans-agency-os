@@ -191,7 +191,7 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
             updatedAt: ctx.at,
             updatedBy: ctx.actor,
           };
-          discovery = putEntity(discovery, "offerings", offering as unknown as EditableRecord);
+          discovery = putEntity(discovery, "offerings", offering);
         });
         return replaceDiscovery(next, discovery, ctx);
       }, k.revision);
@@ -326,7 +326,7 @@ function CatalogUrlImportPanel({ client, onClose }: { client: OsClient; onClose:
             updatedAt: ctx.at,
             updatedBy: ctx.actor,
           };
-          discovery = putEntity(discovery, "offerings", offering as unknown as EditableRecord);
+          discovery = putEntity(discovery, "offerings", offering);
         });
         return replaceDiscovery(next, discovery, ctx);
       }, k.revision);

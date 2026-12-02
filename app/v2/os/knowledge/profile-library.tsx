@@ -147,7 +147,7 @@ function MaterialEditor({ client, source, onClose, onSaved }: { client: OsClient
   const [file, setFile] = useState<File | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const update = (patch: Partial<KnowledgeSource>) => setDraft(value => ({ ...value, ...patch }));
   async function save() {
-    setError(""); setBusy(true); let uploadedId = "";
+    setError(""); setBusy(true); let uploadedId = ""; let uploadedStorage: "local" | "cloud" = "local";
     try {
       let next = draft, asset = material;
       if (file && material.kind === "Archivo") {
@@ -162,6 +162,7 @@ function MaterialEditor({ client, source, onClose, onSaved }: { client: OsClient
           folder: asset.folder,
           description: asset.description,
         });
+        uploadedStorage = meta.storage;
         asset = { ...asset, file: { id: uploadedId, ...meta } };
         next = { ...next, contentHash: hash, mimeType: file.type };
       } else if (material.kind === "Texto") next = { ...next, contentHash: await contentHash(next.rawText) };
@@ -171,7 +172,7 @@ function MaterialEditor({ client, source, onClose, onSaved }: { client: OsClient
       onSaved();
       onClose();
     } catch (error) {
-      if (uploadedId) await removeProfileFile(client.slug, uploadedId, asset.file?.storage ?? "local").catch(() => undefined);
+      if (uploadedId) await removeProfileFile(client.slug, uploadedId, uploadedStorage).catch(() => undefined);
       setError(error instanceof Error ? error.message : "No se pudo guardar el material.");
     } finally { setBusy(false); }
   }

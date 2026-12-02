@@ -77,7 +77,7 @@ function fromCsv(input: string, sourceUrl: string): CatalogCandidate[] {
   const typeIndex = find([/^(type|tipo)$/]);
   const categoryIndex = find([/^(category|categoria|producttype)$/]);
   const urlIndex = find([/url|link|permalink|catalogo|catalog/]);
-  return rows.slice(1).map((row) => ({
+  return rows.slice(1).map((row): CatalogCandidate => ({
     name: cleanText(row[nameIndex]),
     description: cleanText(descriptionIndex >= 0 ? row[descriptionIndex] : ""),
     type: /servicio|service/i.test(typeIndex >= 0 ? row[typeIndex] : "") ? "Servicio" : "Producto",

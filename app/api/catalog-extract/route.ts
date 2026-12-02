@@ -1,7 +1,7 @@
-import { lookup as dnsLookup } from "node:dns";
+import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:dns";
+import type { LookupFunction } from "node:net";
 import { NextResponse } from "next/server";
 import { canManageClient, type AuthContext } from "../../../lib/auth/authorize";
 import { isSameOrigin, requireApiAuth } from "../../../lib/auth/session";
@@ -56,7 +56,7 @@ function publicIp(address: string) {
   }
   return false;
 }
-async function resolvePublicAddress(hostname: string): Promise<LookupAddress> {
+async function resolvePublicAddress(hostname: string) {
   const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
   if (!addresses.length || addresses.some((entry) => !publicIp(entry.address))) throw new Error("UNSAFE_DESTINATION");
   return addresses.find((entry) => entry.family === 4) ?? addresses[0];
