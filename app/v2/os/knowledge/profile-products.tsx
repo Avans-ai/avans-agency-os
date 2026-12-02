@@ -31,7 +31,7 @@ export function ProfileProducts({ client }: { client: OsClient }) {
     <div className={p.grid}>{products.map(o => { const profile = offeringProfile(o), sources = k.sources.filter(s => sourceVisible(s, editable) && (o.sourceIds.includes(s.id) || materialOf(s).productIds.includes(o.id))); const segments = k.discovery.targetSegments.filter(s => s.offeringIds.includes(o.id)); const photo = sources.find(s => ["Fotografías", "Logos"].includes(materialOf(s).category)); const imageUrl = httpUrl(o.image); return <article key={o.id} className={p.card} aria-label={o.name}>{photo ? <MaterialPreview source={photo} /> : <div className={p.preview}>{imageUrl ? <Image src={imageUrl} alt={o.name} width={400} height={240} unoptimized /> : <><Package size={34} /><span>{o.type}</span></>}</div>}<div className={p.body}><div className={p.meta}>{profile.category || "Sin categoría"} · {o.status}{o.demo ? " · DEMO" : ""}</div><h4>{o.name}</h4><p>{o.description || "Sin descripción"}</p><span className={p.meta}>{k.discovery.businessUnits.find(u => u.id === o.businessUnitId)?.name || "Sin unidad de negocio"}</span>
       {profile.benefits && <p><strong>Beneficios:</strong> {profile.benefits}</p>}{o.differentiators && <p><strong>Diferenciales:</strong> {o.differentiators}</p>}{profile.audience && <p><strong>Público:</strong> {profile.audience}</p>}
       <div className={p.actions}>{profile.icpIds.map(id => <span className={p.tag} key={id}>{[...k.discovery.b2bIcps, ...k.discovery.b2cIcps].find(i => i.id === id)?.name || "ICP pendiente"}</span>)}{segments.map(s => <span className={p.tag} key={s.id}>{s.name}</span>)}{profile.serviceIds.map(id => <span key={id} className={p.tag}>{serviceCatalog.find(s => s.id === id)?.label}</span>)}</div>
-      <details><summary>{sources.length} materiales y fuentes</summary>{sources.map(s => <p key={s.id}>{s.title} · {materialOf(s).category} {s.externalUrl && <ExternalLink url={s.externalUrl} label="Abrir" />}</p>)}{o.catalog && <p><ExternalLink url={o.catalog} label="Catálogo o brochure" /></p>}<Link href={`/v2/clientes/${client.slug}?view=documentos&archivos=biblioteca`}>Ver en Archivos y documentos</Link></details>
+      <details><summary>{sources.length} materiales y fuentes</summary>{sources.map(s => <p key={s.id}>{s.title} · {materialOf(s).category} {s.externalUrl && <ExternalLink url={s.externalUrl} label="Abrir" />}</p>)}{o.catalog && <p><ExternalLink url={o.catalog} label="Catálogo o brochure" /></p>}<Link href={`/v2/clientes/${client.slug}?view=documentos`}>Ver en Archivos y documentos</Link></details>
       {profile.externalId && <span className={p.meta}>{profile.externalProvider} · ID {profile.externalId}{profile.variantId ? ` · Variante ${profile.variantId}` : ""} · Sin sincronización</span>}
       {editable && <button className={buttonClass("secondary", true)} onClick={() => setEditing(o)}>Editar producto</button>}</div></article>; })}</div>
     {!products.length && <div className={p.empty}>Creá la ficha de un producto o servicio y vinculá sus materiales. Los registros se comparten con el Discovery.</div>}
@@ -39,29 +39,6 @@ export function ProfileProducts({ client }: { client: OsClient }) {
     {editing && <ProductEditor client={client} offering={editing} onClose={() => setEditing(null)} />}
   </section>;
 }
-import Image from "next/image";
-import { useState } from "react";
-import Link from "next/link";
-import { Package } from "lucide-react";
-import { serviceCatalog, type OsClient } from "../os-data";
-import { OSSidePanel } from "../overlays";
-import { buttonClass } from "../ui";
-import { useKnowledge } from "./use-knowledge";
-import { newId } from "./types";
-import type { Offering } from "../discovery/model";
-import { putEntity } from "../discovery/model";
-import type { EditableRecord } from "../discovery/schema";
-import { discoveryOf, replaceDiscovery } from "./state";
-import { sourceVisible, newSource, contentHash } from "./sources";
-import { extractSource } from "./intake/extraction";
-import { putProfileFile, removeProfileFile } from "./profile-files";
-import { useOsStore } from "../os-store";
-import { ExternalLink } from "./shared-ui";
-import { ProfileChecks, MaterialPreview } from "./profile-library";
-import { httpUrl, materialOf, newOffering, offeringProfile, saveOffering, type OfferingProfile } from "./profile-model";
-import p from "./profile.module.css";
-import m from "./knowledge.module.css";
-
 function parseCsvRows(input: string) {
   const text = input.replace(/^\uFEFF/, "");
   const first = text.split(/\r?\n/, 1)[0] ?? "";
@@ -97,24 +74,6 @@ function findHeader(headers: string[], pattern: RegExp) {
 }
 function CatalogColumn({ label, value, headers, onChange }: { label: string; value: number; headers: string[]; onChange: (next: number) => void }) {
   return <label className={m.field}><span>{label}</span><select value={String(value)} onChange={event => onChange(Number(event.target.value))}><option value="-1">No importar</option>{headers.map((header, index) => <option value={index} key={index}>{header || `Columna ${index + 1}`}</option>)}</select></label>;
-}
-
-export function ProfileProducts({ client }: { client: OsClient }) {
-  const { k, editable } = useKnowledge(client);
-  const [query, setQuery] = useState(""), [editing, setEditing] = useState<Offering | null>(null), [importing, setImporting] = useState(false);
-  const products = k.discovery.offerings.filter(o => o.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  return <section className={p.root} aria-label="Productos y servicios del cliente"><div className={p.head}><div><h3>Productos y servicios</h3><p>Oferta del Discovery · materiales, públicos y módulos relacionados</p></div><div className={p.actions}>{editable && <><button className={buttonClass("secondary")} onClick={() => setImporting(true)}>Importar CSV / Excel</button><button className={buttonClass("primary")} onClick={() => setEditing(newOffering(newId()))}>Crear producto o servicio</button></>}</div></div>
-    <label className={m.field}><span>Buscar producto</span><input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
-    <div className={p.grid}>{products.map(o => { const profile = offeringProfile(o), sources = k.sources.filter(s => sourceVisible(s, editable) && (o.sourceIds.includes(s.id) || materialOf(s).productIds.includes(o.id))); const segments = k.discovery.targetSegments.filter(s => s.offeringIds.includes(o.id)); const photo = sources.find(s => ["Fotografías", "Logos"].includes(materialOf(s).category)); const imageUrl = httpUrl(o.image); return <article key={o.id} className={p.card} aria-label={o.name}>{photo ? <MaterialPreview source={photo} /> : <div className={p.preview}>{imageUrl ? <Image src={imageUrl} alt={o.name} width={400} height={240} unoptimized /> : <><Package size={34} /><span>{o.type}</span></>}</div>}<div className={p.body}><div className={p.meta}>{profile.category || "Sin categoría"} · {o.status}{o.demo ? " · DEMO" : ""}</div><h4>{o.name}</h4><p>{o.description || "Sin descripción"}</p><span className={p.meta}>{k.discovery.businessUnits.find(u => u.id === o.businessUnitId)?.name || "Sin unidad de negocio"}</span>
-      {profile.benefits && <p><strong>Beneficios:</strong> {profile.benefits}</p>}{o.differentiators && <p><strong>Diferenciales:</strong> {o.differentiators}</p>}{profile.audience && <p><strong>Público:</strong> {profile.audience}</p>}
-      <div className={p.actions}>{profile.icpIds.map(id => <span className={p.tag} key={id}>{[...k.discovery.b2bIcps, ...k.discovery.b2cIcps].find(i => i.id === id)?.name || "ICP pendiente"}</span>)}{segments.map(s => <span className={p.tag} key={s.id}>{s.name}</span>)}{profile.serviceIds.map(id => <span key={id} className={p.tag}>{serviceCatalog.find(s => s.id === id)?.label}</span>)}</div>
-      <details><summary>{sources.length} materiales y fuentes</summary>{sources.map(s => <p key={s.id}>{s.title} · {materialOf(s).category} {s.externalUrl && <ExternalLink url={s.externalUrl} label="Abrir" />}</p>)}{o.catalog && <p><ExternalLink url={o.catalog} label="Catálogo o brochure" /></p>}<Link href={`/v2/clientes/${client.slug}?view=documentos`}>Ver en Archivos y documentos</Link></details>
-      {profile.externalId && <span className={p.meta}>{profile.externalProvider} · ID {profile.externalId}{profile.variantId ? ` · Variante ${profile.variantId}` : ""} · Sin sincronización</span>}
-      {editable && <button className={buttonClass("secondary", true)} onClick={() => setEditing(o)}>Editar producto</button>}</div></article>; })}</div>
-    {!products.length && <div className={p.empty}>Creá la ficha de un producto o servicio y vinculá sus materiales. Los registros se comparten con el Discovery.</div>}
-    {importing && <CatalogImportPanel client={client} onClose={() => setImporting(false)} />}
-    {editing && <ProductEditor client={client} offering={editing} onClose={() => setEditing(null)} />}
-  </section>;
 }
 
 function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: () => void }) {
@@ -156,14 +115,19 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
     setBusy(true); setError("");
     let fileId = "";
     try {
-      const existing = new Set(k.discovery.offerings.map(item => item.name.trim().toLocaleLowerCase()));
+      const seen = new Set(k.discovery.offerings.map(item => item.name.trim().toLocaleLowerCase()));
       const accepted = dataRows.map(row => ({
         name: cell(row, nameColumn),
         description: cell(row, descriptionColumn),
         type: /servicio/i.test(cell(row, typeColumn)) ? "Servicio" as const : "Producto" as const,
         category: cell(row, categoryColumn),
         catalog: cell(row, catalogColumn),
-      })).filter(row => row.name && !existing.has(row.name.toLocaleLowerCase()));
+      })).filter(row => {
+        const normalized = row.name.toLocaleLowerCase();
+        if (!normalized || seen.has(normalized)) return false;
+        seen.add(normalized);
+        return true;
+      });
       if (!accepted.length) throw new Error("No hay nuevos productos para importar. Revisá la columna de nombre o los duplicados.");
       const createdIds = accepted.map(() => newId());
       const sourceId = newId();
