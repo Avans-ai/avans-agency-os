@@ -9,7 +9,6 @@ import { buttonClass } from "../ui";
 import {
   questionnaireTemplate,
   questionnaireProgress,
-  type QuestionnaireResponse,
   type AnswerValue,
   type QuestionnaireQuestion,
 } from "./questionnaire";

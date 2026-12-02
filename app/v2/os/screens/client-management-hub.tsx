@@ -1,8 +1,7 @@
 "use client";
 
-/* Gestión y estrategia: información de la cuenta, accesos a Ficha,
- * Benchmark, Plan, Reportes y Documentos, y estado/actualizaciones recientes.
- * Todo lo que antes ocupaba la cabecera del cliente vive acá. */
+/* Gestión y estrategia: resumen de la cuenta y estado/actualizaciones recientes.
+ * La navegación a cada sección vive en una única subnavegación. */
 import Link from "next/link";
 import { BackButton } from "../navigation/back";
 import { useMemo, useState } from "react";
@@ -87,7 +86,7 @@ function formatDate(value: string) {
 
 export function ClientManagementHub({ client }: { client: OsClient }) {
   const { servicesOf } = useOsStore();
-  const { k, d: discovery } = useKnowledge(client);
+  const { k } = useKnowledge(client);
   const active = serviceCatalog.filter((service) => servicesOf(client.slug).includes(service.id));
 
   const status = useMemo(() => ({

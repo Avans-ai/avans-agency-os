@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { ProfileLibrary } from "../knowledge/profile-library";
 import { ProfileProducts } from "../knowledge/profile-products";
 import { ProfileGlossary } from "../knowledge/profile-glossary";
@@ -14,6 +13,7 @@ import { useEffect } from "react";
 import { QuestionnaireView } from "../knowledge/questionnaire-view";
 import { ClientChannelsPanel } from "./client-management-hub";
 import type { OsClient } from "../os-data";
+import type { ClientBenchmark } from "../../benchmark-data";
 import { ClientReports } from "../reports/client-reports";
 import { LinkButton } from "../ui";
 import s from "../os.module.css";
@@ -23,18 +23,12 @@ import d from "./director-update.module.css";
 export type ClientManagementView =
   "ficha" | "cuestionario" | "benchmark" | "plan" | "reportes" | "documentos";
 
-/** Shareable URLs of the client sheet: scope, Discovery and the questionnaire. */
+/** URLs compartibles de la Ficha del cliente y sus secciones. */
 export function questionnaireHref(slug: string) {
   return `/v2/clientes/${slug}?view=ficha&ficha=cuestionario`;
 }
 export function discoveryHref(slug: string, anchor?: string) {
   return `/v2/clientes/${slug}?view=ficha&ficha=discovery${anchor ? `#${anchor}` : ""}`;
-}
-
-function complianceTone(status: string) {
-  if (status === "Cumplido") return "cool" as const;
-  if (status === "Atención") return "peach" as const;
-  return "stone" as const;
 }
 
 export function ClientManagementContent({
