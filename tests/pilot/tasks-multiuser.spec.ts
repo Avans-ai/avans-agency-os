@@ -29,7 +29,10 @@ async function signIn(context: BrowserContext, url: string, key: string, email: 
   } });
   const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (error || !data.user) throw new Error(`GoTrue local no inició la sesión: ${error?.message}`);
-  await context.addCookies([...cookies].map(([name, value]) => ({ name, value, url: app })));
+  expect(cookies.size, "GoTrue emitió cookies de sesión SSR").toBeGreaterThan(0);
+  await context.addCookies([...cookies].map(([name, value]) => ({
+    name, value, domain: new URL(app).hostname, path: "/", sameSite: "Lax" as const,
+  })));
   return { id: data.user.id, db: client };
 }
 
@@ -73,9 +76,28 @@ test("dos personas crean y completan una misma tarea bajo sus permisos reales", 
     const pageA = await a.newPage();
     const pageB = await b.newPage();
     const headers = { Origin: app };
+    await test.step("Verificar la sesión, las asignaciones y la lectura inicial de la API", async () => {
+      const session = await a.request.get("/api/auth/session", { maxRedirects: 0 });
+      expect(session.status(), "GET /api/auth/session").toBe(200);
+      expect(await session.json()).toMatchObject({ mode: "required", identity: { interfaceRole: "content" } });
+      const { data: roster } = await first.db.from("client_assignments")
+        .select("user_id, service_id, profile:profiles(full_name)").eq("client_id", company.id).throwOnError();
+      expect(roster).toHaveLength(2);
+      const workspace = await a.request.get(api, { maxRedirects: 0 });
+      const body = await workspace.json();
+      expect(workspace.status(), `GET tareas, resultado: ${body.error ?? "sin error"}`).toBe(200);
+      expect(body).toMatchObject({ client: { id: company.id }, tasks: [],
+        services: [{ id: service, canEdit: true }], assignees: expect.arrayContaining([expect.objectContaining({ id: second.id })]) });
+    });
     const task = await test.step("Crear desde el directorio y reintentar el mismo pedido sin duplicar", async () => {
-      await pageA.goto("/v2/clientes");
-      await pageA.getByRole("link", { name: `Ver tareas de ${name}`, exact: true }).click();
+      const directory = await pageA.goto("/v2/clientes");
+      expect(directory?.status(), "HTTP del directorio").toBe(200);
+      expect(new URL(pageA.url()).pathname).toBe("/v2/clientes");
+      const link = pageA.getByRole("link", { name: `Ver tareas de ${name}`, exact: true });
+      await expect(link).toBeVisible();
+      await link.click();
+      await expect(pageA).toHaveURL(`${app}/v2/clientes/${company.id}/tareas`);
+      await expect(pageA.getByRole("heading", { name: `Tareas de ${name}` })).toBeVisible();
       await pageA.getByLabel("Título", { exact: true }).fill(title);
       await pageA.getByLabel("Módulo", { exact: true }).selectOption(service);
       await pageA.getByLabel("Responsable", { exact: true }).selectOption(second.id);
@@ -145,7 +167,14 @@ test("dos personas crean y completan una misma tarea bajo sus permisos reales", 
         .eq("task_id", task.id).order("id").throwOnError();
       expect(events).toEqual([{ event: "created", actor_id: first.id }, { event: "status_changed", actor_id: second.id }]);
     });
+  } catch (cause) {
+    // Solo URLs sin query y texto visible del escenario ficticio, sin cookies ni respuestas de Auth.
+    for (const page of [a, b].flatMap(context => context.pages()).filter(page => !page.isClosed())) {
+      const labels = await page.locator("h1, h2, [role=alert], main a").allTextContents().catch(() => []);
+      console.error("Pantalla del piloto", new URL(page.url()).pathname, labels.join(" | ").slice(0, 700));
+    }
+    throw cause;
   } finally {
-    await Promise.all(contexts.map(context => context.close()));
+    await Promise.allSettled(contexts.map(context => context.close()));
   }
 });
