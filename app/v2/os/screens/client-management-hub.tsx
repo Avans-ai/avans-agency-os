@@ -103,7 +103,10 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
             <span className={h.eyebrow}>Cuenta</span>
             <h2 id="account-title">Información de la cuenta</h2>
           </div>
-          <Link className={s.link} href={`/v2/clientes/${client.slug}?view=ficha`}>Canales y plataformas en la Ficha</Link>
+          <div className={s.actions}>
+            <AddServiceModuleButton client={client} label="Gestionar módulos" variant="secondary" />
+            <Link className={s.link} href={`/v2/clientes/${client.slug}?view=ficha`}>Canales y plataformas en la Ficha</Link>
+          </div>
         </div>
         <dl className={h.facts}>
           <div><dt>Cliente desde</dt><dd>{client.since}</dd></div>
