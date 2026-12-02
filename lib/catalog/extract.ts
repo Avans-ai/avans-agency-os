@@ -17,8 +17,14 @@ function decodeEntities(value: string) {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => String.fromCodePoint(parseInt(code, 16)));
+    .replace(/&#(\d+);/g, (_match, code: string) => {
+      const point = Number(code);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : "�";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => {
+      const point = parseInt(code, 16);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : "�";
+    });
 }
 function cleanText(value: unknown) {
   if (typeof value !== "string" && typeof value !== "number") return "";
@@ -65,12 +71,12 @@ function fromCsv(input: string, sourceUrl: string): CatalogCandidate[] {
   if (rows.length < 2) return [];
   const headers = rows[0].map(normalizedHeader);
   const find = (patterns: RegExp[]) => headers.findIndex((header) => patterns.some((pattern) => pattern.test(header)));
-  const nameIndex = find([/^(name|nombre|producto|servicio|title|item|articulo)$/]);
+  const nameIndex = find([/name|nombre|producto|servicio|title|item|articulo/]);
   if (nameIndex < 0) throw new Error("El CSV no tiene una columna reconocible de nombre, producto o servicio.");
-  const descriptionIndex = find([/descripcion/, /^(description|detalle|detail)$/]);
+  const descriptionIndex = find([/descripcion|description|detalle|detail/]);
   const typeIndex = find([/^(type|tipo)$/]);
   const categoryIndex = find([/^(category|categoria|producttype)$/]);
-  const urlIndex = find([/^(url|link|permalink|catalogo|catalog)$/]);
+  const urlIndex = find([/url|link|permalink|catalogo|catalog/]);
   return rows.slice(1).map((row) => ({
     name: cleanText(row[nameIndex]),
     description: cleanText(descriptionIndex >= 0 ? row[descriptionIndex] : ""),

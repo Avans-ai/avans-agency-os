@@ -99,7 +99,7 @@ function cloudRecord(row: CloudFileRow) {
     folder: row.folder,
     description: row.description,
     uploadedAt: row.created_at,
-    uploadedBy: row.uploaded_by ?? "",
+    uploadedBy: row.uploaded_by ? "Equipo" : "",
     storage: "cloud" as const,
   };
 }

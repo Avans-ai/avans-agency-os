@@ -123,7 +123,7 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
       a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { notify(error instanceof Error ? error.message : "No se pudo descargar", "error"); }
   }
-  return <section className={p.root} aria-label="Biblioteca de archivos">
+  return <section className={p.root} aria-label="Archivos de la cuenta">
     <div className={p.head}><div><h3>Archivos de la cuenta</h3><p>{sources.length} recursos · organizá materiales, catálogos, presentaciones y documentos por carpeta</p></div>{editable && <button className={buttonClass("primary")} onClick={() => setEditing(createMaterialSource(client.slug, context()))}>Agregar archivo</button>}</div>
     <label className={m.field}><span>Buscar archivo</span><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Nombre, descripción o carpeta" /></label>
     <div className={p.fields}>
