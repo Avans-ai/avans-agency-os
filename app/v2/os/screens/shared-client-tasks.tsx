@@ -112,12 +112,13 @@ export function SharedClientTasks({ clientKey }: { clientKey: string }) {
   }, [endpoint]);
 
   useEffect(() => {
-    void refresh();
+    const initialRead = window.setTimeout(() => void refresh(), 0);
     function onVisible() { if (document.visibilityState === "visible") void refresh(); }
     const interval = window.setInterval(onVisible, 15_000);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
+      window.clearTimeout(initialRead);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
@@ -202,7 +203,7 @@ export function SharedClientTasks({ clientKey }: { clientKey: string }) {
             <ul>{tasks.map(task => <li key={task.id}>
               <div className={s.task}>
                 <strong>{task.title}</strong>
-                <small>{workspace.services.find(service => service.id === task.serviceId)?.label ?? "General"}
+                <small>{workspace.services.find(service => service.id === task.serviceId)?.label ?? (task.serviceId ? "Módulo inactivo" : "General")}
                   {task.dueAt && <> · Vence el <time dateTime={task.dueAt}>{task.dueAt.slice(0, 10).split("-").reverse().join("/")}</time></>}
                 </small>
               </div>
