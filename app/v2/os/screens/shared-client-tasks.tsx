@@ -62,10 +62,10 @@ function CreateTaskForm({ workspace, busy, onCreate }: {
       <form className={s.fields} onSubmit={submit}>
         <label>Título<input type="text" name="title" maxLength={200} required disabled={busy}
           onInput={event => event.currentTarget.setCustomValidity("")} /></label>
-        <label>Módulo<select name="serviceId" value={serviceId} onChange={event => chooseService(event.target.value)} disabled={busy}>
+        <label><span id="shared-task-service-label">Módulo</span><select aria-labelledby="shared-task-service-label" name="serviceId" value={serviceId} onChange={event => chooseService(event.target.value)} disabled={busy}>
           {available.map(service => <option key={service.id} value={service.id}>{service.label}</option>)}
         </select></label>
-        <label>Responsable<select key={serviceId} name="assigneeId" defaultValue="" disabled={busy}>
+        <label><span id="shared-task-owner-label">Responsable</span><select aria-labelledby="shared-task-owner-label" key={serviceId} name="assigneeId" defaultValue="" disabled={busy}>
           <option value="">Sin asignar</option>
           {people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
         </select></label>
