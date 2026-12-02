@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import { authMode } from "../../../../../lib/auth/config";
+import { SharedClientTasks } from "../../../os/screens/shared-client-tasks";
 import { Suspense } from "react";
 import { V2Chrome } from "../../../components/v2-chrome";
 import { osClients } from "../../../os/os-data";
@@ -18,6 +20,10 @@ export function generateStaticParams() {
 
 export default async function ClientServicePage({ params }: { params: Promise<{ client: string; module: string }> }) {
   const { client: clientSlug, module: moduleSlug } = await params;
+  if (moduleSlug === "tareas" && authMode() !== "preview") {
+    return <SharedClientTasks key={clientSlug} clientKey={clientSlug} />;
+  }
+
   const client = getClient(clientSlug);
   if (!client) notFound();
 
