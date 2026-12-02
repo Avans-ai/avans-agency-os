@@ -1,15 +1,9 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import {
-  serviceCatalog,
-  serviceLabel,
-  type OsClient,
-  type ServiceId,
-} from "../os-data";
-import { useOsStore } from "../os-store";
+import type { OsClient, ServiceId } from "../os-data";
 import { buttonClass } from "../ui";
 import { useKnowledge } from "./use-knowledge";
-import { type Blueprint } from "./blueprints";
+import { GENERAL_PLAN_SERVICE, planBlueprints, type Blueprint } from "./blueprints";
 import { newItem } from "./benchmark";
 import {
   visiblePlan,
@@ -29,43 +23,23 @@ import {
   ReviewBanner,
 } from "./shared-ui";
 import m from "./knowledge.module.css";
-import { AvansModuleIcon } from "../brand";
 import {
   DocumentSection,
   DocumentShell,
   SectionStateBadge,
   type SectionState,
 } from "./document-shell";
-const SERVICE_PITCH: Partial<Record<ServiceId, string>> = {
-  estrategia: "El marco del plan: dónde se para la marca, qué dice y en qué canales.",
-  "diseno-marca": "Lo que hace que la marca se reconozca antes de leerla.",
-  "publicidad-digital": "Lleva la marca a quienes todavía no la conocen y genera interés por la propuesta de valor.",
-  contenidos: "Donde la marca muestra su conocimiento y se valida frente a clientes potenciales y activos.",
-  audiovisuales: "Muestra a la marca en movimiento: da prueba, cercanía y conexión humana.",
-  "desarrollo-web": "El lugar donde desembarca la audiencia que generamos.",
-};
-
 export function PlanView({
   client,
   headerActions,
-  manageModules,
 }: {
   client: OsClient;
   /** Document-level actions (e.g. Generar presentación). */
   headerActions?: ReactNode;
-  /** Opens the service module manager (contracted modules decide the Plan). */
-  manageModules?: ReactNode;
 }) {
   const { k, editable, invalid, mutate, context } = useKnowledge(client);
-  const { servicesOf } = useOsStore();
-  const active = servicesOf(client.slug);
-  const ordered = serviceCatalog
-    .map((service) => service.id)
-    .filter((id) => active.includes(id));
-  const modules = visiblePlan(k, ordered);
-  const inactiveWithData = serviceCatalog.filter(
-    (service) => !active.includes(service.id) && k.plan.modules[service.id]?.length,
-  );
+  const active = [GENERAL_PLAN_SERVICE];
+  const modules = visiblePlan(k, []);
   const [editor, setEditor] = useState<{
     item: KnowledgeItem;
     bp: Blueprint;
@@ -158,11 +132,12 @@ export function PlanView({
       </p>
     );
   }
-  const index = modules.map((module) => ({
-    id: module.general ? "plan-lineamientos-generales" : `plan-${module.service}`,
-    label: module.general ? "Lineamientos generales" : serviceLabel(module.service),
-  }));
-  const chapterNumber = modules.map((_, idx) => modules.slice(0, idx + 1).filter((item) => !item.general).length);
+  const generalItems = k.plan.modules[GENERAL_PLAN_SERVICE] ?? [];
+  const generalBlocks = planBlueprints.filter((blueprint) => blueprint.service === GENERAL_PLAN_SERVICE);
+  const completedBlocks = new Set(generalItems.map((item) => item.section)).size;
+  const validatedItems = generalItems.filter((item) => item.status === "Validado").length;
+  const pendingReviews = k.reviews.filter((review) => !review.resolvedAt && review.entityType === "marketing-plan" && (review.entityId === GENERAL_PLAN_SERVICE || review.entityId === "all")).length;
+  const index = [{ id: "plan-lineamientos-generales", label: "Estrategia general" }];
   return (
     <div className={m.root}>
       <DocumentShell
@@ -172,53 +147,39 @@ export function PlanView({
           <header className={m.docHead}>
             <div className={m.head}>
               <div>
-                <p className={m.eyebrowDoc}>03 · Plan de Marketing</p>
-                <h2>Plan de Marketing</h2>
+                <p className={m.eyebrowDoc}>03 · Estrategia de la empresa</p>
+                <h2>Plan de marketing</h2>
                 <p>
-                  Documento vivo construido desde el Discovery y el Benchmark.
-                  Empieza por los lineamientos generales de {client.name} y sigue
-                  con un capítulo por cada servicio activo.
+                  Estrategia general de {client.name}: posicionamiento, objetivos,
+                  storytelling y ecosistema digital. Los lineamientos específicos
+                  se trabajan dentro de cada módulo.
                 </p>
               </div>
               <div className={m.actions}>
                 {headerActions}
-                {manageModules}
-              </div>
+                              </div>
             </div>
             <p className={m.small}>
-              Fundamentos validados disponibles: {inputs.discovery.length}{" "}
-              hallazgos del Discovery y {inputs.findings.length} conclusiones del
-              Benchmark · Módulos en el plan:{" "}
-              {ordered.map(serviceLabel).join(" · ") || "ninguno"}
+              Fundamentos validados disponibles: {inputs.discovery.length} hallazgos del Discovery y {inputs.findings.length} conclusiones del Benchmark.
             </p>
-            {inactiveWithData.length ? (
-              <p className={m.small}>
-                Módulos desactivados con datos conservados:{" "}
-                {inactiveWithData.map((service) => service.label).join(" · ")}.
-                Reactivarlos recupera sus decisiones.
-              </p>
-            ) : null}
+            <div className={m.metrics}>
+              <div><strong>{completedBlocks}/{generalBlocks.length}</strong><span>Bloques con información</span></div>
+              <div><strong>{generalItems.length}</strong><span>Decisiones registradas</span></div>
+              <div><strong>{validatedItems}</strong><span>Decisiones validadas</span></div>
+              <div><strong>{pendingReviews}</strong><span>Revisiones pendientes</span></div>
+            </div>
             <LocalNotice invalid={invalid} />
           </header>
         }
       >
-        {modules.map((module, i) => {
-          const definition = module.general ? undefined : serviceCatalog.find((service) => service.id === module.service);
-          return (
+        {modules.map((module) => (
             <DocumentSection
-              key={module.general ? "general" : module.service}
-              id={module.general ? "plan-lineamientos-generales" : `plan-${module.service}`}
-              number={module.general ? "Toda la cuenta" : `Módulo ${String(chapterNumber[i]).padStart(2, "0")}`}
-              title={module.general ? "Lineamientos generales de la cuenta" : serviceLabel(module.service)}
-              hint={module.general ? "Posicionamiento, storytelling, objetivos del plan y ecosistema digital. Son la referencia común de todos los servicios: sus lineamientos se leen desde acá." : SERVICE_PITCH[module.service]}
+              key="general"
+              id="plan-lineamientos-generales"
+              number="Estrategia de la empresa"
+              title="Estrategia general de la cuenta"
+              hint="Posicionamiento, storytelling, objetivos y ecosistema digital. Es la referencia común que orienta a todos los servicios."
               state={moduleState(module)}
-              actions={
-                definition ? (
-                  <span className={m.moduleHead} aria-hidden="true">
-                    <AvansModuleIcon name={definition.icon} size={44} />
-                  </span>
-                ) : null
-              }
             >
               <ReviewBanner client={client} type="marketing-plan" id={module.service} />
               {module.templatePending ? (
@@ -291,14 +252,6 @@ export function PlanView({
             </DocumentSection>
           );
         })}
-        {modules.length <= 1 ? (
-          <DocumentSection id="plan-vacio" title="Sin servicios activos">
-            <p className={m.empty}>
-              El cliente no tiene módulos de servicio activos. Agregalos desde
-              el inicio del cliente para habilitar sus secciones del Plan.
-            </p>
-          </DocumentSection>
-        ) : null}
       </DocumentShell>
       <History k={k} type="marketing-plan" />
       {editor ? (
