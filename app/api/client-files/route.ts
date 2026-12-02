@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canManageClient, canReadClient } from "../../../lib/auth/authorize";
+import { canManageClient, canReadClient, type AuthContext } from "../../../lib/auth/authorize";
 import { isSameOrigin, requireApiAuth } from "../../../lib/auth/session";
 import { createSupabaseAdminClient } from "../../../lib/supabase/admin";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
@@ -56,7 +56,7 @@ function jsonError(error: string, status: number, message?: string) {
   return NextResponse.json({ error, ...(message ? { message } : {}) }, { status, headers: NO_STORE });
 }
 
-async function resolveClient(slug: string, ctx: NonNullable<Extract<Awaited<ReturnType<typeof requireApiAuth>>, { ok: true; mode: "required" }>["ctx"]>): Promise<ClientRow | null> {
+async function resolveClient(slug: string, ctx: AuthContext): Promise<ClientRow | null> {
   if (!SLUG.test(slug)) throw new Error("INVALID_CLIENT");
   const organizationIds = ctx.memberships.map((membership) => membership.organizationId);
   if (!organizationIds.length) return null;
@@ -104,7 +104,7 @@ function cloudRecord(row: CloudFileRow) {
   };
 }
 
-async function authorizedClient(slug: string, ctx: NonNullable<Extract<Awaited<ReturnType<typeof requireApiAuth>>, { ok: true; mode: "required" }>["ctx"]>, manage = false) {
+async function authorizedClient(slug: string, ctx: AuthContext, manage = false) {
   let client: ClientRow | null;
   try {
     client = await resolveClient(slug, ctx);

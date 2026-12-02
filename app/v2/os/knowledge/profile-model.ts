@@ -13,7 +13,7 @@ export type BrandMaterial = {
   folder?: string;
   productIds: string[];
   serviceIds: ServiceId[];
-  file?: { id: string; name: string; type: string; size: number };
+  file?: { id: string; name: string; type: string; size: number; storage?: "local" | "cloud" };
 };
 export type OfferingProfile = {
   category: string;
