@@ -114,6 +114,7 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
     if (!file || !rows.length || !editable) return;
     setBusy(true); setError("");
     let fileId = "";
+    let fileStorage: "local" | "cloud" = "local";
     try {
       const seen = new Set(k.discovery.offerings.map(item => item.name.trim().toLocaleLowerCase()));
       const accepted = dataRows.map(row => ({
@@ -133,7 +134,13 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
       const sourceId = newId();
       const digest = await contentHash(rawText);
       fileId = newId();
-      const meta = await putProfileFile(client.slug, fileId, file);
+      const meta = await putProfileFile(client.slug, fileId, file, {
+        title: `Catálogo importado · ${file.name}`,
+        category: "Catálogos",
+        folder: "Catálogos",
+        description: "Catálogo importado desde CSV/XLSX",
+      });
+      fileStorage = meta.storage;
       const ok = mutate((state, ctx) => {
         const source = {
           ...newSource(client.slug, ctx),
@@ -184,11 +191,11 @@ function CatalogImportPanel({ client, onClose }: { client: OsClient; onClose: ()
         });
         return replaceDiscovery(next, discovery, ctx);
       }, k.revision);
-      if (!ok) { await removeProfileFile(client.slug, fileId); fileId = ""; throw new Error("No se guardó la importación. Revisá el aviso y volvé a intentar."); }
+      if (!ok) { await removeProfileFile(client.slug, fileId, fileStorage); fileId = ""; throw new Error("No se guardó la importación. Revisá el aviso y volvé a intentar."); }
       notify(`${accepted.length} fichas importadas como borrador. Completá los datos faltantes antes de validarlas.`);
       onClose();
     } catch (reason) {
-      if (fileId) await removeProfileFile(client.slug, fileId).catch(() => undefined);
+      if (fileId) await removeProfileFile(client.slug, fileId, fileStorage).catch(() => undefined);
       setError(reason instanceof Error ? reason.message : "No se pudo importar el catálogo.");
     } finally { setBusy(false); }
   }

@@ -12,7 +12,7 @@ import { sourceVisible, contentHash } from "./sources";
 import { type KnowledgeSource, newId } from "./types";
 import { ExternalLink } from "./shared-ui";
 import { createMaterialSource, httpUrl, materialCategories, materialOf, saveMaterial, type BrandMaterial } from "./profile-model";
-import { getProfileFile, putProfileFile, removeProfileFile, validateProfileFile } from "./profile-files";
+import { getProfileFile, listProfileFiles, putProfileFile, removeProfileFile, validateProfileFile, type StoredClientFile } from "./profile-files";
 import m from "./knowledge.module.css";
 import p from "./profile.module.css";
 
@@ -26,18 +26,63 @@ export function MaterialPreview({ source }: { source: KnowledgeSource }) {
   const isImage = /image\/(png|jpeg|webp|gif)/.test(material.file?.type || source.mimeType || "") || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(source.externalUrl);
   useEffect(() => {
     let alive = true, url = "";
-    if (isImage && localFileId) getProfileFile(source.clientSlug, localFileId).then(blob => { if (alive && blob) { url = URL.createObjectURL(blob); setLocal(url); } }).catch(() => undefined);
+    if (isImage && localFileId) getProfileFile(source.clientSlug, localFileId, material.file?.storage ?? "local").then(blob => { if (alive && blob) { url = URL.createObjectURL(blob); setLocal(url); } }).catch(() => undefined);
     return () => { alive = false; if (url) URL.revokeObjectURL(url); };
-  }, [source.clientSlug, localFileId, isImage]);
+  }, [source.clientSlug, localFileId, material.file?.storage, isImage]);
   const url = local || (isImage ? httpUrl(source.externalUrl) : null);
   return <div className={p.preview}>{url ? <Image src={url} alt={source.title} width={400} height={240} unoptimized /> : material.category === "Videos" ? <Film size={36} /> : material.category === "Fotografías" || material.category === "Logos" ? <ImageIcon size={36} /> : material.kind === "URL" ? <Link2 size={34} /> : <FileText size={36} />}</div>;
+}
+function cloudFileSource(clientSlug: string, file: StoredClientFile): KnowledgeSource {
+  const category = materialCategories.includes(file.category as BrandMaterial["category"]) ? file.category as BrandMaterial["category"] : "Otros";
+  return {
+    id: `cloud-${file.id}`,
+    clientSlug,
+    type: "document",
+    title: file.title,
+    provider: "manual",
+    externalUrl: "",
+    mimeType: file.mimeType,
+    occurredAt: file.uploadedAt,
+    importedAt: file.uploadedAt,
+    importedBy: file.uploadedBy || "Equipo",
+    contentHash: "",
+    status: "processed",
+    rawText: "",
+    metadata: { brandMaterial: {
+      category, kind: "Archivo", description: file.description, folder: file.folder,
+      productIds: [], serviceIds: [],
+      file: { id: file.id, name: file.fileName, type: file.mimeType, size: file.size, storage: "cloud" },
+    } },
+    version: 1,
+    owner: file.uploadedBy || "Equipo",
+    lastSyncedAt: "",
+    error: "",
+    impactedModules: [],
+    validationStatus: "Validado",
+    evidence: "",
+    notes: "",
+    demo: false,
+    visibility: "team",
+  };
 }
 export function ProfileLibrary({ client }: { client: OsClient }) {
   const { k, editable, context } = useKnowledge(client);
   const { notify } = useOsStore();
   const [category, setCategory] = useState("Todas"), [folder, setFolder] = useState("Todas"), [query, setQuery] = useState("");
   const [editing, setEditing] = useState<KnowledgeSource | null>(null);
-  const sources = k.sources.filter(s => sourceVisible(s, editable));
+  const [cloudFiles, setCloudFiles] = useState<StoredClientFile[]>([]);
+  const [cloudError, setCloudError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    listProfileFiles(client.slug)
+      .then(files => { if (alive) { setCloudFiles(files); setCloudError(""); } })
+      .catch(error => { if (alive) setCloudError(error instanceof Error ? error.message : "No se pudo consultar el repositorio compartido."); });
+    return () => { alive = false; };
+  }, [client.slug]);
+  const cloudSources = cloudFiles.map(file => cloudFileSource(client.slug, file));
+  const cloudIds = new Set(cloudFiles.map(file => file.id));
+  const localSources = k.sources.filter(source => sourceVisible(source, editable) && !(materialOf(source).file?.storage === "cloud" && cloudIds.has(materialOf(source).file!.id)));
+  const sources = [...cloudSources, ...localSources];
   const folders = [...new Set(sources.map(s => materialOf(s).folder?.trim()).filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b, "es"));
   const filtered = sources.filter(s => {
     const material = materialOf(s), matchesFolder = folder === "Todas" || (folder === "Sin carpeta" ? !material.folder : material.folder === folder);
@@ -45,16 +90,25 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
   });
   // Qué está realmente disponible: archivo recuperable en este navegador, enlace externo o solo metadatos.
   const [available, setAvailable] = useState<Record<string, boolean>>({});
-  const fileKeys = sources.map(source => materialOf(source).file?.id).filter(Boolean).join("|");
+  const fileKeys = sources.map(source => {
+    const file = materialOf(source).file;
+    return file ? `${file.id}:${file.storage ?? "local"}` : "";
+  }).filter(Boolean).join("|");
   useEffect(() => {
     let alive = true;
-    const ids = fileKeys.split("|").filter(Boolean);
-    Promise.all(ids.map(id => getProfileFile(client.slug, id).then(blob => [id, Boolean(blob)] as const).catch(() => [id, false] as const)))
-      .then(entries => { if (alive) setAvailable(Object.fromEntries(entries)); });
+    const refs = fileKeys.split("|").filter(Boolean).map(value => {
+      const [id, storage] = value.split(":");
+      return { id, storage: storage === "cloud" ? "cloud" as const : "local" as const };
+    });
+    Promise.all(refs.map(async ({ id, storage }) => {
+      if (storage === "cloud") return [id, true] as const;
+      return getProfileFile(client.slug, id, storage).then(blob => [id, Boolean(blob)] as const).catch(() => [id, false] as const);
+    })).then(entries => { if (alive) setAvailable(Object.fromEntries(entries)); });
     return () => { alive = false; };
   }, [client.slug, fileKeys]);
   function storage(source: KnowledgeSource) {
     const file = materialOf(source).file;
+    if (file?.storage === "cloud") return { label: "Archivo en la cuenta · compartido con el equipo", tone: "stored" };
     if (file) return available[file.id] === undefined ? { label: "Verificando archivo…", tone: "pending" } : available[file.id] ? { label: "Archivo guardado · recuperable en este navegador", tone: "stored" } : { label: "Archivo no disponible en este navegador", tone: "missing" };
     if (source.externalUrl) return { label: "Enlace externo", tone: "link" };
     return { label: "Solo metadatos (sin archivo)", tone: "meta" };
@@ -63,7 +117,7 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
     try {
       const file = materialOf(source).file;
       if (!file) return;
-      const blob = await getProfileFile(client.slug, file.id);
+      const blob = await getProfileFile(client.slug, file.id, file.storage ?? "local");
       if (!blob) throw new Error("El archivo no está en este navegador. Adjuntalo nuevamente desde Editar material.");
       const url = URL.createObjectURL(blob), a = document.createElement("a");
       a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -79,14 +133,15 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
     <div className={p.grid}>{filtered.map(source => { const material = materialOf(source); return <article className={p.card} key={source.id} aria-label={source.title}>
       <MaterialPreview source={source} /><div className={p.body}><div className={p.meta}><span>{material.category}</span><span>· {material.kind}</span><span>· {material.folder || "Sin carpeta"}</span>{source.demo && <span>· DEMO</span>}</div><span className={p.storage} data-tone={storage(source).tone}>{storage(source).label}</span><h4>{source.title || "Sin título"}</h4><p>{material.description || "Sin descripción"}</p><div className={p.meta}><span>{source.validationStatus}</span><span>· {source.owner || "Sin responsable"}</span><span>· {(source.occurredAt || source.importedAt).slice(0, 10)}</span></div>
       <div className={p.actions}>{material.productIds.map(id => <span className={p.tag} key={id}>{k.discovery.offerings.find(o => o.id === id)?.name || "Producto pendiente de revisión"}</span>)}{material.serviceIds.map(id => <span className={p.tag} key={id}>{serviceCatalog.find(s => s.id === id)?.label}</span>)}</div>
-      <div className={p.actions}>{source.externalUrl && <ExternalLink url={source.externalUrl} label="Abrir enlace" />}{material.file && <button className={buttonClass("secondary", true)} onClick={() => download(source)}><Download size={14} /> Descargar</button>}{editable && <button className={buttonClass("secondary", true)} onClick={() => setEditing(source)}>Editar material</button>}</div></div>
+      <div className={p.actions}>{source.externalUrl && <ExternalLink url={source.externalUrl} label="Abrir enlace" />}{material.file && <button className={buttonClass("secondary", true)} onClick={() => download(source)}><Download size={14} /> Descargar</button>}{editable && material.file?.storage !== "cloud" && <button className={buttonClass("secondary", true)} onClick={() => setEditing(source)}>Editar material</button>}</div></div>
     </article>; })}</div>
     {!filtered.length && <div className={p.empty}>No hay materiales en esta categoría. Agregá archivos, enlaces o texto y vinculalos a los productos que los utilizan.</div>}
-    <p className={m.muted}>Los archivos adjuntos quedan en este navegador (máximo 20 MB por archivo). Los enlaces se abren en su plataforma de origen. Sin sincronización entre usuarios.</p>
-    {editing && <MaterialEditor client={client} source={editing} onClose={() => setEditing(null)} />}
+    {cloudError ? <p className={m.error} role="status">No se pudo actualizar el repositorio compartido: {cloudError}</p> : null}
+    <p className={m.muted}>En la preview, los adjuntos quedan en este navegador. Con autenticación y Supabase Storage configurados, los archivos se guardan en la cuenta y quedan disponibles para el equipo.</p>
+    {editing && <MaterialEditor client={client} source={editing} onClose={() => setEditing(null)} onSaved={() => listProfileFiles(client.slug).then(setCloudFiles).catch(() => undefined)} />}
   </section>;
 }
-function MaterialEditor({ client, source, onClose }: { client: OsClient; source: KnowledgeSource; onClose: () => void }) {
+function MaterialEditor({ client, source, onClose, onSaved }: { client: OsClient; source: KnowledgeSource; onClose: () => void; onSaved: () => void }) {
   const { k, mutate } = useKnowledge(client), [revision] = useState(k.revision);
   const [draft, setDraft] = useState(source), [material, setMaterial] = useState(materialOf(source));
   const [file, setFile] = useState<File | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -101,16 +156,22 @@ function MaterialEditor({ client, source, onClose }: { client: OsClient; source:
         const digest = await crypto.subtle.digest("SHA-256", bytes);
         const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
         uploadedId = newId();
-        const meta = await putProfileFile(client.slug, uploadedId, file);
+        const meta = await putProfileFile(client.slug, uploadedId, file, {
+          title: next.title,
+          category: asset.category,
+          folder: asset.folder,
+          description: asset.description,
+        });
         asset = { ...asset, file: { id: uploadedId, ...meta } };
         next = { ...next, contentHash: hash, mimeType: file.type };
       } else if (material.kind === "Texto") next = { ...next, contentHash: await contentHash(next.rawText) };
       // Validate inside mutate against latest canonical state. A stale editor never overwrites another tab.
       const ok = mutate((state, ctx) => saveMaterial(state, next, asset, ctx), revision);
-      if (!ok) { if (uploadedId) await removeProfileFile(client.slug, uploadedId); setError("No se guardó. Revisá el aviso y volvé a abrir el material si los datos cambiaron."); return; }
+      if (!ok) { if (uploadedId) await removeProfileFile(client.slug, uploadedId, asset.file?.storage ?? "local"); setError("No se guardó. Revisá el aviso y volvé a abrir el material si los datos cambiaron."); return; }
+      onSaved();
       onClose();
     } catch (error) {
-      if (uploadedId) await removeProfileFile(client.slug, uploadedId).catch(() => undefined);
+      if (uploadedId) await removeProfileFile(client.slug, uploadedId, asset.file?.storage ?? "local").catch(() => undefined);
       setError(error instanceof Error ? error.message : "No se pudo guardar el material.");
     } finally { setBusy(false); }
   }
@@ -118,7 +179,7 @@ function MaterialEditor({ client, source, onClose }: { client: OsClient; source:
     <div className={p.fields}><label className={`${m.field} ${p.full}`}><span>Nombre del material *</span><input value={draft.title} onChange={e => update({ title: e.target.value })} /></label>
     <label className={m.field}><span>Categoría</span><select aria-label="Categoría" value={material.category} onChange={e => setMaterial({ ...material, category: e.target.value as BrandMaterial["category"] })}>{materialCategories.map(c => <option key={c}>{c}</option>)}</select></label>
     <label className={m.field}><span>Tipo de material</span><select aria-label="Tipo de material" value={material.kind} onChange={e => setMaterial({ ...material, kind: e.target.value as BrandMaterial["kind"] })}>{["Archivo", "URL", "Texto"].map(c => <option key={c}>{c}</option>)}</select></label>
-    {material.kind === "Archivo" && <label className={`${m.field} ${p.full}`}><span>Adjuntar archivo</span><input type="file" onChange={e => setFile(e.target.files?.[0] ?? null)} /><small>{material.file ? `Guardado: ${material.file.name}` : "Hasta 20 MB. Queda guardado en este navegador."}</small></label>}
+    {material.kind === "Archivo" && <label className={`${m.field} ${p.full}`}><span>Adjuntar archivo</span><input type="file" onChange={e => setFile(e.target.files?.[0] ?? null)} /><small>{material.file ? `Guardado: ${material.file.name}` : "Hasta 20 MB. En producción se guarda en la cuenta; en preview, en este navegador."}</small></label>}
     <label className={`${m.field} ${p.full}`}><span>{material.kind === "URL" ? "URL del material *" : "URL de origen (opcional)"}</span><input type="url" value={draft.externalUrl} onChange={e => update({ externalUrl: e.target.value })} placeholder="https://" /></label>
     {material.kind === "Texto" && <label className={`${m.field} ${p.full}`}><span>Texto del material *</span><textarea value={draft.rawText} onChange={e => update({ rawText: e.target.value })} /></label>}
     <label className={`${m.field} ${p.full}`}><span>Descripción</span><textarea value={material.description} onChange={e => setMaterial({ ...material, description: e.target.value })} /></label>
