@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { serviceLabel, type OsClient } from "../os-data";
-import { buttonClass } from "../ui";
+import { buttonClass, ContextHelp } from "../ui";
 import { OSSidePanel } from "../overlays";
 import { useKnowledge } from "./use-knowledge";
 import {
@@ -362,22 +362,24 @@ export function BenchmarkView({
               </div>
               {headerActions ? <div className={m.actions}>{headerActions}</div> : null}
             </div>
-            <p className={m.small}>
-              Entradas validadas del Discovery: {inputs.segments.length}{" "}
-              segmentos · {inputs.offerings.length} ofertas ·{" "}
-              {inputs.company
-                ? "perfil de empresa validado"
-                : "perfil de empresa pendiente de validación"}{" "}
-              · {k.benchmark.findings.length} conclusiones · Última
-              actualización: {k.updatedAt || "sin relevamiento"}
-            </p>
+            <ContextHelp label="Fuentes y avance del relevamiento">
+              <p className={m.small}>
+                Entradas validadas del Discovery: {inputs.segments.length}{" "}
+                segmentos · {inputs.offerings.length} ofertas ·{" "}
+                {inputs.company
+                  ? "perfil de empresa validado"
+                  : "perfil de empresa pendiente de validación"}{" "}
+                · {k.benchmark.findings.length} conclusiones · Última
+                actualización: {k.updatedAt || "sin relevamiento"}
+              </p>
+              <div className={m.metrics}>
+                <div><strong>{competitors.length}</strong><span>Marcas analizadas</span></div>
+                <div><strong>{competitors.filter((brand) => brand.principal).length}</strong><span>Competidores principales</span></div>
+                <div><strong>{k.benchmark.findings.length}</strong><span>Conclusiones registradas</span></div>
+                <div><strong>{k.benchmark.findings.filter((finding) => finding.status === "Validado").length}</strong><span>Conclusiones validadas</span></div>
+              </div>
+            </ContextHelp>
             <LocalNotice invalid={invalid} />
-            <div className={m.metrics}>
-              <div><strong>{competitors.length}</strong><span>Marcas analizadas</span></div>
-              <div><strong>{competitors.filter((brand) => brand.principal).length}</strong><span>Competidores principales</span></div>
-              <div><strong>{k.benchmark.findings.length}</strong><span>Conclusiones registradas</span></div>
-              <div><strong>{k.benchmark.findings.filter((finding) => finding.status === "Validado").length}</strong><span>Conclusiones validadas</span></div>
-            </div>
             <ReviewBanner client={client} type="benchmark" id="all" />
           </header>
         }

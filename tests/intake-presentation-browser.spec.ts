@@ -271,7 +271,7 @@ test("blank and filled print are independent A4 Avans documents with pagination 
     page.getByText("RESPUESTA PRIVADA QA", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Borrador", { exact: true }).first(),
+    page.getByRole("article").filter({ hasText: "RESPUESTA PRIVADA QA" }).getByText("Respondida · pendiente de validación", { exact: true }),
   ).toBeVisible();
   await page.emulateMedia({ media: "print" });
   const filled = await page.pdf({

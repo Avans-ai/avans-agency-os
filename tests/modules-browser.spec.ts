@@ -198,7 +198,7 @@ test("archived filter, legacy migration, inactive module state and read-only rol
   });
   await page.goto("/v2/clientes/grupo-portland/desarrollo-web?seccion=proyectos");
   await expect(page.getByRole("button", { name: "Nuevo proyecto web" })).toBeDisabled();
-  await expect(page.getByText("los permisos son visuales", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Solo lectura para este perfil.", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

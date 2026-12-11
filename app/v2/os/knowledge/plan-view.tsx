@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import type { OsClient, ServiceId } from "../os-data";
-import { buttonClass } from "../ui";
+import { buttonClass, ContextHelp } from "../ui";
 import { useKnowledge } from "./use-knowledge";
 import { GENERAL_PLAN_SERVICE, planBlueprints, type Blueprint } from "./blueprints";
 import { newItem } from "./benchmark";
@@ -127,8 +127,7 @@ export function PlanView({
       ))
     ) : (
       <p className={m.empty}>
-        Sin decisiones cargadas. No se completa con información inventada: cada
-        decisión se apoya en Discovery y Benchmark.
+        Sin decisiones cargadas.
       </p>
     );
   }
@@ -151,17 +150,19 @@ export function PlanView({
               </div>
               <div className={m.actions}>
                 {headerActions}
-                              </div>
+              </div>
             </div>
-            <p className={m.small}>
-              Fundamentos validados disponibles: {inputs.discovery.length} hallazgos del Discovery y {inputs.findings.length} conclusiones del Benchmark.
-            </p>
-            <div className={m.metrics}>
-              <div><strong>{completedBlocks}/{generalBlocks.length}</strong><span>Bloques con información</span></div>
-              <div><strong>{generalItems.length}</strong><span>Decisiones registradas</span></div>
-              <div><strong>{validatedItems}</strong><span>Decisiones validadas</span></div>
-              <div><strong>{pendingReviews}</strong><span>Revisiones pendientes</span></div>
-            </div>
+            <ContextHelp label="Avance y fundamentos del plan">
+              <p className={m.small}>
+                Fundamentos validados disponibles: {inputs.discovery.length} hallazgos del Discovery y {inputs.findings.length} conclusiones del Benchmark.
+              </p>
+              <div className={m.metrics}>
+                <div><strong>{completedBlocks}/{generalBlocks.length}</strong><span>Bloques con información</span></div>
+                <div><strong>{generalItems.length}</strong><span>Decisiones registradas</span></div>
+                <div><strong>{validatedItems}</strong><span>Decisiones validadas</span></div>
+                <div><strong>{pendingReviews}</strong><span>Revisiones pendientes</span></div>
+              </div>
+            </ContextHelp>
             <LocalNotice invalid={invalid} />
           </header>
         }

@@ -6,13 +6,13 @@ import { createMaterialSource, materialOf, saveMaterial, emptyGlossary, saveGlos
 import { PROFILE_FILE_LIMIT, validateProfileFile } from "../app/v2/os/knowledge/profile-files";
 const ctx = { actor: "PM QA", at: "2026-11-20T12:00:00.000Z" };
 const client = osClients.find(c => c.slug === "epsa")!;
-const material: BrandMaterial = { category: "Catálogos", kind: "URL", description: "Catálogo vigente", folder: "", productIds: [], serviceIds: ["contenidos"] };
+const material: BrandMaterial = { category: "Catálogos", kind: "URL", description: "Catálogo vigente", productIds: [], serviceIds: ["contenidos"] };
 function source() { return { ...createMaterialSource(client.slug, ctx), id: "catalog-qa", title: "Catálogo QA", externalUrl: "https://example.com/catalog.pdf", metadata: { originalMarker: true } }; }
 
 test("materials reuse canonical sources, preserve history and reject cross-client references and duplicate URLs", () => {
   const k = seedKnowledge(client), saved = saveMaterial(k, source(), material, ctx);
   expect(saved.sources).toHaveLength(k.sources.length + 1);
-  expect(materialOf(saved.sources.at(-1)!)).toEqual(material);
+  expect(materialOf(saved.sources.at(-1)!)).toEqual({ ...material, folder: "" });
   expect(saved.sources.at(-1)?.metadata.originalMarker).toBe(true);
   const changed = saveMaterial(saved, { ...saved.sources.at(-1)!, title: "Catálogo actualizado" }, material, ctx);
   expect(changed.sources).toHaveLength(saved.sources.length);

@@ -124,7 +124,6 @@ export function QuestionnaireView({
       <section className={m.questionnaireProgress} aria-label="Progreso del cuestionario">
         <div>
           <strong>{progress.answered} de {progress.total} preguntas respondidas</strong>
-          <span>{progress.percent}% completado</span>
         </div>
         <progress aria-label={`${progress.answered} de ${progress.total} preguntas respondidas`} className={m.progress} max={progress.total || 1} value={progress.answered} />
       </section>
