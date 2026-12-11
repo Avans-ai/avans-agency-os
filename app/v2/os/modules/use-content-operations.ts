@@ -9,13 +9,22 @@ import { projectPortalContent } from "../portal/portal-model";
 import { assignmentNotification, contentOwner, contentStageTasks, isUnassigned, workflowNotification, type LocalWrite, type StageTaskResult, type WorkflowNotification } from "../workflow-tasks";
 import { resetContentDemo } from "./content-demo-tasks";
 import { upsertContentDesignRequest } from "./content-design";
-import { addContentComment, applyContentAction, clientRequests, clientRequestValues, contentComments, contentState, contentTransitions, isDesignReview, PREPRODUCTION_FIELDS, recordContentChange, type ContentAction, type ContentRole } from "./content-workflow";
+import { addContentComment, applyContentAction, wireframeSummary, clientRequests, clientRequestValues, contentComments, contentState, contentTransitions, isDesignReview, PREPRODUCTION_FIELDS, recordContentChange, type ContentAction, type ContentRole } from "./content-workflow";
 import { createDesignVersion } from "./design-model";
 import { buildGuidelineOverride, GUIDELINE_OVERRIDE_FIELD, guidelineOverrides, type GuidelineWarning } from "./content-guideline-check";
+import { actionNeedsAudit, auditGate, AUDITS_FIELD, AUDIT_FIELDS_PROTECTED, withAuditException, withAuditResolution, withAuditRun, type AuditResolution, type AuditRun } from "./content-audit";
+import { cleanWireframe, type Wireframe } from "./content-wireframe";
 import { moduleKey, seedRecords } from "./store";
 import type { ModuleRecord } from "./types";
 
-export type ContentOperationOptions = { comment?: string; actor?: string; role?: ContentRole; patch?: Record<string, string>; /** Advertencias de lineamientos que el Content decidió ignorar: quedan en el historial. */ guidelineOverride?: GuidelineWarning[] };
+export type ContentOperationOptions = { comment?: string; actor?: string; role?: ContentRole; patch?: Record<string, string>; /** Advertencias de lineamientos que el Content decidió ignorar: quedan en el historial. */ guidelineOverride?: GuidelineWarning[];
+  /** Revisión inteligente recién corrida: se guarda en la pieza antes de decidir si el envío procede. */ audit?: AuditRun;
+  /** Responsables por etapa de Lineamientos > Operación (se aplican en cada transición). */ owners?: Record<string, string> };
+/** Registro de una ejecución de IA en la pieza (además del registro del servidor, si existe). */
+export type AiRunEntry = { id: string; at: string; actor: string; action: string; provider: string; model: string; status: "ok" | "error"; applied?: boolean; inputTokens?: number; outputTokens?: number; durationMs?: number; loggedOnServer?: boolean; note?: string };
+const AI_RUNS_FIELD = "aiRuns";
+export function aiRuns(values: Record<string, string | undefined>): AiRunEntry[] { try { const list: unknown = JSON.parse(values[AI_RUNS_FIELD] || "[]"); return Array.isArray(list) ? list as AiRunEntry[] : []; } catch { return []; } }
+const withAiRun = (values: Record<string, string>, entry?: AiRunEntry) => entry ? { ...values, [AI_RUNS_FIELD]: JSON.stringify([...aiRuns(values), entry].slice(-80)) } : values;
 export type ContentCommentOptions = { text: string; actor?: string; role?: ContentRole; visibility: "client" | "internal"; attachmentUrl?: string; attachmentName?: string; attachmentId?: string; requestId?: string };
 const PREPRODUCTION_STATES = ["Preproducción", "Producción de diseño", "Información del cliente"];
 function parseOverride(raw?: string): GuidelineWarning[] {
@@ -28,6 +37,12 @@ function withGuidelineOverride(record: ModuleRecord, warnings: GuidelineWarning[
   const entry = buildGuidelineOverride(warnings, actor, at, stage, previous);
   const terms = warnings.map((warning) => `«${warning.term}» (${warning.sourceLabel})`).join(", ");
   return { ...record, values: { ...record.values, guidelineChecks: JSON.stringify([...previous, entry]) }, history: [{ at, user: actor, text: `${stage} con advertencias de lineamientos: ${terms}` }, ...record.history] };
+}
+function auditRunsIncludes(record: ModuleRecord, id: string) {
+  try { const list: unknown = JSON.parse(record.values[AUDITS_FIELD] || "[]"); return Array.isArray(list) && list.some((item) => (item as { id?: string })?.id === id); } catch { return false; }
+}
+function auditHistoryText(run: AuditRun) {
+  return `Revisión inteligente (${run.engines.join(" + ")}) · ${run.counts.critical} críticas · ${run.counts.warning} advertencias · ${run.counts.info} informativas${run.ai.status === "no-configurada" ? " · IA no configurada" : run.ai.status === "error" ? " · IA con error" : ""}`;
 }
 export function useContentOperations(client: OsClient) {
   const store = useOsStore();
@@ -94,7 +109,20 @@ export function useContentOperations(client: OsClient) {
       const { records, fresh, tasks } = current(record, options.role);
       const effectiveRole = options.role === "client" ? "client" : role!;
       const actor = options.actor || previewActor(store.role);
-      let next = applyContentAction(fresh, action, { ...options, actor, role: effectiveRole });
+      let base = fresh;
+      if (options.audit) {
+        if (options.audit.contentHash && options.audit.id && !auditRunsIncludes(fresh, options.audit.id)) base = { ...fresh, values: withAuditRun(fresh.values, options.audit), history: [{ at: options.audit.at, user: actor, text: auditHistoryText(options.audit) }, ...fresh.history] };
+      }
+      // Antes de enviar a una etapa de aprobación, la revisión inteligente del contenido vigente debe permitirlo.
+      if (actionNeedsAudit(action, isDesignReview(fresh))) {
+        const gate = auditGate(base.values);
+        if (gate.status !== "ok") {
+          if (base !== fresh) { const stage = contentStageTasks(client, base, tasks, actor, base.updatedAt); save(base, records, stage); }
+          throw new Error(gate.status === "blocked" ? `${gate.message} Corregí el contenido o registrá una excepción autorizada.` : `${gate.message} Corré la revisión inteligente antes de enviar.`);
+        }
+      }
+      let next = applyContentAction(base, action, { ...options, actor, role: effectiveRole });
+      if (options.owners && Object.keys(options.owners).length) next = { ...next, values: { ...next.values, ...options.owners } };
       // La etapa nueva completa la tarea vigente y crea (o reabre) la suya: la transición queda vinculada a esa tarea.
       const stage = contentStageTasks(client, next, tasks, actor, next.updatedAt);
       const transitions = contentTransitions(next);
@@ -151,7 +179,7 @@ export function useContentOperations(client: OsClient) {
       };
       const at = new Date().toISOString(), actor = previewActor(store.role);
       const override = parseOverride(values[GUIDELINE_OVERRIDE_FIELD]);
-      const protectedKeys = new Set(["estado", "clientSnapshot", "contentTransitions", "contentComments", "contentChanges", "preliminaryApprovedAt", "finalApprovedAt", "preliminaryApprovedVersion", "finalApprovedVersion", "materialesVinculados", "returnState", "informationReturnState", "tareaId", "demo", "guidelineChecks", GUIDELINE_OVERRIDE_FIELD]);
+      const protectedKeys = new Set(["estado", "clientSnapshot", "contentTransitions", "contentComments", "contentChanges", "preliminaryApprovedAt", "finalApprovedAt", "preliminaryApprovedVersion", "finalApprovedVersion", "materialesVinculados", "returnState", "informationReturnState", "tareaId", "demo", "guidelineChecks", GUIDELINE_OVERRIDE_FIELD, ...AUDIT_FIELDS_PROTECTED, "aiRuns"]);
       const patch = Object.fromEntries(Object.entries(values).filter(([key]) => !protectedKeys.has(key)));
       for (const [field, collection] of [["eje", "ejes"], ["plan", "planes"]]) {
         if (patch[field] && !read("contenidos", collection).some((item) => item.id === patch[field] && item.client === client.slug)) throw new Error(`La referencia de ${field} no pertenece a este cliente.`);
@@ -183,6 +211,83 @@ export function useContentOperations(client: OsClient) {
       return save(next, records, contentStageTasks(client, next, tasks, actor, at));
     } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar la preproducción.", "error"); return false; }
   }
+  function editableProposal(record: ModuleRecord) {
+    if (!["admin", "pm", "content", "operativo"].includes(store.role)) throw new Error("Tu rol no edita el contenido.");
+    const state = contentState(record);
+    if (!(state === "Borrador" || (state === "Ajustes" && !isDesignReview(record)))) throw new Error("El copy se edita en Redacción o en Ajustes. En otra etapa, pedí ajustes primero.");
+  }
+  /** Guarda el copy (escrito a mano o elegido de una propuesta de IA) con su origen. */
+  function saveCopy(record: ModuleRecord, copy: string, ai?: AiRunEntry) {
+    try {
+      editableProposal(record);
+      const { records, fresh, tasks } = current(record);
+      const at = new Date().toISOString(), actor = previewActor(store.role);
+      const text = copy.trim().slice(0, 5000);
+      let values = recordContentChange(fresh, { ...fresh.values, copy: text, copyOrigen: ai ? `IA · ${ai.provider} · ${ai.model} · revisado por ${actor}` : `Manual · ${actor}` }, actor, at);
+      values = withAiRun(values, ai ? { ...ai, applied: true } : undefined);
+      const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values, history: [{ at, user: actor, text: ai ? `Aplicó una propuesta de IA al copy (${ai.action}) y la revisó` : "Editó el copy" }, ...fresh.history] };
+      if (!save(next, records, contentStageTasks(client, next, tasks, actor, at))) return null;
+      store.notify("Copy guardado", "success");
+      return next;
+    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar el copy.", "error"); return null; }
+  }
+  /** Guarda el wireframe (base, de IA o editado). Se edita en Redacción, Ajustes y Coordinación de producción. */
+  function saveWireframe(record: ModuleRecord, wireframe: Wireframe, ai?: AiRunEntry) {
+    try {
+      if (!["admin", "pm", "content", "operativo"].includes(store.role)) throw new Error("Tu rol no edita el wireframe.");
+      const { records, fresh, tasks } = current(record);
+      const state = contentState(fresh);
+      if (!(["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !isDesignReview(fresh)))) throw new Error("El wireframe se edita en Redacción, Ajustes o Coordinación de producción.");
+      const at = new Date().toISOString(), actor = previewActor(store.role);
+      const clean = cleanWireframe(wireframe);
+      let values: Record<string, string> = { ...fresh.values, wireframe: JSON.stringify(clean) };
+      if (state === "Preproducción") values.preWireframe = wireframeSummary(values.wireframe);
+      values = withAiRun(recordContentChange(fresh, values, actor, at), ai ? { ...ai, applied: true } : undefined);
+      const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values, history: [{ at, user: actor, text: clean.source === "ia" ? "Guardó un wireframe propuesto por IA" : clean.source === "base" ? "Generó la estructura base del wireframe" : "Editó el wireframe" }, ...fresh.history] };
+      if (!save(next, records, contentStageTasks(client, next, tasks, actor, at))) return null;
+      store.notify("Wireframe guardado", "success");
+      return next;
+    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar el wireframe.", "error"); return null; }
+  }
+  /** Registra en la pieza una corrida de IA cuya propuesta no se aplicó (o que falló). */
+  function logAiRun(record: ModuleRecord, entry: AiRunEntry) {
+    try {
+      const { records, fresh, tasks } = current(record);
+      const next: ModuleRecord = { ...fresh, updatedAt: entry.at, values: withAiRun(fresh.values, entry), history: [{ at: entry.at, user: entry.actor, text: `IA · ${entry.action} · ${entry.status === "ok" ? "propuesta generada" : "error del proveedor"}` }, ...fresh.history] };
+      return save(next, records, contentStageTasks(client, next, tasks, entry.actor, entry.at)) ? next : null;
+    } catch { return null; }
+  }
+  /** Guarda una revisión inteligente en el historial de la pieza (se puede volver a correr cuando se quiera). */
+  function recordAudit(record: ModuleRecord, run: AuditRun) {
+    try {
+      const { records, fresh, tasks } = current(record);
+      if (auditRunsIncludes(fresh, run.id)) return fresh;
+      const next: ModuleRecord = { ...fresh, updatedAt: run.at, values: withAuditRun(fresh.values, run), history: [{ at: run.at, user: run.actor, text: auditHistoryText(run) }, ...fresh.history] };
+      return save(next, records, contentStageTasks(client, next, tasks, run.actor, run.at)) ? next : null;
+    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar la revisión.", "error"); return null; }
+  }
+  /** Excepción autorizada (PM o admin) sobre los incumplimientos críticos de la última revisión. */
+  function registerException(record: ModuleRecord, auditId: string, justification: string) {
+    try {
+      const { records, fresh, tasks } = current(record);
+      const at = new Date().toISOString(), actor = previewActor(store.role);
+      const result = withAuditException(fresh.values, { auditId, actor, role: store.role, justification, at });
+      const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values: result.values, history: [{ at, user: actor, text: `Registró una excepción sobre ${result.exception.findingIds.length} incumplimiento(s) crítico(s): ${result.exception.justification}` }, ...fresh.history] };
+      if (!save(next, records, contentStageTasks(client, next, tasks, actor, at))) return null;
+      store.notify("Excepción registrada en el historial", "success");
+      return next;
+    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo registrar la excepción.", "error"); return null; }
+  }
+  /** Cómo se resolvió una observación y si deja un aprendizaje (se revisa en Lineamientos). */
+  function recordResolution(record: ModuleRecord, resolution: Omit<AuditResolution, "id" | "at" | "actor">) {
+    try {
+      const { records, fresh, tasks } = current(record);
+      const at = new Date().toISOString(), actor = previewActor(store.role);
+      const entry: AuditResolution = { ...resolution, id: `RES-${Date.now().toString(36).toUpperCase()}`, at, actor };
+      const next: ModuleRecord = { ...fresh, updatedAt: at, values: withAuditResolution(fresh.values, entry), history: [{ at, user: actor, text: `Clasificó la observación ${resolution.findingId} como ${resolution.learning === "puntual" ? "corrección puntual" : resolution.learning === "recurrente" ? "aprendizaje recurrente (pendiente de revisión)" : "pedido de cambio de lineamientos (pendiente de aprobación)"}` }, ...fresh.history] };
+      return save(next, records, contentStageTasks(client, next, tasks, actor, at)) ? next : null;
+    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo registrar la resolución.", "error"); return null; }
+  }
   /** Quita solo los registros de demostración de esta cuenta y los vuelve a cargar. */
   function resetDemo() {
     try {
@@ -193,5 +298,5 @@ export function useContentOperations(client: OsClient) {
       return ok;
     } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo reiniciar la demostración.", "error"); return false; }
   }
-  return { transition, sync, comment, saveDraft, savePreproduction, resetDemo };
+  return { transition, sync, comment, saveDraft, savePreproduction, resetDemo, saveCopy, saveWireframe, logAiRun, recordAudit, registerException, recordResolution };
 }

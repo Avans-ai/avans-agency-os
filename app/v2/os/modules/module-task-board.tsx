@@ -2,10 +2,13 @@
 
 /* Kanban + lista de las tareas de UN módulo de un cliente.
  * Lee el store único de tareas (no hay otra base de tareas): una tarea creada
- * acá es la misma que aparece en «Tareas» del cliente y en su proyecto. */
+ * acá es la misma que aparece en «Tareas» del cliente y en su proyecto.
+ * Contenidos usa una vista directa sin Kanban ni indicadores: por responsable (por defecto) o
+ * lista con tarea, cliente, módulo, responsable, vencimiento, estado y enlace directo. */
 import { useMemo, useState } from "react";
 import { filterTasks, ownersOf, TaskFilterBar, TasksByOwner, useTaskFilters } from "../task-lists";
-import { ORIGIN_KIND_LABEL, REMINDERS_NOTE } from "../workflow-tasks";
+import { ORIGIN_KIND_LABEL, REMINDERS_NOTE, taskOrigin } from "../workflow-tasks";
+import { ReturnLink } from "../navigation/back";
 import { Glyph } from "../glyphs";
 import { isArchivedTask, scopeDeliverables, TASK_ARCHIVE_AFTER_DAYS, tasksForService } from "../director-data";
 import { TASK_STATUSES, serviceLabel, shortName, type OsClient, type ServiceId, type TaskWorkItem } from "../os-data";
@@ -21,6 +24,9 @@ import m from "./modules.module.css";
 export { DATE_FILTERS, matchesDate, type DateFilter } from "../task-lists";
 
 const BOARD_DEFAULTS = { view: "kanban" };
+const DIRECT_DEFAULTS = { view: "responsable" };
+/** Módulos con la vista directa de tareas (sin Kanban). */
+const DIRECT_TASK_VIEW: ReadonlySet<ServiceId> = new Set<ServiceId>(["contenidos"]);
 
 export function ModuleTaskBoard({
   client,
@@ -41,8 +47,10 @@ export function ModuleTaskBoard({
 }) {
   const { tasks } = useOsStore();
   // Filtros y vista en la URL: «Volver» desde una tarea o su origen recupera esta misma lista.
-  const { filters, set, clear: clearFilters, active } = useTaskFilters("t-", BOARD_DEFAULTS);
-  const view = (["kanban", "lista", "responsable"] as const).find((item) => item === filters.view) ?? "kanban";
+  const direct = DIRECT_TASK_VIEW.has(serviceId);
+  const { filters, set, clear: clearFilters, active } = useTaskFilters("t-", direct ? DIRECT_DEFAULTS : BOARD_DEFAULTS);
+  const views = direct ? (["responsable", "lista"] as const) : (["kanban", "lista", "responsable"] as const);
+  const view = views.find((item) => item === filters.view) ?? views[0];
   const scope = filters.scope || "todos";
   const archived = filters.archived;
   const [creating, setCreating] = useState(false);
@@ -71,7 +79,7 @@ export function ModuleTaskBoard({
   return (
     <div className={m.stack}>
       {/* «Volver» lo ofrece la cabecera del módulo (mismo origen). */}
-      <Strip
+      {direct ? null : <Strip
         label={`Resumen de tareas de ${serviceLabel(serviceId)}`}
         items={[
           { label: "Abiertas", value: open.length },
@@ -80,13 +88,13 @@ export function ModuleTaskBoard({
           { label: "Vencidas", value: open.filter((task) => task.dueKind === "late").length, alert: open.some((task) => task.dueKind === "late") },
           { label: "Archivadas", value: archivedTasks.length, detail: `Hechas hace +${TASK_ARCHIVE_AFTER_DAYS} días` },
         ]}
-      />
+      />}
 
       <section className={m.panel} aria-labelledby="module-tasks-title">
         <div className={m.panelHead}>
           <div>
             <h2 id="module-tasks-title">Tareas de {serviceLabel(serviceId)}</h2>
-            <p>Kanban operativo del módulo y lista por responsable. Es el mismo store de tareas que se ve en «Tareas» del cliente y en Inicio: cada tarea conserva su identidad en todas las vistas.</p>
+            <p>{direct ? "Qué tiene que hacer cada responsable (equipo o cliente), con acceso directo a cada contenido." : "Kanban operativo del módulo y lista por responsable."} Es el mismo store de tareas que se ve en «Tareas» del cliente y en Inicio: cada tarea conserva su identidad en todas las vistas.</p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" className={buttonClass(archived ? "dark" : "secondary", true)} aria-pressed={archived} onClick={() => set({ archived: !archived })}>
@@ -109,7 +117,7 @@ export function ModuleTaskBoard({
         />
         <div className={m.toolbar}>
           <div className={s.segmented} role="group" aria-label="Formato de tareas">
-            <button type="button" aria-pressed={view === "kanban"} onClick={() => set({ view: "kanban" })}><Glyph name="kanban" size={16} />Kanban</button>
+            {direct ? null : <button type="button" aria-pressed={view === "kanban"} onClick={() => set({ view: "kanban" })}><Glyph name="kanban" size={16} />Kanban</button>}
             <button type="button" aria-pressed={view === "responsable"} onClick={() => set({ view: "responsable" })}><Glyph name="list" size={16} />Por responsable</button>
             <button type="button" aria-pressed={view === "lista"} onClick={() => set({ view: "lista" })}><Glyph name="list" size={16} />Lista</button>
           </div>
@@ -121,7 +129,27 @@ export function ModuleTaskBoard({
               {archived ? `Las tareas hechas hace más de ${TASK_ARCHIVE_AFTER_DAYS} días se archivan y quedan ocultas por defecto.` : "Probá con otro proyecto, responsable, estado, fecha o prioridad."}
             </OSEmptyState>
           ) : view === "responsable" ? (
-            <TasksByOwner tasks={visible} label={`Tareas de ${serviceLabel(serviceId)} por responsable`} showModule={false} showClient={false} onOpen={(task) => onSelectTask(task.id)} />
+            <TasksByOwner tasks={visible} label={`Tareas de ${serviceLabel(serviceId)} por responsable`} showModule={direct} showClient={direct} onOpen={(task) => onSelectTask(task.id)} />
+          ) : direct ? (
+            <div className={s.tableWrap}>
+              <table className={`${s.table} ${m.dense}`}>
+                <caption className={s.srOnly}>Tareas de {serviceLabel(serviceId)} · {client.name}</caption>
+                <thead><tr><th scope="col">Tarea</th><th scope="col">Cliente</th><th scope="col">Módulo</th><th scope="col">Responsable</th><th scope="col">Vence</th><th scope="col">Estado</th><th scope="col">Enlace</th></tr></thead>
+                <tbody>
+                  {visible.map((task) => { const origin = taskOrigin(task); return (
+                    <tr key={task.id} data-task-id={task.id}>
+                      <td style={{ minWidth: 220 }}><button type="button" className={m.rowButton} onClick={() => onSelectTask(task.id)}>{task.title}</button>{task.blocked ? <> <span className={m.blocked}><Glyph name="blocked" size={11} />Bloqueada</span></> : null}</td>
+                      <td>{client.name}</td>
+                      <td>{serviceLabel(serviceId)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{task.owner}</td>
+                      <td><OSDue label={dueLabel(task)} kind={task.dueKind} status={task.status} /></td>
+                      <td style={{ whiteSpace: "nowrap" }}>{task.status}</td>
+                      <td>{origin?.href ? <ReturnLink className={s.link} href={origin.href}>{origin.label ? `Abrir ${origin.kind.toLowerCase()}` : "Abrir"}</ReturnLink> : <button type="button" className={s.link} onClick={() => onSelectTask(task.id)}>Ver tarea</button>}</td>
+                    </tr>
+                  ); })}
+                </tbody>
+              </table>
+            </div>
           ) : view === "kanban" ? (
             <div className={m.board} aria-label={`Kanban de ${serviceLabel(serviceId)}`}>
               {TASK_STATUSES.map((column) => {
@@ -170,7 +198,7 @@ export function ModuleTaskBoard({
           )}
         </div>
         <div className={m.panelFoot}>
-          Entregables del alcance: {scopeDeliverables(serviceId).join(" · ")}. El estado se cambia desde el panel de la tarea (arrastrar tarjetas queda pendiente). Guardado en este navegador. {REMINDERS_NOTE}
+          Entregables del alcance: {scopeDeliverables(serviceId).join(" · ")}. El estado se cambia desde el panel de la tarea{direct ? " o avanzando el contenido en su ficha" : " (arrastrar tarjetas queda pendiente)"}. Guardado en este navegador. {REMINDERS_NOTE}
         </div>
       </section>
 

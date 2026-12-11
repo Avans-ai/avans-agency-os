@@ -13,6 +13,7 @@
  * Todas viven en el store único `workspace.tasks`; las vistas (módulo, cliente, Inicio) solo leen. */
 import { osProjects, type DueKind, type OsClient, type OsTask, type ServiceId } from "./os-data";
 import type { ModuleRecord } from "./modules/types";
+import { contentState, stageIdForState, stageOwnersOf } from "./modules/content-workflow";
 import { serviceHref } from "./service-workspace-data";
 
 export type WorkflowNotification = {
@@ -155,6 +156,9 @@ export function contentTaskId(clientSlug: string, record: ModuleRecord, tasks: O
 }
 export function contentOwner(client: OsClient, record: ModuleRecord) {
   const state = record.values.estado;
+  // Responsable definido en Lineamientos > Operación para la etapa vigente (puede ser una persona del cliente).
+  const assigned = stageOwnersOf(record.values)[stageIdForState(contentState(record), record.values.returnState)];
+  if (assigned) return assigned;
   if (["Revisión preliminar del cliente", "Información del cliente", "Aprobación final del cliente"].includes(state)) return `Cliente · ${client.name}`;
   if (state === "Producción de diseño" || (state === "Ajustes" && ["Producción de diseño", "Revisión interna del diseño", "Aprobación final del cliente"].includes(record.values.returnState))) return record.values.disenador || client.team.find((p) => /Diseño/.test(p.role))?.name || UNASSIGNED_OWNER;
   if (state === "Revisión interna de producción") return record.values.revisor || client.owner || UNASSIGNED_OWNER;

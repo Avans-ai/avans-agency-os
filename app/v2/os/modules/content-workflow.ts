@@ -1,4 +1,5 @@
 import type { ModuleRecord } from "./types";
+import { channelProblems, formatDimensions, isContentChannel, pieceChannels, pieceFormats } from "./content-channels";
 
 export const CONTENT_STATES = ["Borrador", "Revisión interna de producción", "Revisión preliminar del cliente", "Información del cliente", "Ajustes", "Preproducción", "Producción de diseño", "Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado", "Publicada"] as const;
 export type ContentState = typeof CONTENT_STATES[number];
@@ -27,6 +28,41 @@ export const CONTENT_FLOW: { step: number; label: string; monday: string; states
 export const MONDAY_STATE: Record<ContentState, string> = {
   Borrador: "Borrador", "Revisión interna de producción": "Revisión de borrador interna", "Revisión preliminar del cliente": "Revisión de borrador del cliente", "Información del cliente": "Información del cliente", Ajustes: "Ajustes", Preproducción: "Aprobado", "Producción de diseño": "Producción", "Revisión interna del diseño": "Revisión de producción interna", "Aprobación final del cliente": "Revisión de producción del cliente", Aprobado: "Aprobado", Programado: "Programado", Publicada: "Programado",
 };
+
+/* ───────── Etapas de validación (configurables por cliente en Lineamientos > Operación) ─────────
+ * Cada etapa agrupa estados de la máquina y tiene un rol responsable. Quién la ejecuta y quién valida
+ * se define por cliente; la pieza guarda esa asignación en `stageOwners` al crearse y en cada paso. */
+export type ContentStageId = "redaccion" | "revision-interna" | "cliente" | "produccion" | "diseno" | "revision-diseno" | "aprobacion-final" | "programacion";
+export type ContentStageRole = "content" | "pm" | "client" | "designer";
+export const STAGE_ROLE_LABEL: Record<ContentStageRole, string> = { content: "Content Manager", pm: "Project Manager", client: "Cliente", designer: "Diseñador" };
+export const CONTENT_STAGES: { id: ContentStageId; label: string; role: ContentStageRole; does: string; states: ContentState[] }[] = [
+  { id: "redaccion", label: "Redacción", role: "content", does: "Escribe el copy, usa la IA si hace falta, corre la revisión inteligente y envía a revisión interna.", states: ["Borrador"] },
+  { id: "revision-interna", label: "Revisión interna", role: "pm", does: "Aprueba internamente o pide ajustes.", states: ["Revisión interna de producción"] },
+  { id: "cliente", label: "Aprobación del cliente", role: "client", does: "Aprueba la propuesta, pide cambios o comenta.", states: ["Revisión preliminar del cliente", "Información del cliente"] },
+  { id: "produccion", label: "Coordinación de producción", role: "content", does: "Prepara con Diseño la producción final y envía el pedido.", states: ["Preproducción"] },
+  { id: "diseno", label: "Diseño", role: "designer", does: "Toma el trabajo, sube la pieza y la marca lista para revisión.", states: ["Producción de diseño"] },
+  { id: "revision-diseno", label: "Revisión de la pieza", role: "content", does: "Revisa la pieza diseñada y la envía al cliente o pide ajustes.", states: ["Revisión interna del diseño"] },
+  { id: "aprobacion-final", label: "Aprobación final del cliente", role: "client", does: "Aprueba la pieza final o pide cambios.", states: ["Aprobación final del cliente"] },
+  { id: "programacion", label: "Programación", role: "content", does: "Registra fecha y hora de publicación.", states: ["Aprobado", "Programado", "Publicada"] },
+];
+const DESIGN_RETURNS = ["Producción de diseño", "Revisión interna del diseño", "Aprobación final del cliente"];
+/** Etapa vigente de un estado. Los ajustes vuelven a Redacción o a Diseño según lo que se observó. */
+export function stageIdForState(state: ContentState, returnState?: string): ContentStageId {
+  if (state === "Ajustes") return DESIGN_RETURNS.includes(returnState || "") ? "diseno" : "redaccion";
+  return CONTENT_STAGES.find((stage) => stage.states.includes(state))?.id ?? "redaccion";
+}
+export function stageIndex(id: ContentStageId) {
+  return CONTENT_STAGES.findIndex((stage) => stage.id === id);
+}
+export type StageOwners = Partial<Record<ContentStageId, string>>;
+/** Responsables por etapa guardados en la pieza (tomados de Lineamientos > Operación). */
+export function stageOwnersOf(values: Record<string, string | undefined>): StageOwners {
+  try {
+    const parsed: unknown = JSON.parse(values.stageOwners || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed as Record<string, unknown>).filter(([key, value]) => CONTENT_STAGES.some((stage) => stage.id === key) && typeof value === "string" && value.trim())) as StageOwners;
+  } catch { return {}; }
+}
 
 /** Read compatibility only: old records and their history are never rewritten on mount. */
 export function contentState(record: ModuleRecord): ContentState {
@@ -102,39 +138,41 @@ export const PREPRODUCTION_FIELDS: { key: string; label: string; required?: bool
   { key: "preRecursos", label: "Recursos y piezas del Design System", kind: "textarea" },
   { key: "fechaEntregaDiseno", label: "Entrega del diseño", kind: "date" },
 ];
-export const FORMAT_DIMENSIONS: Record<string, string> = { Carrusel: "1080 × 1350 px · hasta 10 láminas", Reel: "1080 × 1920 px · 9:16", "Video corto": "1080 × 1920 px · 9:16", "Post estático": "1080 × 1350 px · 4:5", Historia: "1080 × 1920 px · 9:16", Artículo: "Portada 1200 × 630 px", Newsletter: "600 px de ancho · cabecera 600 × 300 px", "Documento LinkedIn": "PDF 1080 × 1350 px" };
-export const VIDEO_FORMATS = ["Reel", "Video corto", "Historia"];
+export const FORMAT_DIMENSIONS: Record<string, string> = { Post: "1080 × 1350 px · 4:5", Publicación: "1080 × 1350 px · 4:5", Video: "1080 × 1920 px · 9:16", Carrusel: "1080 × 1350 px · hasta 10 láminas", Reel: "1080 × 1920 px · 9:16", "Video corto": "1080 × 1920 px · 9:16", "Post estático": "1080 × 1350 px · 4:5", Historia: "1080 × 1920 px · 9:16", Artículo: "Portada 1200 × 630 px", Newsletter: "600 px de ancho · cabecera 600 × 300 px", "Documento LinkedIn": "PDF 1080 × 1350 px" };
+export const VIDEO_FORMATS = ["Reel", "Video corto", "Historia", "Video"];
 export function preproductionChecklist(values: Record<string, string>) {
   const video = VIDEO_FORMATS.includes(values.formato);
   const items = PREPRODUCTION_FIELDS.filter((field) => !field.video || video).map((field) => ({ key: field.key, label: field.label, required: Boolean(field.required), done: Boolean(values[field.key]?.trim()) }));
-  items.push({ key: "formato", label: "Formato y canal", required: true, done: Boolean(values.formato && values.canal) });
+  items.push({ key: "formato", label: "Formato y canal", required: true, done: pieceChannels(values).length > 0 && pieceChannels(values).every((channel) => Boolean(pieceFormats(values)[channel])) });
   const missing = items.filter((item) => item.required && !item.done).map((item) => item.label);
   return { items, done: items.filter((item) => item.done).length, total: items.length, missing, ready: missing.length === 0 };
 }
 
 export function contentTaskOwner(record: ModuleRecord, state = contentState(record)) {
+  const assigned = stageOwnersOf(record.values)[stageIdForState(state, record.values.returnState)];
+  if (assigned) return assigned;
   if (["Revisión preliminar del cliente", "Aprobación final del cliente", "Información del cliente"].includes(state)) return record.values.clienteResponsable || "Cliente";
   if (state === "Producción de diseño" || (state === "Ajustes" && ["Revisión interna del diseño", "Aprobación final del cliente"].includes(record.values.returnState))) return record.values.disenador || "Diseñador por asignar";
   if (state === "Revisión interna de producción") return record.values.revisor || "Responsable de contenidos";
   return record.values.responsable || "Content Manager por asignar";
 }
 const ACTION_LABELS: Record<ContentAction, string> = {
-  submit: "Enviar a revisión interna", "approve-internal": "Enviar al cliente", "approve-preliminary": "Aprobar propuesta", "request-changes": "Solicitar ajustes", resubmit: "Reenviar a revisión", "request-information": "Solicitar información al cliente", "provide-information": "Enviar información", "send-to-design": "Enviar a diseño", "deliver-design": "Entregar diseño", "approve-design": "Solicitar aprobación final", "approve-final": "Aprobar pieza final", schedule: "Marcar programado",
+  submit: "Enviar a revisión interna", "approve-internal": "Enviar al cliente", "approve-preliminary": "Aprobar propuesta", "request-changes": "Solicitar ajustes", resubmit: "Reenviar a revisión", "request-information": "Solicitar información al cliente", "provide-information": "Enviar información", "send-to-design": "Enviar a diseño", "deliver-design": "Marcar listo para revisión", "approve-design": "Solicitar aprobación final", "approve-final": "Aprobar pieza final", schedule: "Marcar programado",
 };
 export function getContentActions(record: ModuleRecord, role: ContentRole): { id: ContentAction; label: string }[] {
   const state = contentState(record);
   const allowed = (...roles: ContentRole[]) => role === "admin" || roles.includes(role);
   let actions: ContentAction[] = [];
-  if (state === "Borrador" && allowed("pm", "content")) actions = ["submit", "request-information"];
-  if (state === "Revisión interna de producción" && allowed("pm", "content")) actions = ["approve-internal", "request-changes", "request-information"];
+  if (state === "Borrador" && allowed("pm", "content")) actions = ["submit"];
+  if (state === "Revisión interna de producción" && allowed("pm", "content")) actions = ["approve-internal", "request-changes"];
   if (state === "Revisión preliminar del cliente" && allowed("client")) actions = ["approve-preliminary", "request-changes"];
   if (state === "Información del cliente" && allowed("client")) actions = ["provide-information"];
   if (state === "Ajustes") {
     const design = ["Revisión interna del diseño", "Aprobación final del cliente"].includes(record.values.returnState);
     if (design ? allowed("designer", "content", "pm") : allowed("content", "pm")) actions = ["resubmit"];
   }
-  if (state === "Preproducción" && allowed("pm", "content")) actions = ["send-to-design", "request-information"];
-  if (state === "Producción de diseño" && allowed("designer")) actions = ["deliver-design", "request-information"];
+  if (state === "Preproducción" && allowed("pm", "content")) actions = ["send-to-design"];
+  if (state === "Producción de diseño" && allowed("designer")) actions = ["deliver-design"];
   if (state === "Revisión interna del diseño" && allowed("content", "pm")) actions = ["approve-design", "request-changes"];
   if (state === "Aprobación final del cliente" && allowed("client")) actions = ["approve-final", "request-changes"];
   if (state === "Aprobado" && allowed("content", "pm")) actions = ["schedule"];
@@ -152,7 +190,7 @@ export function addContentComment(record: ModuleRecord, input: Omit<ContentComme
 }
 
 export const CONTENT_FIELD_LABELS: Record<string, string> = {
-  titulo: "título", eje: "eje", plan: "plan", idea: "idea", bajada: "bajada", objetivo: "objetivo", mensaje: "mensaje", cta: "CTA", copy: "copy preliminar", canal: "canal", formato: "formato", fecha: "fecha", hora: "horario", referencia: "referencia", referencias: "referencias", materialNecesario: "material necesario", necesitaCliente: "pedidos al cliente", clientRequests: "pedidos al cliente", responsable: "responsable",
+  titulo: "título", eje: "eje", plan: "plan", idea: "idea", bajada: "bajada", objetivo: "objetivo", mensaje: "mensaje", cta: "CTA", copy: "copy", canal: "canal", formato: "formato", canales: "canales", formatos: "formatos", wireframe: "wireframe", fecha: "fecha", hora: "horario", referencia: "referencia", referencias: "referencias", materialNecesario: "material necesario", necesitaCliente: "pedidos al cliente", clientRequests: "pedidos al cliente", responsable: "responsable",
   preCopyFinal: "copy definitivo", preIndicaciones: "indicaciones de diseño", preDimensiones: "dimensiones", preWireframe: "wireframe", preGuion: "guion", preReferencias: "referencias visuales", preMaterial: "material fotográfico", preRecursos: "recursos", fechaEntregaDiseno: "entrega del diseño",
 };
 /** Registra qué cambió entre dos versiones y, si el contenido estaba en ajustes, quién lo pidió. */
@@ -166,7 +204,7 @@ export function recordContentChange(before: ModuleRecord, values: Record<string,
 }
 
 export type ContentActionContext = { actor: string; role: ContentRole; comment?: string; at?: string; taskId?: string; responsible?: string; patch?: Record<string, string> };
-const PUBLIC_FIELDS = ["titulo", "eje", "idea", "bajada", "objetivo", "necesitaCliente", "clientRequests", "copy", "cta", "canal", "formato", "fecha", "hora", "referencia"];
+const PUBLIC_FIELDS = ["titulo", "eje", "idea", "bajada", "objetivo", "necesitaCliente", "clientRequests", "copy", "cta", "canal", "formato", "canales", "formatos", "wireframe", "fecha", "hora", "referencia"];
 export function applyContentAction(record: ModuleRecord, action: ContentAction, context: ContentActionContext): ModuleRecord {
   if (record.module !== "contenidos" || record.collection !== "piezas") throw new Error("El registro no es un contenido.");
   if (!getContentActions(record, context.role).some((option) => option.id === action)) throw new Error("La acción no está disponible para este estado y rol.");
@@ -187,16 +225,21 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
   let to: ContentState;
   switch (action) {
     case "submit": {
-      const fields: Record<string, string> = { titulo: "título", eje: "eje temático", idea: "idea", bajada: "bajada", copy: "copy preliminar", canal: "canal", formato: "formato" };
+      const fields: Record<string, string> = { titulo: "título", eje: "eje temático", idea: "idea", copy: "copy" };
       const missing = Object.entries(fields).filter(([key]) => !values[key]?.trim()).map(([, label]) => label);
       if (missing.length) throw new Error(`Completá ${missing.join(", ")} antes de enviar a revisión.`);
+      const channels = pieceChannels(values), formats = pieceFormats(values);
+      // Canales anteriores (YouTube, Blog, Newsletter) se aceptan con su formato guardado.
+      const problems = channelProblems(channels, formats).filter((problem) => problem.kind !== "unknown" || !formats[problem.channel || ""]);
+      if (problems.length) throw new Error(problems[0].message);
       to = "Revisión interna de producción"; break;
     }
     case "approve-internal": to = "Revisión preliminar del cliente"; break;
     case "approve-preliminary":
       // La aprobación inicial abre la preproducción: se precargan los datos ya validados.
       values.preCopyFinal ||= values.copy || "";
-      values.preDimensiones ||= FORMAT_DIMENSIONS[values.formato] || "";
+      values.preDimensiones ||= pieceChannels(values).map((channel) => `${channel} · ${pieceFormats(values)[channel] || "formato a definir"}: ${isContentChannel(channel) ? formatDimensions(channel, pieceFormats(values)[channel]) : FORMAT_DIMENSIONS[pieceFormats(values)[channel]] || "a definir"}`).join("\n") || FORMAT_DIMENSIONS[values.formato] || "";
+      values.preWireframe ||= wireframeSummary(values.wireframe);
       values.preReferencias ||= [values.referencia, values.referencias].filter(Boolean).join("\n");
       to = "Preproducción"; break;
     case "send-to-design": {
@@ -338,4 +381,13 @@ export type LinkedMaterial = { id: string; at: string; by: string };
 export const MATERIALS_FIELD = "materialesVinculados";
 export function linkedMaterials(values: Record<string, string>): LinkedMaterial[] {
   return readArray<LinkedMaterial>(values[MATERIALS_FIELD]).filter((item) => item && typeof item.id === "string" && Boolean(item.id));
+}
+
+/** Resumen en texto del wireframe guardado (para la preproducción y el pedido de diseño). */
+export function wireframeSummary(raw?: string) {
+  try {
+    const parsed = JSON.parse(raw || "null") as { channel?: string; format?: string; frames?: { title?: string; text?: string; visual?: string }[] } | null;
+    if (!parsed || !Array.isArray(parsed.frames) || !parsed.frames.length) return "";
+    return [`${parsed.channel || ""} · ${parsed.format || ""}`.trim(), ...parsed.frames.map((frame, index) => `${index + 1}. ${[frame.title, frame.text, frame.visual ? `Visual: ${frame.visual}` : ""].filter(Boolean).join(" — ")}`)].join("\n");
+  } catch { return ""; }
 }

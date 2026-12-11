@@ -96,7 +96,7 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
       subtitle: activeIds.includes(serviceId) ? "Módulo activo" : "Módulo inactivo",
       tasks: visible.filter((task) => serviceForTask(task) === serviceId),
       href: activeIds.includes(serviceId) ? `${serviceHref(client.slug, serviceId)}?seccion=tareas` : undefined,
-      hrefLabel: `Abrir Kanban de ${serviceLabel(serviceId)}`,
+      hrefLabel: `Abrir tareas de ${serviceLabel(serviceId)}`,
       inactive: !activeIds.includes(serviceId),
     })).filter((group) => group.tasks.length || !group.inactive)
     : [];
@@ -254,7 +254,7 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
                         {groupBlocked ? <span className={t.stat} data-tone="error"><strong>{groupBlocked}</strong> bloqueadas</span> : null}
                       </div>
                       <div className={t.load} aria-hidden="true">{TASK_STATUSES.map((item) => { const count = group.tasks.filter((task) => task.status === item).length; return count ? <i key={item} data-status={item} style={{ width: `${(count / total) * 100}%` }} title={`${item}: ${count}`} /> : null; })}</div>
-                      {group.href ? <ReturnLink className={`${s.link} ${t.colLink}`} href={group.href} aria-label={group.hrefLabel}>Abrir Kanban</ReturnLink> : group.inactive ? <span className={t.colLink}><Badge tone="stone">Módulo inactivo</Badge></span> : null}
+                      {group.href ? <ReturnLink className={`${s.link} ${t.colLink}`} href={group.href} aria-label={group.hrefLabel}>Abrir tareas</ReturnLink> : group.inactive ? <span className={t.colLink}><Badge tone="stone">Módulo inactivo</Badge></span> : null}
                     </div>
                     {group.tasks.length ? <ul className={t.cards}>{shown.map(card)}</ul> : <p className={t.emptyCol}>Sin tareas en este módulo.</p>}
                     {group.tasks.length > CARDS_PER_COLUMN ? <button type="button" className={`${s.link} ${t.more}`} onClick={() => setExpanded((value) => ({ ...value, [group.id]: !value[group.id] }))}>{expanded[group.id] ? "Ver menos" : `Ver ${group.tasks.length - CARDS_PER_COLUMN} más`}</button> : null}

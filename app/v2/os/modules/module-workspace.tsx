@@ -17,7 +17,7 @@ import { BackButton } from "../navigation/back";
 import { ActivateDemoModuleButton } from "../screens/service-modules-dialog";
 import { CollectionView, useWorkItems } from "./collection-view";
 import { collectionDef, moduleCollections, primaryWorkCollection } from "./collections";
-import { AxesSection, CalendarSection, CONTENT_LEGACY_SECTIONS, CONTENT_OPERATION_SECTIONS, ContentResultsSection, ContentSummary, ContentValidations, IdeasSection, PiecesSection, PlansSection } from "./content";
+import { CalendarSection, CONTENT_OPERATION_SECTIONS, ContentIdeasSection, ContentResultsSection, contentLegacyTarget } from "./content";
 import { BrandSummary, DesignLibrarySection, DesignOperationSection, DesignRequestsSection } from "./design-workspace";
 import { DesignGuidelines } from "./design-guidelines";
 import { ServiceGuidelines } from "./service-guidelines";
@@ -112,7 +112,6 @@ function collectionSection(ctx: Ctx, collection: string) {
 function renderSection(section: string, ctx: Ctx): ReactNode {
   const { client, serviceId, editable, go, params } = ctx;
   if (section === "tareas") return ctx.tasksBoard;
-  if (section === "aprobaciones" && serviceId === "contenidos") return <ContentValidations client={client} />;
   if (section === "aprobaciones") return (
     <div className={m.stack}>
       <DeliverablesSection client={client} serviceId={serviceId} />
@@ -133,13 +132,10 @@ function renderSection(section: string, ctx: Ctx): ReactNode {
       if (section === "resultados") return <PaidResultsSection client={client} editable={editable} />;
       return <PaidHome client={client} go={go} />;
     case "contenidos":
-      if (section === "planes") return <PlansSection client={client} editable={editable} />;
-      if (section === "calendario") return <CalendarSection client={client} editable={editable} />;
-      if (section === "piezas") return <PiecesSection client={client} editable={editable} />;
-      if (section === "ejes") return <AxesSection client={client} editable={editable} />;
-      if (section === "ideas") return <IdeasSection client={client} editable={editable} />;
+      // Operación mensual: calendario (por defecto), ideas, tareas y resultados.
+      if (section === "ideas") return <ContentIdeasSection client={client} editable={editable} />;
       if (section === "resultados") return <ContentResultsSection client={client} editable={editable} />;
-      return <ContentSummary client={client} go={go} />;
+      return <CalendarSection client={client} editable={editable} />;
     case "diseno-marca":
       if (section === "operacion") return <DesignOperationSection client={client} editable={editable} />;
       if (section === "trabajos") return <DesignRequestsSection client={client} editable={editable} supportOnly={ctx.supportDesign} />;
@@ -195,15 +191,18 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
   const guidelines = params.get("area") === "lineamientos";
   const taskParam = params.get("task");
   const current = sections.some((section) => section.id === requested) ? requested! : taskParam ? "tareas" : supportDesign ? "trabajos" : serviceId === "contenidos" ? "calendario" : "resumen";
-  // Secciones anteriores de Contenidos (ejes, ideas, piezas) redirigen conservando la query (p. ej. ?registro=).
-  const contentLegacy = serviceId === "contenidos" && legacy ? CONTENT_LEGACY_SECTIONS[legacy] : undefined;
+  // Secciones anteriores de Contenidos (plan, ejes, piezas, validaciones) redirigen conservando la query (p. ej. ?pieza=).
+  const contentLegacy = serviceId === "contenidos" ? contentLegacyTarget(legacy, params.get("bloque")) : undefined;
+  const contentLegacyKey = contentLegacy ? JSON.stringify(contentLegacy) : "";
   useEffect(() => {
-    if (!contentLegacy) return;
+    if (!contentLegacyKey) return;
+    const target = JSON.parse(contentLegacyKey) as NonNullable<typeof contentLegacy>;
     const next = new URLSearchParams(params.toString());
-    next.set("seccion", contentLegacy.section);
-    for (const [key, value] of Object.entries(contentLegacy.params ?? {})) if (!next.has(key)) next.set(key, value);
+    next.delete("bloque");
+    if (target.area) { next.delete("seccion"); next.set("area", target.area); } else if (target.section) next.set("seccion", target.section);
+    for (const [key, value] of Object.entries(target.params ?? {})) if (!next.has(key)) next.set(key, value);
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-  }, [contentLegacy, params, pathname, router]);
+  }, [contentLegacyKey, params, pathname, router]);
   const primary = primaryWorkCollection(serviceId);
   const workItems = useWorkItems(client, serviceId, primary);
   const stats = useModuleTaskStats(client, serviceId);
@@ -313,7 +312,7 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
 
       <div className={m.body}>
         {!editable ? <p className={s.demoNote} style={{ margin: 0 }}>Solo lectura para este perfil.</p> : null}
-        {guidelines ? (serviceId === "diseno-marca" && !supportDesign ? <DesignGuidelines client={client} editable={editable} /> : serviceId === "contenidos" || supportDesign ? <ContentGuidelines client={client} /> : <ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} />) : <>{renderSection(current, ctx)}<ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} compact /></>}
+        {guidelines ? (serviceId === "diseno-marca" && !supportDesign ? <DesignGuidelines client={client} editable={editable} /> : serviceId === "contenidos" || supportDesign ? <ContentGuidelines client={client} /> : <ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} />) : <>{renderSection(current, ctx)}{serviceId !== "contenidos" ? <ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} compact /> : null}</>}
       </div>
     </div>
   );

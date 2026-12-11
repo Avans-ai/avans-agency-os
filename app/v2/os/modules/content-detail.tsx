@@ -259,7 +259,7 @@ function FichaTab({ client, record, thumb, requests, axes, plan, taskId, designR
   </div>;
 }
 
-function ApprovalsPanel({ record, stale }: { record: ModuleRecord; stale: number }) {
+export function ApprovalsPanel({ record, stale }: { record: ModuleRecord; stale: number }) {
   const approvals = contentApprovals(record);
   return <section aria-label="Aprobaciones" className={c.approvals}><h3>Aprobaciones de la versión vigente</h3>
     <ol className={c.approvalList}>{APPROVAL_STEPS.map((step) => {
@@ -271,7 +271,7 @@ function ApprovalsPanel({ record, stale }: { record: ModuleRecord; stale: number
   </section>;
 }
 
-function PreproductionTab({ client, record, editable, designRequest, onDirty }: { client: OsClient; record: ModuleRecord; editable: boolean; designRequest?: ModuleRecord; onDirty: (dirty: boolean) => void }) {
+export function PreproductionTab({ client, record, editable, designRequest, onDirty }: { client: OsClient; record: ModuleRecord; editable: boolean; designRequest?: ModuleRecord; onDirty: (dirty: boolean) => void }) {
   const operations = useContentOperations(client);
   const [initial] = useState(() => Object.fromEntries(PREPRODUCTION_FIELDS.map((field) => [field.key, record.values[field.key] || ""])));
   const [values, setValues] = useState(initial);
@@ -297,7 +297,7 @@ function ReviewsTab({ client, record, notify }: { client: OsClient; record: Modu
   return <section aria-label="Comentarios del contenido" className={c.reviews}>{comments.length ? groups.reverse().map((group) => <div key={group} className={c.versionGroup}><h3>{group}</h3>{comments.filter((entry) => (entry.version || "Sin versión") === group).reverse().map((entry) => <article key={entry.id} className={c.comment} data-kind={entry.kind || "comment"}><div><span className={c.kind}>{REVIEW_KIND_LABEL[entry.kind || "comment"]}</span><strong>{entry.actor}</strong><small>{formatDateTime(entry.at)} · {entry.visibility === "client" ? "Compartido con el cliente" : "Interno"}</small></div><p>{entry.text}</p>{safeContentUrl(entry.attachmentUrl) ? <a className={s.link} href={entry.attachmentUrl} target="_blank" rel="noreferrer">{entry.attachmentName || "Abrir material"}</a> : entry.attachmentId ? <button className={s.link} onClick={async () => { try { const blob = await getProfileFile(client.slug, entry.attachmentId!); if (!blob) throw new Error("El archivo no está disponible en este navegador."); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = entry.attachmentName || "material"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (error) { notify(error instanceof Error ? error.message : "No se pudo abrir el material", "error"); } }}>{entry.attachmentName || "Descargar archivo local"}</button> : null}</article>)}</div>) : <p className={s.cellSub}>Sin comentarios todavía.</p>}</section>;
 }
 
-function HistoryTab({ record }: { record: ModuleRecord }) {
+export function HistoryTab({ record }: { record: ModuleRecord }) {
   type Entry = { id: string; at: string; title: string; meta: string; note?: string; kind: "transition" | "change" | "guideline" };
   const entries: Entry[] = [
     ...contentTransitions(record).map((event) => ({ id: event.id, at: event.at, kind: "transition" as const, title: `${event.from} → ${event.to}`, meta: `${event.actor} · ${formatDateTime(event.at)} · ${event.version || ""} · Monday: ${MONDAY_STATE[(CONTENT_STATES as readonly string[]).includes(event.to) ? event.to : "Borrador"]} · responsable ${event.responsible} · ${event.taskId}`, note: event.comment })),

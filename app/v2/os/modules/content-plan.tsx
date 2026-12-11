@@ -29,6 +29,8 @@ import { StatusBadge } from "./module-ui";
 import { moduleKey, seedRecords, useModuleRecords, type ModuleData } from "./store";
 import type { CollectionDef, ModuleRecord } from "./types";
 import { useContentOperations } from "./use-content-operations";
+import { useContentGuidelinesDoc } from "./use-content-guidelines";
+import { ContentPieceForm } from "./content-piece-form";
 import c from "./content.module.css";
 
 const SERVICE = "contenidos" as const;
@@ -142,7 +144,7 @@ function useIcpOptions(client: OsClient) {
   const { k } = useKnowledge(client);
   return useMemo(() => [...(k.discovery.b2bIcps || []), ...(k.discovery.b2cIcps || [])].map((item) => String((item as { name?: unknown }).name || "")).filter(Boolean), [k]);
 }
-function AxisEditor({ client, refs, initial, record, onClose }: { client: OsClient; refs: ModuleData; initial?: Record<string, string>; record?: ModuleRecord; onClose: () => void }) {
+export function AxisEditor({ client, refs, initial, record, onClose }: { client: OsClient; refs: ModuleData; initial?: Record<string, string>; record?: ModuleRecord; onClose: () => void }) {
   const { notify } = useOsStore();
   const { create, update } = useModuleRecords(client.slug, SERVICE, ["ejes"]);
   const icps = useIcpOptions(client);
@@ -184,10 +186,11 @@ function AxesBlock({ client, plan, records, axes: axisList, refs, thumbs, canPla
 /* ───────── Ideas y bajadas (contenidos del período + banco de ideas) ───────── */
 const IDEA_TYPES = [["Oportunidad", "Oportunidades"], ["Referencia", "Referencias"], ["Contenido futuro", "Contenidos futuros"]] as const;
 const IDEA_SCOPES = [["todas", "Todas"], ["periodo", "Para este período"], ["futuras", "Futuras"]] as const;
-function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editable, onOpenPiece }: { client: OsClient; plan?: ModuleRecord; pieces: ModuleRecord[]; refs: ModuleData; thumbs: (id: string) => string; canPlan: boolean; editable: boolean; onOpenPiece: (record: ModuleRecord) => void }) {
+export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editable, onOpenPiece }: { client: OsClient; plan?: ModuleRecord; pieces: ModuleRecord[]; refs: ModuleData; thumbs: (id: string) => string; canPlan: boolean; editable: boolean; onOpenPiece: (record: ModuleRecord) => void }) {
   const { notify, role } = useOsStore();
   const { create, update } = useModuleRecords(client.slug, SERVICE, ["ideas"]);
   const operations = useContentOperations(client);
+  const guidelines = useContentGuidelinesDoc(client);
   const base = serviceHref(client.slug, SERVICE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [convertId, setConvertId] = useState<string | null>(null);
@@ -211,7 +214,8 @@ function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editable, onO
     if (!source || source.updatedAt !== convert.updatedAt) { notify("La idea cambió. Volvé a abrirla antes de convertirla.", "error"); return; }
     if (freshPieces.some((record) => record.values.ideaId === source.id)) { notify("Esta idea ya tiene un contenido planificado.", "error"); return; }
     const actor = previewActor(role);
-    const record = operations.saveDraft(ideaToContentValues(source, values), undefined, (created) => {
+    // Los responsables salen de Lineamientos > Operación, igual que en el alta desde el calendario.
+    const record = operations.saveDraft({ ...ideaToContentValues(source, values), ...guidelines.ownerValues() }, undefined, (created) => {
       const linked = { ...source, user: actor, updatedAt: created.updatedAt, values: { ...source.values, estado: "Convertida en pieza", contenidoId: created.id }, history: [{ at: created.updatedAt, user: actor, text: `Convertida en contenido ${created.id}` }, ...source.history] };
       return [{ key: ideaKey, value: freshIdeas.map((idea) => idea.id === source.id ? linked : idea) }];
     });
@@ -236,7 +240,7 @@ function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editable, onO
     </section>
     {creating ? <OSModal title="Nueva idea" titleId="content-idea-title" onClose={() => setCreating(false)} footer={<><button className={buttonClass("ghost")} onClick={() => setCreating(false)}>Cancelar</button><button type="submit" form="content-idea-form" className={buttonClass("primary")}>Guardar en este navegador</button></>}><RecordForm def={ideasDef} initial={{ estado: "Nueva", tipo: "Oportunidad", ...(scope === "periodo" && month ? { mesSugerido: month } : {}) }} refs={refs} titleKeyOf={contentTitleKey} formId="content-idea-form" onSubmit={(values) => { if (values.url && !safeContentUrl(values.url)) { notify("La URL de referencia debe empezar con http o https.", "error"); return; } if (create(ideasDef, values)) { setCreating(false); notify("Idea guardada en este navegador", "success"); } else notify("No se pudo guardar en este navegador", "error"); }} /></OSModal> : null}
     {open ? <RecordPanel client={client} serviceId={SERVICE} def={ideasDef} record={open} refs={refs} titleKeyOf={contentTitleKey} editable={editable} onClose={() => setOpenId(null)} onSave={(values, text) => update("ideas", open.id, values, text)} /> : null}
-    {convert ? <ContentEditor client={client} title="Planificar idea como contenido" initial={ideaToContentValues(convert, plan ? { plan: plan.id } : {})} refs={refs} onClose={() => setConvertId(null)} onSave={convertIdea} /> : null}
+    {convert ? <ContentPieceForm client={client} title="Planificar idea como contenido" initial={ideaToContentValues(convert, plan ? { plan: plan.id } : {})} axes={refs.ejes || []} onClose={() => setConvertId(null)} onSave={convertIdea} /> : null}
   </div>;
 }
 

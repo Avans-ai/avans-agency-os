@@ -4,9 +4,11 @@
  * se indica con `pieza` (se acepta `registro`, de enlaces anteriores y notificaciones).
  * Puro: sin React ni almacenamiento. */
 
-export const CALENDAR_VIEWS = ["mes", "semana", "dia", "lista", "tablero"] as const;
+export const CALENDAR_VIEWS = ["mes", "semana", "dia", "lista"] as const;
 export type CalendarView = typeof CALENDAR_VIEWS[number];
-export const CALENDAR_VIEW_LABEL: Record<CalendarView, string> = { mes: "Mes", semana: "Semana", dia: "Día", lista: "Lista", tablero: "Tablero" };
+export const CALENDAR_VIEW_LABEL: Record<CalendarView, string> = { mes: "Mes", semana: "Semana", dia: "Día", lista: "Lista" };
+/* El tablero por etapa se retiró: los enlaces anteriores con `vista=tablero` abren la lista. */
+const LEGACY_VIEW: Record<string, CalendarView> = { tablero: "lista" };
 /** Fecha de referencia de la vista previa (los datos demo están armados alrededor de ella). */
 export const CALENDAR_REFERENCE = "2026-11-20";
 export type CalendarState = {
@@ -19,7 +21,7 @@ export type CalendarState = {
   axis: string;
   owner: string;
   plan: string;
-  /** Lista y tablero: "todos", "sin-fecha" o AAAA-MM. */
+  /** Lista: "todos", "sin-fecha" o AAAA-MM. */
   period: string;
   query: string;
   piece: string | null;
@@ -39,7 +41,8 @@ export function validDay(value?: string | null): value is string {
 const clean = (value: string | null, max = 120) => (value || "").replace(/[\u0000-\u001f]/g, "").slice(0, max);
 
 export function readCalendarState(params: URLSearchParams, defaultView: CalendarView = "mes"): CalendarState {
-  const view = (CALENDAR_VIEWS as readonly string[]).includes(params.get("vista") || "") ? params.get("vista") as CalendarView : defaultView;
+  const rawView = params.get("vista") || "";
+  const view = (CALENDAR_VIEWS as readonly string[]).includes(rawView) ? rawView as CalendarView : LEGACY_VIEW[rawView] || defaultView;
   const month = params.get("mes") || "";
   const day = params.get("fecha");
   const date = validDay(day) ? day : MONTH.test(month) ? (month === CALENDAR_REFERENCE.slice(0, 7) ? CALENDAR_REFERENCE : `${month}-01`) : CALENDAR_REFERENCE;
@@ -109,7 +112,7 @@ export function calendarDays(date: string, view: CalendarView) {
 
 export function shiftDate(date: string, view: CalendarView, direction: number) {
   const next = new Date(`${date}T12:00:00`);
-  if (view === "mes" || view === "lista" || view === "tablero") next.setMonth(next.getMonth() + direction, 1);
+  if (view === "mes" || view === "lista") next.setMonth(next.getMonth() + direction, 1);
   else next.setDate(next.getDate() + direction * (view === "semana" ? 7 : 1));
   return isoDay(next);
 }
