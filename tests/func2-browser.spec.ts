@@ -133,7 +133,7 @@ test("Ficha glossary feeds the smart review: an avoided word is a critical findi
   const second: ModuleRecord = { ...record, id: "QA-GUIDE-SUBMIT-2", values: { ...record.values, titulo: "QA Envío barato", copy: "Precio barato garantizado" } };
   const tasks = [record, second].map((item) => buildContentTask(epsa, item, [], "QA", at));
   await page.evaluate(({ prefix, records, tasks }) => {
-    const pieces = JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!);
+    const pieces = JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`) || "null") || { version: 1, value: [], savedAt: new Date().toISOString() };
     pieces.value = [...records, ...pieces.value];
     localStorage.setItem(`${prefix}client:epsa:module:contenidos:piezas`, JSON.stringify(pieces));
     const store = JSON.parse(localStorage.getItem(`${prefix}workspace`)!);

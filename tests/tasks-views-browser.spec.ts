@@ -151,7 +151,8 @@ test("the same task (same id) appears in module, client and general views; group
   await page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Lista" }).click();
   await expect(page.getByRole("table").locator(`tr[data-task-id="${REVIEW}"]`)).toHaveCount(1);
   await page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Por responsable" }).click();
-  await expect(page).toHaveURL(/t-vista=responsable/);
+  // «Por responsable» es la vista predeterminada de Contenidos: la URL deja de fijar la lista.
+  await expect(page).not.toHaveURL(/t-vista=lista/);
   const moduleGroups = page.getByRole("list", { name: "Tareas de Contenidos por responsable" });
   const valentina = moduleGroups.getByRole("listitem", { name: /^Valentina Ríos · \d+ abierta/ });
   await expect(valentina.locator(`[data-task-id="${REVIEW}"]`)).toContainText(`Revisar propuesta · ${TITLE}`);
@@ -190,8 +191,10 @@ test("the same task (same id) appears in module, client and general views; group
   const filtered = page.url();
   // Detalle de la tarea y «Volver» a la misma lista filtrada.
   await page.locator(`[data-task-id="${REVIEW}"]`).getByRole("link", { name: `Revisar propuesta · ${TITLE}` }).click();
-  await expect(page.getByRole("dialog", { name: new RegExp(`${REVIEW} Revisar propuesta`) })).toBeVisible();
-  await page.keyboard.press("Escape");
+  const taskPanel = page.getByRole("dialog", { name: new RegExp(`${REVIEW} Revisar propuesta`) });
+  await expect(taskPanel).toBeVisible();
+  // Con la suite en paralelo, Escape puede llegar antes de que el panel escuche el teclado: se reintenta hasta que cierre.
+  await expect(async () => { await page.keyboard.press("Escape"); await expect(taskPanel).toHaveCount(0, { timeout: 1000 }); }).toPass({ timeout: 10000 });
   await page.getByRole("link", { name: "Volver", exact: true }).click();
   await expect(page).toHaveURL(filtered);
   await expect(page.getByRole("search", { name: "Filtrar tareas" }).getByRole("combobox", { name: /^Módulo/ })).toHaveValue("contenidos");

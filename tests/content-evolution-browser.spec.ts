@@ -52,6 +52,15 @@ const currentStage = (page: Page) => timeline(page).locator('li[aria-current="st
 
 test("alta simplificada, varios canales, formatos compatibles por canal, edición y persistencia", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
+  // Lineamientos > Operación: responsables y validadores por etapa (el cliente puede ser uno de ellos).
+  await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=operacion");
+  const stages = page.getByRole("form", { name: "Responsables y validadores por etapa" });
+  await stages.getByRole("listitem").filter({ hasText: "Redacción" }).getByLabel("Responsable").selectOption("Lucía Benítez");
+  const clientRow = stages.getByRole("listitem").filter({ hasText: "Aprobación del cliente" });
+  await clientRow.getByLabel("Responsable").selectOption("Cliente · Contacto de marketing");
+  await clientRow.getByLabel(/^Validadores/).fill("Gerencia de ACA");
+  await stages.getByRole("button", { name: "Guardar responsables" }).click();
+  await expect(stages.getByRole("button", { name: "Guardar responsables" })).toBeDisabled();
   await page.goto(CAL("aca"));
   // La pantalla principal es el calendario: sin tablero, sin franja de métricas ni aviso de Metricool.
   await expect(page.getByRole("grid", { name: /Calendario editorial/ })).toBeVisible();
@@ -109,7 +118,8 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
   expect(JSON.parse(stored.values.canales)).toEqual(["Instagram", "Facebook", "LinkedIn"]);
   expect(JSON.parse(stored.values.formatos)).toEqual({ Instagram: "Carrusel", Facebook: "Reel", LinkedIn: "Video" });
   // Los responsables salen de Lineamientos > Operación, no del formulario.
-  expect(Object.keys(JSON.parse(stored.values.stageOwners || "{}")).length).toBeGreaterThan(0);
+  expect(JSON.parse(stored.values.stageOwners)).toMatchObject({ redaccion: "Lucía Benítez", cliente: "Cliente · Contacto de marketing" });
+  await expect(page.getByRole("complementary", { name: "Validación" })).toContainText("valida: Gerencia de ACA");
 
   // Edición y persistencia tras recargar.
   await saveCopy(page, "Viajá tranquilo: revisá el auto, cargá la app y llevá la credencial.");

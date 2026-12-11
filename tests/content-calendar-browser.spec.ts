@@ -17,7 +17,9 @@ const current = (page: Page) => timeline(page).locator('li[aria-current="step"]'
 async function act(page: Page, action: string, next: string, note?: string) {
   if (note) await current(page).getByLabel("Nota o comentario").fill(note);
   await current(page).getByRole("button", { name: action, exact: true }).click();
-  await expect(current(page)).toContainText(next);
+  // Programado cierra todas las etapas: el estado se lee en el encabezado de la ficha.
+  if (next === "Programado") await expect(page.getByRole("heading", { level: 2 }).locator("xpath=..")).toContainText(next);
+  else await expect(current(page)).toContainText(next);
 }
 const head = (page: Page) => page.getByRole("heading", { level: 2 }).locator("xpath=..");
 

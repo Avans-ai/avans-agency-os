@@ -92,3 +92,32 @@ Ver `docs/AI_ASSISTANT.md` § «IA de Contenidos».
 - Sin `AI_ASSISTANT_ENABLED=true`, `AI_PROVIDER`, `AI_MODEL` y la clave en el servidor, la interfaz deshabilita los botones de IA y muestra el motivo.
 - Aun así, las reglas automáticas de la revisión inteligente siempre funcionan: palabras prohibidas, campos obligatorios, compatibilidad de canal y formato, extensión y repetición.
 - No se verificó una ejecución con un proveedor real porque el entorno de pruebas no tiene clave.
+
+## 7. QA y regresión (11/12/2026, local)
+
+Todo corrió sobre un build de producción local (`next start`) con Chromium.
+
+| Suite | Resultado |
+| --- | --- |
+| Playwright `domain` (modelos y reglas) | 166 / 166 |
+| Playwright `browser` (recorridos completos) | 140 / 140 |
+| `npm run test:db` (base local temporal: migraciones, reversión, RLS) | OK: `content_ai_runs` 9, `rls_isolation` 100, `client_files` 7 |
+| `tsc --noEmit` y `eslint` | Sin errores |
+
+Base de comparación antes de los cambios: 294 pruebas bien y 1 mal. Esa falla (`benchmark-evolution-browser`, sección Ideas) ahora pasa.
+
+Los 14 puntos de QA están cubiertos sobre todo por `tests/content-evolution-browser.spec.ts` y `tests/content-intelligence-model.spec.ts`:
+
+1–4. Alta simplificada, varios canales, formatos según el canal, edición y persistencia tras recargar.
+5. Wireframe: generar, editar, guardar y regenerar; video vertical (9:16).
+6. Contexto de IA por cliente: el pedido descarta datos de otro cliente (modelo). Sin proveedor, la IA queda deshabilitada y lo dice.
+7–9. Revisión inteligente: lo crítico bloquea; la excepción la registra solo PM o administración, con justificación, y queda en el historial; la revisión se puede volver a correr.
+10. Flujo por roles en EPSA: Content Manager → PM → Cliente (portal) → Content Manager → Diseño, sin saltear etapas.
+11. Comentarios por etapa e historial completo.
+12. Tareas: una por etapa, sin duplicados; vista por responsable y lista con enlace.
+13. Aislamiento entre clientes: piezas, lineamientos y materiales.
+14. Pantalla de 390 px sin desborde horizontal.
+
+Las pruebas anteriores que esperaban la interfaz vieja (formulario largo, ficha en diálogo, kanban de Contenidos, Plan de contenidos, «Validaciones») se adaptaron sin bajar lo que verifican. La única excepción es el indicador «En revisión» dentro del módulo, que se quitó a propósito: ahora la prueba verifica que no aparezca.
+
+**No verificado:** ejecución con un proveedor de IA real (no hay clave en este entorno), comportamiento en el preview de Vercel y en producción, y la migración en Supabase (no aplicada).
