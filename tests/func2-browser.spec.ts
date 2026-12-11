@@ -105,6 +105,7 @@ test("Plan de contenidos is a read-only consultation of the Plan with previous n
   expect(saved.notes).toEqual(notes);
   expect(saved.knowledge.sources.filter((source: { title: string }) => source.title === "Notas operativas anteriores · Contenidos")).toHaveLength(1);
   await page.goto("/v2/clientes/epsa?view=documentos");
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Historial de documentos cargados" })).toContainText("Notas operativas anteriores · Contenidos");
 
   // ACA no ve las notas de EPSA: muestra su referencia de demostración rotulada.
@@ -252,6 +253,7 @@ test("report review per part by responsible → generate only when all reviewed 
 test("documents: only the PM uploads; other roles see read-only history with an explanation", async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto("/v2/clientes/epsa?view=documentos");
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Agregar fuente" })).toBeEnabled();
   await expect(page.getByRole("note", { name: "Permisos de carga" })).toHaveCount(0);
   const history = page.getByRole("region", { name: "Historial de documentos cargados" });
@@ -270,6 +272,7 @@ test("documents: only the PM uploads; other roles see read-only history with an 
   await expect(page.getByRole("note", { name: "Permisos de carga" })).toHaveCount(0);
   // El PM de EPSA no es PM de ACA: solo consulta.
   await page.goto("/v2/clientes/aca?view=documentos");
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Agregar fuente" })).toBeDisabled();
   await noOverflow(page);
   expect(errors).toEqual([]);

@@ -87,6 +87,7 @@ test("DEMO meeting inbox, ambiguous manual assignment, duplicate delivery and ro
   page,
 }) => {
   await open(page, "documentos");
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
   await expect(
     page.getByText("Google Workspace no conectado", { exact: true }),
   ).toBeVisible();
@@ -270,7 +271,7 @@ test("Plan de marketing general y lineamientos específicos dentro de cada módu
 
   await page.goto("/v2/clientes/epsa/campanas?area=lineamientos");
   await expect(page.getByRole("heading", { name: "Lineamientos de este módulo" })).toBeVisible();
-  const kpis = page.locator("#plan-service").locator("[class*=block]").filter({ has: page.getByRole("heading", { name: "KPIs de publicidad", exact: true }) });
+  const kpis = page.locator("#plan-service section").filter({ has: page.getByRole("heading", { name: "KPIs de publicidad", exact: true }) });
   await kpis.getByRole("button", { name: "+ Agregar", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Modelo").selectOption("Leads");
   await expect(page.getByLabel("Criterio de calidad de consultas")).toBeVisible();

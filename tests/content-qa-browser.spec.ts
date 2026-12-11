@@ -233,7 +233,7 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
   await setRole(page, "Content Manager");
   await expect(page.getByRole("button", { name: "Nuevo contenido", exact: true })).toBeEnabled();
   await setRole(page, "Líder técnico");
-  await expect(page.getByText("Tu rol de vista previa puede consultar este módulo")).toBeVisible();
+  await expect(page.getByText("Solo lectura para este perfil.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Nuevo contenido", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Carrusel: viajar seguros con chicos", exact: true }).click();
   await expect(page.getByText("Vista de consulta: tu rol no modifica este contenido.")).toBeVisible();

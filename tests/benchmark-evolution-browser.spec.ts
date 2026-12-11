@@ -17,7 +17,7 @@ test("external Benchmark saves inspiration with an attachment and preserves clie
   const region = page.getByRole("region", { name: "Benchmark", exact: true });
   await expect(region.locator("[id^=benchmark-propia]")).toHaveCount(0);
   await expect(region.getByText("PRIVATE OWN BENCHMARK")).toHaveCount(0);
-  await expect(region.getByRole("heading", { name: "Referente de prueba", exact: true })).toBeVisible();
+  await expect(region.locator("#benchmark-marcas").getByRole("heading", { name: "Referente de prueba", exact: true })).toBeVisible();
   await region.getByRole("button", { name: "Guardar en Banco de ideas" }).click();
   const dialog = page.getByRole("dialog", { name: "Guardar en Banco de ideas" });
   await dialog.getByLabel("Título de la idea").fill("Idea trazable QA");

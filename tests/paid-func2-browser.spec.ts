@@ -58,6 +58,7 @@ test("instancia 1 → PM → instancia 2 → full ad flow with one task, one des
   await expect(wizard.getByRole("alert")).toContainText("Completá el nombre de la campaña.");
   await wizard.getByLabel("Nombre de la campaña").fill("QA Repuestos express");
   await wizard.getByLabel("Objetivo").selectOption("Generación de leads");
+  await page.clock.setFixedTime(new Date("2026-12-01T12:00:00Z"));
   await wizard.getByLabel("Inicio").fill("2026-12-01");
   await wizard.getByRole("checkbox", { name: /Responsables de compras/ }).check();
   await wizard.getByRole("checkbox", { name: /Empresas/ }).check();

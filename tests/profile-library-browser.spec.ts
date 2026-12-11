@@ -16,7 +16,7 @@ test("Ficha: local file, product relationship and glossary persist, isolate clie
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole("article", { name: "Catálogo local QA" })).toBeVisible();
   await page.reload();
-  await page.getByLabel("Carpeta", { exact: true }).selectOption("Catálogos");
+  await page.getByRole("combobox", { name: "Carpeta", exact: true }).selectOption("Catálogos");
   const card = page.getByRole("article", { name: "Catálogo local QA" });
   const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Descargar" }).click()]);
   expect(download.suggestedFilename()).toBe("catalogo-qa.txt");

@@ -69,8 +69,8 @@ test("Cuestionario inicial se integra en la Ficha y Discovery ofrece un mapa vis
   const index = page.getByRole("navigation", { name: "Índice de Discovery del negocio" });
   await expect(index.getByRole("link")).toHaveText(["Empresa", "Datos", "Unidades", "Productos", "Proceso comercial", "Segmentación", "ICP B2B", "ICP B2C", "Fuentes"]);
   await expect(page.getByRole("navigation", { name: "Mapa del negocio" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Empresa/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Oferta/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mapa del negocio" }).getByRole("link", { name: /Empresa/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mapa del negocio" }).getByRole("link", { name: /Oferta/ })).toBeVisible();
 
   await page.goto("/v2/clientes/epsa?view=cuestionario");
   await expect(page).toHaveURL(/view=ficha&ficha=cuestionario/);

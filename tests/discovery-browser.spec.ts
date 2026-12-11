@@ -363,13 +363,13 @@ test("sources, actual validation, failed storage, cross-tab conflict and keyboar
 test("regression: cuestionario en Ficha, Discovery visual, navegación única y archivos globales", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await openDiscovery(page);
+  await page.goto("/v2/clientes/epsa?view=ficha");
   await expect(page.getByRole("tab", { name: "Cuestionario inicial" })).toBeVisible();
   await expect(page.getByLabel("¿Qué cobertura tiene?", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Discovery del negocio" }).click();
   await expect(page.getByRole("navigation", { name: "Mapa del negocio" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Empresa/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Oferta/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mapa del negocio" }).getByRole("link", { name: /Empresa/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mapa del negocio" }).getByRole("link", { name: /Oferta/ })).toBeVisible();
   for (const [label, view] of [
     ["Reportes", "reportes"],
     ["Benchmark", "benchmark"],
