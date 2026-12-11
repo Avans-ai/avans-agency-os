@@ -43,8 +43,8 @@ test("Design System shows logo variants, swatches with HEX/RGB/contrast, type sa
   page.on("pageerror", (e) => errors.push(e.message));
   await open(page, "/v2/clientes/aca/diseno-marca?area=lineamientos");
   await expect(page.getByRole("heading", { name: "Design System", exact: true })).toBeVisible();
-  await expect(page.getByText("DATOS DE DEMOSTRACIÓN", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Guardado en este navegador/).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Datos de demostración", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Datos de demostración", exact: true }).getByText(/Almacenamiento local/)).toBeVisible();
 
   await part(page, /^Identidad/).click();
   for (const name of ["Logo principal horizontal", "Logo secundario apilado", "Isotipo · monograma", "Versión monocromática", "Versión negativa"]) await expect(page.getByRole("img", { name, exact: true })).toBeVisible();
@@ -233,7 +233,7 @@ test("resetting demo data restores demo records and tasks and keeps manual recor
 test("ACA demo data stays isolated from EPSA and a read-only role cannot edit", async ({ page }) => {
   await open(page, "/v2/clientes/epsa/diseno-marca?area=lineamientos", { client: "epsa" });
   await expect(page.getByRole("heading", { name: "El Design System está vacío" })).toBeVisible();
-  await expect(page.getByText("DATOS DE DEMOSTRACIÓN", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Datos de demostración", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Agregar recurso de marca" }).click();
   const editor = page.getByRole("dialog", { name: "Editar recurso de marca" });
   await editor.getByLabel("Nombre", { exact: true }).fill("Color EPSA QA");
@@ -272,7 +272,7 @@ test("every Diseño de marca area renders without horizontal overflow at 390, 82
   await noOverflow(page);
   for (const path of ["?area=lineamientos", "?area=lineamientos&parte=identidad", "?area=lineamientos&parte=color", "?area=lineamientos&parte=tipografia", "?area=lineamientos&parte=componentes", "?area=lineamientos&parte=tono", "?area=lineamientos&parte=moodboard", "?seccion=operacion", "?seccion=trabajos", "?seccion=biblioteca"]) {
     await page.goto(`/v2/clientes/aca/diseno-marca${path}`);
-    await expect(page.getByText("DATOS DE DEMOSTRACIÓN", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Datos de demostración", exact: true })).toBeVisible();
     await noOverflow(page);
   }
   await page.goto("/v2/clientes/aca/diseno-marca?seccion=operacion");
@@ -284,7 +284,7 @@ test("every Diseño de marca area renders without horizontal overflow at 390, 82
     await page.setViewportSize({ width, height: 900 });
     for (const path of ["?seccion=operacion", "?seccion=biblioteca", "?area=lineamientos&parte=color"]) {
       await page.goto(`/v2/clientes/aca/diseno-marca${path}`);
-      await expect(page.getByText("DATOS DE DEMOSTRACIÓN", { exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Datos de demostración", exact: true })).toBeVisible();
       await noOverflow(page);
     }
   }
