@@ -338,7 +338,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
           <Link href="/v2/configuracion" className={cx(s.settingsLink, root === "configuracion" && s.settingsActive)} aria-current={active === "configuracion" ? "page" : undefined} title="Configuración">
             <AvansIcon name="ajuste" size={20} /><span>Configuración</span>
           </Link>
-          <p className={s.footNote}>Vista: {PREVIEW_ROLES.find((item) => item.id === role)?.label}. Finanzas y Gerencia se muestran según rol.</p>
+
         </div>
       </nav>
 
@@ -359,7 +359,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
           </nav>
           <GlobalSearch />
           <div className={s.headerTools}>
-            <span className={s.demoBadge} title="Toda la información que ves es simulada: no hay base de datos conectada">Datos de demostración</span>
+            <details className={s.mode}><summary className={s.demoBadge}>Datos de demostración</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>
             <Notifications />
             <ProfileMenu />
           </div>
@@ -367,7 +367,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
         <header className={s.mobileHeader} ref={mobileHeaderRef}>
           <Link href="/v2" aria-label="Avans OS — Inicio"><AvansIsotipo size={28} /></Link>
           <p className={s.mobileTitle}>{title}</p>
-          <span className={s.demoBadge} title="Datos de demostración">Demo</span>
+          <details className={s.mode}><summary className={s.demoBadge}>Demo</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>
           <Notifications />
         </header>
 

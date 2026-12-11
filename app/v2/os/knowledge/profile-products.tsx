@@ -10,7 +10,6 @@ import { useKnowledge } from "./use-knowledge";
 import { newId } from "./types";
 import type { Offering } from "../discovery/model";
 import { putEntity } from "../discovery/model";
-import type { EditableRecord } from "../discovery/schema";
 import { discoveryOf, replaceDiscovery } from "./state";
 import { sourceVisible, newSource, contentHash } from "./sources";
 import { extractSource } from "./intake/extraction";
@@ -27,7 +26,7 @@ export function ProfileProducts({ client }: { client: OsClient }) {
   const { k, editable } = useKnowledge(client);
   const [query, setQuery] = useState(""), [editing, setEditing] = useState<Offering | null>(null), [importing, setImporting] = useState(false), [importingUrl, setImportingUrl] = useState(false);
   const products = k.discovery.offerings.filter(o => o.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  return <section className={p.root} aria-label="Productos y servicios del cliente"><div className={p.head}><div><h3>Productos y servicios</h3><p>Oferta del Discovery · carga manual o importación de catálogos</p></div><div className={p.actions}>{editable && <><button className={buttonClass("secondary")} onClick={() => setImporting(true)}>Importar CSV / Excel</button><button className={buttonClass("secondary")} onClick={() => setImportingUrl(true)}>Importar desde URL</button><button className={buttonClass("primary")} onClick={() => setEditing(newOffering(newId()))}>Crear producto o servicio</button></>}</div></div>
+  return <section className={p.root} aria-label="Productos y servicios del cliente"><div className={p.head}><div><h3>Productos y servicios</h3><p>Oferta del Discovery</p></div><div className={p.actions}>{editable && <><button className={buttonClass("secondary")} onClick={() => setImporting(true)}>Importar CSV / Excel</button><button className={buttonClass("secondary")} onClick={() => setImportingUrl(true)}>Importar desde URL</button><button className={buttonClass("primary")} onClick={() => setEditing(newOffering(newId()))}>Crear producto o servicio</button></>}</div></div>
     <label className={m.field}><span>Buscar producto</span><input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
     <div className={p.grid}>{products.map(o => { const profile = offeringProfile(o), sources = k.sources.filter(s => sourceVisible(s, editable) && (o.sourceIds.includes(s.id) || materialOf(s).productIds.includes(o.id))); const segments = k.discovery.targetSegments.filter(s => s.offeringIds.includes(o.id)); const photo = sources.find(s => ["Fotografías", "Logos"].includes(materialOf(s).category)); const imageUrl = httpUrl(o.image); return <article key={o.id} className={p.card} aria-label={o.name}>{photo ? <MaterialPreview source={photo} /> : <div className={p.preview}>{imageUrl ? <Image src={imageUrl} alt={o.name} width={400} height={240} unoptimized /> : <><Package size={34} /><span>{o.type}</span></>}</div>}<div className={p.body}><div className={p.meta}>{profile.category || "Sin categoría"} · {o.status}{o.demo ? " · DEMO" : ""}</div><h4>{o.name}</h4><p>{o.description || "Sin descripción"}</p><span className={p.meta}>{k.discovery.businessUnits.find(u => u.id === o.businessUnitId)?.name || "Sin unidad de negocio"}</span>
       {profile.benefits && <p><strong>Beneficios:</strong> {profile.benefits}</p>}{o.differentiators && <p><strong>Diferenciales:</strong> {o.differentiators}</p>}{profile.audience && <p><strong>Público:</strong> {profile.audience}</p>}
@@ -267,18 +266,19 @@ function CatalogUrlImportPanel({ client, onClose }: { client: OsClient; onClose:
     }
   }
 
+  const seen = new Set(k.discovery.offerings.map(item => item.name.trim().toLocaleLowerCase()));
+  const accepted = items.filter(item => {
+    const name = item.name.trim().toLocaleLowerCase();
+    if (!name || seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
+
   async function importItems() {
     if (!editable || !items.length) return;
     setSaving(true);
     setError("");
     try {
-      const seen = new Set(k.discovery.offerings.map(item => item.name.trim().toLocaleLowerCase()));
-      const accepted = items.filter(item => {
-        const normalized = item.name.trim().toLocaleLowerCase();
-        if (!normalized || seen.has(normalized)) return false;
-        seen.add(normalized);
-        return true;
-      });
       if (!accepted.length) throw new Error("No hay productos nuevos. Los nombres detectados ya existen en esta cuenta.");
       const sourceId = newId();
       const createdIds = accepted.map(() => newId());
@@ -345,14 +345,14 @@ function CatalogUrlImportPanel({ client, onClose }: { client: OsClient; onClose:
     heading={<h3>Leer productos o servicios desde una URL</h3>}
     onClose={() => { if (!busy && !saving) onClose(); }}
     wide
-    footer={<button disabled={!items.length || !editable || busy || saving} className={buttonClass("primary")} onClick={importItems}>{saving ? "Importando…" : `Importar ${items.length} registros`}</button>}
+    footer={<button disabled={!accepted.length || !editable || busy || saving} className={buttonClass("primary")} onClick={importItems}>{saving ? "Importando…" : `Importar ${accepted.length} registros`}</button>}
     persistentFooter
   >
     <p className={m.muted}>Admite feeds CSV/JSON/XML y páginas HTTPS que publiquen datos estructurados Schema.org (Product o Service). La lectura no inicia sesión en el sitio de origen ni envía credenciales.</p>
     <label className={m.field}><span>URL pública del catálogo</span><input type="url" value={url} onChange={event => setUrl(event.target.value)} placeholder="https://empresa.com/catalogo" /></label>
     <div className={p.actions}><button className={buttonClass("secondary")} disabled={busy || !url.trim()} onClick={analyze}>{busy ? "Leyendo catálogo…" : "Leer URL"}</button></div>
     {items.length ? <>
-      <p className={m.muted}>{items.length} registros detectados en {sourceUrl}</p>
+      <p className={m.muted}>{items.length} registros detectados en {sourceUrl} · {accepted.length} nuevos</p>
       {warnings.map((warning, index) => <p className={m.muted} key={index}>{warning}</p>)}
       <label className={m.field}><span>Unidad de negocio para los registros</span><select value={unitId} onChange={event => setUnitId(event.target.value)}><option value="">Sin asignar</option>{k.discovery.businessUnits.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label>
       <div className={p.grid}>{items.slice(0, 12).map((item, index) => <article className={p.card} key={`${item.name}-${index}`}><div className={p.body}><div className={p.meta}>{item.type} · {item.category || "Sin categoría"}</div><strong>{item.name}</strong><p>{item.description || "Sin descripción en la fuente"}</p>{item.catalog ? <span className={p.meta}>{item.catalog}</span> : null}</div></article>)}</div>

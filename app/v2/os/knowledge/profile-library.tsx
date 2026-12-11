@@ -124,7 +124,7 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
     } catch (error) { notify(error instanceof Error ? error.message : "No se pudo descargar", "error"); }
   }
   return <section className={p.root} aria-label="Archivos de la cuenta">
-    <div className={p.head}><div><h3>Archivos de la cuenta</h3><p>{sources.length} recursos · organizá materiales, catálogos, presentaciones y documentos por carpeta</p></div>{editable && <button className={buttonClass("primary")} onClick={() => setEditing(createMaterialSource(client.slug, context()))}>Agregar archivo</button>}</div>
+    <div className={p.head}><div><h3>Archivos de la cuenta</h3><p>{sources.length} recursos</p></div>{editable && <button className={buttonClass("primary")} onClick={() => setEditing(createMaterialSource(client.slug, context()))}>Agregar archivo</button>}</div>
     <label className={m.field}><span>Buscar archivo</span><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Nombre, descripción o carpeta" /></label>
     <div className={p.fields}>
       <label className={m.field}><span>Categoría</span><select value={category} onChange={e => setCategory(e.target.value)}><option>Todas</option>{materialCategories.map(value => <option key={value}>{value}</option>)}</select></label>
@@ -137,7 +137,7 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
     </article>; })}</div>
     {!filtered.length && <div className={p.empty}>No hay materiales en esta categoría. Agregá archivos, enlaces o texto y vinculalos a los productos que los utilizan.</div>}
     {cloudError ? <p className={m.error} role="status">No se pudo actualizar el repositorio compartido: {cloudError}</p> : null}
-    <p className={m.muted}>En la preview, los adjuntos quedan en este navegador. Con autenticación y Supabase Storage configurados, los archivos se guardan en la cuenta y quedan disponibles para el equipo.</p>
+    <details className={m.muted}><summary>Dónde se guardan los archivos</summary><p>Los archivos locales se recuperan en este navegador. Los archivos compartidos se identifican en cada ficha.</p></details>
     {editing && <MaterialEditor client={client} source={editing} onClose={() => setEditing(null)} onSaved={() => listProfileFiles(client.slug).then(setCloudFiles).catch(() => undefined)} />}
   </section>;
 }

@@ -1,11 +1,12 @@
 "use client";
 
+
 /* Continuous strategic document: one vertical page with a compact sticky index.
  * The index scrolls to each section (smooth unless reduced motion) and marks
  * the section currently in view. Used by Discovery, Benchmark and Plan; the
  * operational modules keep their own tools and filters. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge } from "../ui";
+import { Badge, ContextHelp } from "../ui";
 import d from "./document-shell.module.css";
 
 export type DocumentSectionRef = { id: string; label: string };
@@ -153,7 +154,7 @@ export function DocumentSection({
         <div>
           {number ? <span className={d.number}>{number}</span> : null}
           <h3 id={`${id}-title`}>{title}</h3>
-          {hint ? <p>{hint}</p> : null}
+          {hint ? <ContextHelp label={`Acerca de ${title}`}><p>{hint}</p></ContextHelp> : null}
         </div>
         <div className={d.sectionTools}>
           {state ? <SectionStateBadge state={state} /> : null}

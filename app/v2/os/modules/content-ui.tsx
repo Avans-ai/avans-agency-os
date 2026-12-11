@@ -70,7 +70,7 @@ export function useContentDemoTasks(client: OsClient) {
   }, [client.slug, pieces, store]);
 }
 export function MetricoolNote() {
-  return <div className={c.integration} role="note"><strong><i className={c.offDot} aria-hidden="true" />Metricool no conectado</strong><span>Sin sincronización: «Programación local» es la fecha que el equipo registró en Avans, no una confirmación del proveedor. Nada figura como publicado sin evidencia.</span></div>;
+  return <div className={c.integration} role="note"><strong><i className={c.offDot} aria-hidden="true" />Metricool no conectado</strong><span>Las fechas de programación se registran en Avans.</span></div>;
 }
 /** Marca de programación: distingue fecha prevista, programación local, confirmada y publicación sin verificar. */
 export function ScheduleTag({ record, compact = false }: { record: ModuleRecord; compact?: boolean }) {
@@ -88,7 +88,7 @@ export function ContentDemoBanner({ client, records, editable }: { client: OsCli
   const canReset = editable && hasContentDemo(client.slug) && ["admin", "pm", "content", "operativo"].includes(role);
   return <div className={c.demoBanner} role="note" aria-label={CONTENT_DEMO_LABEL}>
     <strong>{CONTENT_DEMO_LABEL}</strong>
-    <span>{demo} contenidos ficticios para mostrar el proceso editorial. No son publicaciones ni datos reales de {client.name}. Todo se guarda en este navegador (vista previa local).</span>
+    <span>{demo} contenidos de ejemplo · edición local</span>
     {canReset ? <button type="button" className={buttonClass("ghost", true)} onClick={() => { if (window.confirm("Se reemplazan solo los registros de demostración de Contenidos y sus pedidos de Diseño derivados. Los registros cargados a mano se conservan. ¿Continuar?")) operations.resetDemo(); }}>Reiniciar datos de demostración</button> : null}
   </div>;
 }

@@ -101,7 +101,7 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
       <section className={h.account} aria-labelledby="account-title">
         <div className={h.sectionHead}>
           <div>
-            <span className={h.eyebrow}>Cuenta</span>
+
             <h2 id="account-title">Información de la cuenta</h2>
           </div>
           <div className={s.actions}>
@@ -121,7 +121,7 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
       <section className={h.updates} aria-labelledby="management-updates-title">
         <div className={h.sectionHead}>
           <div>
-            <span className={h.eyebrow}>Estado</span>
+
             <h2 id="management-updates-title">Estado y actualizaciones relevantes</h2>
           </div>
           <div className={h.counters}>
@@ -177,7 +177,7 @@ export function ClientChannelsPanel({ client }: { client: OsClient }) {
       <section className={h.account} aria-labelledby="channels-title">
         <div className={h.sectionHead}>
           <div>
-            <span className={h.eyebrow}>Ficha del cliente</span>
+
             <h2 id="channels-title">Canales y plataformas</h2>
           </div>
           {canManage ? (
@@ -215,7 +215,7 @@ export function ClientChannelsPanel({ client }: { client: OsClient }) {
             <button type="submit" className={buttonClass("primary", true)}>Agregar canal</button>
           </form>
         ) : null}
-        <p className={s.demoNote}>Canales guardados en este navegador. Registrar un canal no conecta la plataforma ni sincroniza datos; los permisos de la preview son visuales, no de backend.</p>
+        <p className={s.demoNote}>Registro local. Los canales cargados no se sincronizan con las plataformas.</p>
       </section>
   );
 }

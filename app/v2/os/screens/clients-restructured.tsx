@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ReturnLink } from "../navigation/back";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
 import { AvansIcon } from "../brand";
@@ -12,7 +12,7 @@ import {
   isAssignedClient,
 } from "../director-data";
 import { Glyph } from "../glyphs";
-import { osClients, osProjects, serviceCatalog, serviceLabel, type ClientStatus, type OsClient, type ServiceId } from "../os-data";
+import { osClients, osProjects, serviceCatalog, serviceLabel, type ClientStatus, type OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
 import { previewActor, type PreviewRole } from "../preview-roles";
 import { dueLabel, formatMoney, STATUS_ORDER } from "../selectors";
@@ -85,7 +85,7 @@ function OperationPanel({ client, op }: { client: OsClient; op: ClientOperation 
             {op.projects.map(({ project, serviceId, progress, overdue, blockers }) => (
               <li className={o.projectRow} key={project.slug}>
                 <div className={o.projectName}>
-                  <Link className={s.linkInk} href={`/v2/proyectos/${project.slug}`}>{project.name}</Link>
+                  <ReturnLink className={s.linkInk} href={`/v2/proyectos/${project.slug}`}>{project.name}</ReturnLink>
                   <small>{serviceLabel(serviceId)}{overdue || blockers ? ` · ${[overdue ? plural(overdue, "vencida", "vencidas") : "", blockers ? plural(blockers, "bloqueo", "bloqueos") : ""].filter(Boolean).join(" · ")}` : ""}</small>
                 </div>
                 <div className={o.projectField}><small>Responsable</small><span>{project.owner}</span></div>
@@ -102,7 +102,7 @@ function OperationPanel({ client, op }: { client: OsClient; op: ClientOperation 
           <h3 className={o.panelTitle}>Próxima entrega</h3>
           {op.nextDelivery ? (
             <p className={o.sideText}>
-              <Link className={s.linkInk} href={taskHref(op.nextDelivery)}>{op.nextDelivery.id} · {op.nextDelivery.deliverable ?? op.nextDelivery.title}</Link>
+              <ReturnLink className={s.linkInk} href={taskHref(op.nextDelivery)}>{op.nextDelivery.id} · {op.nextDelivery.deliverable ?? op.nextDelivery.title}</ReturnLink>
               <small>{op.nextDelivery.deliverable ? `${op.nextDelivery.title} · ` : ""}{dueLabel(op.nextDelivery)} · {op.nextDelivery.owner}</small>
             </p>
           ) : <p className={o.sideText}><small>Sin entregas abiertas.</small></p>}
@@ -112,7 +112,7 @@ function OperationPanel({ client, op }: { client: OsClient; op: ClientOperation 
           {op.overdue.length || op.alerts.length ? (
             <ul className={o.alertList}>
               {op.overdue.slice(0, 2).map((task) => (
-                <li key={`late-${task.id}`} data-tone="error"><Link className={s.linkInk} href={taskHref(task)}>{task.id} · {task.title}</Link><small>{dueLabel(task)} · {task.owner}</small></li>
+                <li key={`late-${task.id}`} data-tone="error"><ReturnLink className={s.linkInk} href={taskHref(task)}>{task.id} · {task.title}</ReturnLink><small>{dueLabel(task)} · {task.owner}</small></li>
               ))}
               {op.alerts.slice(0, 3).map((alert) => (
                 <li key={alert.id} data-tone={alert.tone}><strong>{alert.title}</strong><small>{alert.detail}</small></li>
@@ -121,8 +121,8 @@ function OperationPanel({ client, op }: { client: OsClient; op: ClientOperation 
           ) : <p className={o.sideText}><small>Sin alertas activas.</small></p>}
         </div>
         <div className={o.quickLinks}>
-          <Link className={buttonClass("secondary", true)} href={`/v2/clientes/${client.slug}`}>Abrir cliente</Link>
-          <Link className={buttonClass("secondary", true)} href={`/v2/clientes/${client.slug}/tareas`}>Tareas · {op.openTasks}</Link>
+          <ReturnLink className={buttonClass("secondary", true)} href={`/v2/clientes/${client.slug}`}>Abrir cliente</ReturnLink>
+          <ReturnLink className={buttonClass("secondary", true)} href={`/v2/clientes/${client.slug}/tareas`}>Tareas · {op.openTasks}</ReturnLink>
         </div>
       </aside>
     </div>
@@ -140,13 +140,24 @@ function ExpandButton({ client, open, controls, onToggle }: { client: OsClient; 
 export function ClientsRestructured() {
   const params = useSearchParams();
   const { role, identity, notify, servicesOf, tasks } = useOsStore();
-  const [tab, setTab] = useState<ClientTab>(() => validTab(params.get("tab")));
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"todos" | ClientStatus>("todos");
-  const [service, setService] = useState<"todos" | ServiceId>("todos");
-  const [attentionOnly, setAttentionOnly] = useState(() => params.get("atencion") === "1");
-  const [view, setView] = useState<ViewMode>("list");
-  const [sort, setSort] = useState<SortKey>(() => (params.get("orden") === "atencion" ? "attention" : "name"));
+  const tab = validTab(params.get("tab"));
+  const query = params.get("q") ?? "";
+  const status = STATUS_OPTIONS.find(item => item.value === params.get("estado"))?.value ?? "todos";
+  const service = serviceCatalog.find(item => item.id === params.get("servicio"))?.id ?? "todos";
+  const attentionOnly = params.get("atencion") === "1";
+  const view: ViewMode = params.get("vista") === "cards" ? "cards" : "list";
+  const order = params.get("orden");
+  const sort: SortKey = order === "atencion" ? "attention" :
+    order === "fee" || order === "margin" || order === "status" || order === "attention" ? order : "name";
+
+  function updateFilters(patch: Record<string, string>) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    window.history.replaceState(null, "", url);
+  }
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const showFinancials = canViewFinancials(role, identity);
   const activeSort: SortKey = !showFinancials && (sort === "fee" || sort === "margin") ? "name" : sort;
@@ -186,11 +197,7 @@ export function ClientsRestructured() {
   }, [activeSort, attentionOnly, operations, query, service, servicesOf, status, tab, role]);
 
   function clearFilters() {
-    setQuery("");
-    setStatus("todos");
-    setService("todos");
-    setAttentionOnly(false);
-    setSort("name");
+    updateFilters({ q: "", estado: "", servicio: "", atencion: "", orden: "" });
   }
 
   function toggle(slug: string) {
@@ -208,37 +215,36 @@ export function ClientsRestructured() {
       <PageHead
         rotulo="Operaciones"
         title="Clientes"
-        description="La operación de la agencia, organizada por cuenta: proyectos activos, próximas entregas, vencidas y bloqueos. Todos pueden consultar la cartera; la edición queda limitada a los módulos y clientes asignados a cada rol."
         actions={<>
           <div className={m.viewToggle} role="group" aria-label="Formato de vista">
-            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} title="Vista de lista"><Glyph name="list" size={18} label="Vista de lista" /></button>
-            <button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")} title="Vista de grilla"><Glyph name="kanban" size={18} label="Vista de grilla" /></button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => updateFilters({ vista: "" })} title="Vista de lista"><Glyph name="list" size={18} label="Vista de lista" /></button>
+            <button type="button" aria-pressed={view === "cards"} onClick={() => updateFilters({ vista: "cards" })} title="Vista de grilla"><Glyph name="kanban" size={18} label="Vista de grilla" /></button>
           </div>
           {role === "admin" ? <button type="button" className={buttonClass("primary")} onClick={() => notify("Alta de cliente: requiere persistencia, permisos y definición del alcance contratado")}><AvansIcon name="persona" size={18} />Nuevo cliente</button> : null}
         </>}
       />
 
       <div className={d.clientTabs} role="tablist" aria-label="Segmentos de clientes">
-        {TABS.map((item) => <button type="button" key={item.id} role="tab" aria-selected={tab === item.id} aria-pressed={tab === item.id} onClick={() => setTab(item.id)}>{item.label}<span>{tabCounts[item.id]}</span></button>)}
+        {TABS.map((item) => <button type="button" key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => updateFilters({ tab: item.id })}>{item.label}<span>{tabCounts[item.id]}</span></button>)}
       </div>
 
       <div className={o.toolbar} role="search" aria-label="Filtrar y ordenar clientes">
         <label className={cx(s.searchField, s.searchFieldRaised, o.toolbarSearch)}>
           <Glyph name="search" size={16} />
           <span className={s.srOnly}>Buscar clientes</span>
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar cliente, proyecto, equipo o módulo" />
+          <input type="search" value={query} onChange={(event) => updateFilters({ q: event.target.value })} placeholder="Buscar cliente, proyecto, equipo o módulo" />
         </label>
         <label className={o.toolbarSelect}>Estado
-          <select value={status} onChange={(event) => setStatus(event.target.value as "todos" | ClientStatus)}>{STATUS_OPTIONS.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}</select>
+          <select value={status} onChange={(event) => updateFilters({ estado: event.target.value })}>{STATUS_OPTIONS.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}</select>
         </label>
         <label className={o.toolbarSelect}>Módulo
-          <select value={service} onChange={(event) => setService(event.target.value as "todos" | ServiceId)}>
+          <select value={service} onChange={(event) => updateFilters({ servicio: event.target.value })}>
             <option value="todos">Todos los módulos</option>
             {serviceCatalog.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}
           </select>
         </label>
         <label className={o.toolbarSelect}>Ordenar
-          <select value={activeSort} onChange={(event) => setSort(event.target.value as SortKey)}>
+          <select value={activeSort} onChange={(event) => updateFilters({ orden: event.target.value })}>
             <option value="name">Nombre</option>
             <option value="status">Estado de cuenta</option>
             <option value="attention">Requieren atención</option>
@@ -246,7 +252,7 @@ export function ClientsRestructured() {
             {showFinancials ? <option value="margin">Margen</option> : null}
           </select>
         </label>
-        <button type="button" className={o.attentionToggle} aria-pressed={attentionOnly} onClick={() => setAttentionOnly((value) => !value)} title="Clientes con tareas vencidas, bloqueos o semáforo en riesgo">
+        <button type="button" className={o.attentionToggle} aria-pressed={attentionOnly} onClick={() => updateFilters({ atencion: attentionOnly ? "" : "1" })} title="Clientes con tareas vencidas, bloqueos o semáforo en riesgo">
           <span aria-hidden="true">▲</span>Requieren atención<span className={o.attentionCount}>{attentionCount}</span>
         </button>
       </div>
@@ -258,7 +264,7 @@ export function ClientsRestructured() {
       ) : view === "cards" ? (
         <section className={d.clientGrid} aria-label={`${rows.length} clientes en grilla`}>
           {rows.map(({ client, meta, op }) => (
-            <Link href={`/v2/clientes/${client.slug}`} className={d.clientCard} key={client.slug}>
+            <ReturnLink href={`/v2/clientes/${client.slug}`} className={d.clientCard} key={client.slug}>
               <div className={d.clientCardTop}>
                 <div className={d.clientIdentity}>
                   <span className={d.clientMark} aria-hidden="true">{client.initials}</span>
@@ -283,7 +289,7 @@ export function ClientsRestructured() {
                 <div className={d.clientMetric}><span>Margen</span><strong>{showFinancials ? `${meta?.marginPercent ?? 0}%` : "Restringido"}</strong></div>
               </div>
               <div className={d.clientMilestone}><span>Próximo hito</span><strong>{client.nextMilestone.label} · {client.nextMilestone.date}</strong></div>
-            </Link>
+            </ReturnLink>
           ))}
         </section>
       ) : (
@@ -302,7 +308,7 @@ export function ClientsRestructured() {
                   <Fragment key={client.slug}>
                     <tr className={cx(open && o.rowOpen)}>
                       <td className={o.expandCol}><ExpandButton client={client} open={open} controls={panelId} onToggle={() => toggle(client.slug)} /></td>
-                      <td><div className={sc.clientCell}><span className={d.clientMark} aria-hidden="true">{client.initials}</span><span className={s.cellMain}><Link href={`/v2/clientes/${client.slug}`} className={s.linkInk} style={{ fontSize: 16 }}>{client.name}</Link><span className={o.servicesLine}>{servicesOf(client.slug).map(serviceLabel).join(" · ")}</span></span></div></td>
+                      <td><div className={sc.clientCell}><span className={d.clientMark} aria-hidden="true">{client.initials}</span><span className={s.cellMain}><ReturnLink href={`/v2/clientes/${client.slug}`} className={s.linkInk} style={{ fontSize: 16 }}>{client.name}</ReturnLink><span className={o.servicesLine}>{servicesOf(client.slug).map(serviceLabel).join(" · ")}</span></span></div></td>
                       <td><div className={o.teamCell} title={`Equipo: ${client.team.map((person) => person.name).join(", ")}`}><span className={d.teamStack}>{client.team.slice(0, 3).map((person) => <Avatar key={person.name} name={person.name} />)}</span><span>{client.owner}</span><small>{plural(client.team.length, "persona asignada", "personas asignadas")}</small></div></td>
                       <td><OSStatus status={client.status} /></td>
                       <td><OperationIndicators op={op} /></td>
@@ -325,7 +331,7 @@ export function ClientsRestructured() {
               const panelId = `operacion-movil-${client.slug}`;
               return (
                 <li key={client.slug}>
-                  <Link className={o.mobileLink} href={`/v2/clientes/${client.slug}`}><strong style={{ fontWeight: 500 }}>{client.name}</strong><OSStatus status={client.status} /><small>{servicesOf(client.slug).map(serviceLabel).join(" · ")}</small><small>Equipo: {client.owner} · {plural(client.team.length, "persona asignada", "personas asignadas")}</small><small>Próximo hito: {client.nextMilestone.label} · {client.nextMilestone.date}</small>{showFinancials ? <small>Facturación {formatMoney(client.feeMonthly)} · Factura {meta?.billingStatus?.toLocaleLowerCase("es") ?? "sin dato"} · Margen {meta?.marginPercent ?? 0}%</small> : null}</Link>
+                  <ReturnLink className={o.mobileLink} href={`/v2/clientes/${client.slug}`}><strong style={{ fontWeight: 500 }}>{client.name}</strong><OSStatus status={client.status} /><small>{servicesOf(client.slug).map(serviceLabel).join(" · ")}</small><small>Equipo: {client.owner} · {plural(client.team.length, "persona asignada", "personas asignadas")}</small><small>Próximo hito: {client.nextMilestone.label} · {client.nextMilestone.date}</small>{showFinancials ? <small>Facturación {formatMoney(client.feeMonthly)} · Factura {meta?.billingStatus?.toLocaleLowerCase("es") ?? "sin dato"} · Margen {meta?.marginPercent ?? 0}%</small> : null}</ReturnLink>
                   <div className={o.mobileOps}>
                     <OperationIndicators op={op} />
                     <button type="button" className={o.mobileToggle} aria-expanded={open} aria-controls={panelId} onClick={() => toggle(client.slug)} aria-label={`${open ? "Ocultar" : "Ver"} operación de ${client.name}`}>
@@ -350,4 +356,3 @@ function operationSummaryTotals(ops: ClientOperation[]) {
   const projects = ops.reduce((sum, op) => sum + op.projects.length, 0);
   return [plural(projects, "proyecto activo", "proyectos activos"), plural(overdue, "vencida", "vencidas"), plural(blockers, "bloqueo", "bloqueos")].join(" · ");
 }
-

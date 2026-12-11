@@ -497,3 +497,10 @@
 .validationList li + li { border-top: 1px solid var(--av-border); }
 .validationList a { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .validationList small { color: var(--av-text-muted); }
+.workPanel,.kanbanCard{border-radius:var(--av-radius-card)}
+.calendarItem,.filters input,.filters select,.calNavigation button{border-radius:var(--av-radius-control)}
+.filterDisclosure{display:none}
+@media(max-width:767px){
+  .filterDisclosure{display:block;margin:0 12px 8px;padding:8px 12px;border-radius:var(--av-radius-control);background:var(--av-bg-raised);color:var(--av-text);border:1px solid var(--av-border-strong);font:inherit}
+  .filters[data-expanded="false"]{display:none}
+}

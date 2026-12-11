@@ -16,7 +16,7 @@ import { useLocalStorageState } from "../local-persistence";
 import { dueLabel, getProject } from "../selectors";
 import { serviceHref } from "../service-workspace-data";
 import { moduleTaskHref, NewTaskModal, TaskSidePanel } from "../task-blocks";
-import { ReturnLink } from "../navigation/back";
+import { BackButton, ReturnLink } from "../navigation/back";
 import { filterTasks, ownersOf, TaskFilterBar, TasksByOwner, useTaskFilters } from "../task-lists";
 import { REMINDERS_NOTE, taskOrigin } from "../workflow-tasks";
 import { Avatar, Badge, buttonClass, OSDue, OSEmptyState, OSPriority } from "../ui";
@@ -135,9 +135,10 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
     <>
       <header className={d.tasksHead}>
         <div>
+          <BackButton fallback={`/v2/clientes/${client.slug}`} fallbackLabel={client.name} />
           <span className={s.rotulo}>Operaciones · {client.name}</span>
           <h1>Tareas</h1>
-          <p>Resumen de todas las tareas de la cuenta, agrupadas por persona o por módulo. El Kanban operativo de cada módulo vive dentro del módulo.</p>
+
         </div>
         <div className={s.actions}>
           <button type="button" className={buttonClass(archived ? "dark" : "secondary")} aria-pressed={archived} onClick={() => set({ archived: !archived })}>
@@ -160,7 +161,7 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
 
         <section className={m.panel} aria-labelledby="tasks-list-title">
           <div className={m.panelHead}>
-            <div><h2 id="tasks-list-title">{archived ? "Tareas archivadas" : "Tareas de la cuenta"}</h2><p>{archived ? `Completadas hace más de ${TASK_ARCHIVE_AFTER_DAYS} días. Se ocultan por defecto.` : "Cada tarea abre su detalle en el Kanban de su módulo y «Abrir …» lleva al contenido, pedido o jornada de origen. La vista elegida se recuerda para tu perfil en este navegador."}</p></div>
+            <div><h2 id="tasks-list-title">{archived ? "Tareas archivadas" : "Tareas de la cuenta"}</h2>{archived ? <p>{`Completadas hace más de ${TASK_ARCHIVE_AFTER_DAYS} días. Se ocultan por defecto.`}</p> : null}</div>
             <span className={s.cardMeta}>{visible.length} {visible.length === 1 ? "tarea" : "tareas"}</span>
           </div>
           <div className={t.controls}>

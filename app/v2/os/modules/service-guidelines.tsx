@@ -66,7 +66,7 @@ export function PlanReference({ client, serviceId }: { client: OsClient; service
       </Panel>
 
       {serviceId !== GENERAL_PLAN_SERVICE ? (
-        <Panel title="Lineamientos de este módulo" id="plan-service" description="Criterios, decisiones y definiciones específicas del servicio. Se editan acá, junto a su operación.">
+        <Panel title="Lineamientos de este módulo" id="plan-service">
           <div className={m.root}>
             {blueprints.map((bp) => {
               const rows = items.filter((item) => item.section === bp.id);
@@ -107,7 +107,7 @@ export function ServiceGuidelines({ client, serviceId, compact = false }: { clie
   </div>;
   if (compact) return <details className={d.context}><summary>Consultar lineamientos mientras trabajás</summary><p><strong>Alcance:</strong> {config?.scope || scope.summary}</p><p><strong>Responsable:</strong> {config?.leader || "Pendiente de asignación"}</p>{links}</details>;
   return <div className={m.stack}>
-    <Panel title="Alcance del servicio" id="service-guidelines" description="Lo contratado para este servicio. Los criterios específicos se definen en los lineamientos de este módulo." actions={<Badge tone="stone">{config?.kind === "contracted" ? "Contratado" : "Demostración"}</Badge>}>
+    <Panel title="Alcance del servicio" id="service-guidelines" actions={<Badge tone="stone">{config?.kind === "contracted" ? "Contratado" : "Demostración"}</Badge>}>
       <div className={d.plans}><article className={d.plan}><h3>Alcance</h3><p>{config?.scope || scope.summary}</p><p><strong>Responsable:</strong> {config?.leader || "Pendiente de asignación"}</p><p><strong>Entregables:</strong> {scope.deliverables.join(" · ")}</p></article></div>
     </Panel>
     <PlanReference client={client} serviceId={serviceId} />

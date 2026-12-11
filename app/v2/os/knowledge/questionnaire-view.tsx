@@ -131,7 +131,7 @@ export function QuestionnaireView({
 
       {editable ? (
         <details className={m.questions} open={importOpen} onToggle={(event) => setImportOpen(event.currentTarget.open)}>
-          <summary>Importar información desde documentos o fuentes (opcional)</summary>
+          <summary>Importar información desde documentos o fuentes</summary>
           <div>
             <IntakeView client={client} beforeReview={save} onResponsesChanged={refreshResponses} />
           </div>
@@ -145,7 +145,7 @@ export function QuestionnaireView({
             <section className={m.questionnaireSection} key={section.id} id={`questionnaire-${section.id}`}>
               <header>
                 <div>
-                  <span className={m.eyebrowDoc}>Discovery</span>
+
                   <h3>{section.label}</h3>
                 </div>
                 <span className={m.questionnaireCount}>{sectionProgress?.answered ?? 0}/{sectionProgress?.total ?? section.questions.length}</span>

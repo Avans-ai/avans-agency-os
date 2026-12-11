@@ -1,54 +1,39 @@
 .avans-v2-shell{
-  --avans-coral:#ff6c4c;
-  --avans-coral-hover:#c33f1e;
-  --avans-coral-dark:#c33f1e;
-  --avans-coral-soft:#ffe5d4;
-  --avans-coral-softer:#ffe5d4;
+  --avans-coral:var(--av-accent);
+  --avans-coral-hover:var(--av-coral-400);
+  --avans-coral-dark:var(--av-coral-400);
+  --avans-coral-soft:var(--av-accent-soft);
+  --avans-coral-softer:var(--av-accent-soft);
 
-  --avans-black:#15171a;
-  --avans-charcoal:#15171a;
-  --avans-text:#15171a;
-  --avans-text-muted:#6E6E6E;
-  --avans-text-soft:#8F8F8F;
+  --avans-black:var(--av-cocoa);
+  --avans-charcoal:var(--av-cocoa);
+  --avans-text:var(--av-text);
+  --avans-text-muted:var(--av-text-muted);
+  --avans-text-soft:var(--av-text-muted);
 
-  --avans-bg:#f1f1ee;
-  --avans-surface:#FFFFFF;
-  --avans-surface-soft:#f1f1ee;
-  --avans-border:rgba(10,10,10,.12);
-  --avans-border-strong:rgba(10,10,10,.20);
+  --avans-bg:var(--av-bg);
+  --avans-surface:var(--av-bg-raised);
+  --avans-surface-soft:var(--av-bg);
+  --avans-border:var(--av-border);
+  --avans-border-strong:var(--av-border-strong);
 
-  --avans-success:#3e7a5e;
-  --avans-success-soft:#e3efe8;
-  --avans-warning:#a8761f;
-  --avans-warning-soft:#f1eddf;
-  --avans-danger:#8c2b36;
-  --avans-danger-soft:#f3e5e7;
+  --avans-success:var(--av-success);
+  --avans-success-soft:var(--av-success-soft);
+  --avans-warning:var(--av-warning);
+  --avans-warning-soft:var(--av-warning-soft);
+  --avans-danger:var(--av-error);
+  --avans-danger-soft:var(--av-error-soft);
 
-  --avans-radius-sm:8px;
-  --avans-radius-md:12px;
-  --avans-radius-lg:16px;
-  --avans-radius-xl:20px;
+  --avans-radius-sm:var(--av-radius-control);
+  --avans-radius-md:var(--av-radius-control);
+  --avans-radius-lg:var(--av-radius-card);
+  --avans-radius-xl:var(--av-radius-card);
 
-  --avans-shadow-sm:0 6px 18px rgba(10,10,10,.03);
-  --avans-shadow-md:0 12px 32px rgba(10,10,10,.05);
+  --avans-shadow-sm:var(--av-shadow-card);
+  --avans-shadow-md:var(--av-shadow-overlay);
 
   --avans-font-xs:11px;
   --avans-font-sm:12px;
   --avans-font-md:14px;
   --avans-font-lg:18px;
-}
-
-html[data-avans-theme="dark"] .avans-v2-shell{
-  --avans-bg:#15171a;
-  --avans-surface:#15171a;
-  --avans-surface-soft:#1D1D1D;
-  --avans-border:rgba(255,255,255,.12);
-  --avans-border-strong:rgba(255,255,255,.20);
-  --avans-text:#f1f1ee;
-  --avans-text-muted:#B9B9B9;
-  --avans-text-soft:#949494;
-  --avans-coral-soft:#3a2018;
-  --avans-coral-softer:#211916;
-  --avans-shadow-sm:none;
-  --avans-shadow-md:none;
 }

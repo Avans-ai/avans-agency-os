@@ -153,3 +153,7 @@ export function OSSkeletonRows({ rows = 4, label = "Cargando…" }: { rows?: num
 }
 
 export { s as osStyles };
+
+export function ContextHelp({ label, children }: { label: string; children: ReactNode }) {
+  return <details className={s.help}><summary>{label}</summary><div>{children}</div></details>;
+}

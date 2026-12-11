@@ -905,14 +905,7 @@ export function MarketingDiscoveryView({
         <header className={m.docHeader}>
           <div className={m.docTitle}>
             <div>
-              <span className={m.eyebrow}>01 · Análisis del negocio</span>
-              <h2>Discovery del negocio</h2>
-              <p>
-                Qué hace, qué vende y a quién le vende {client.name}. Documento
-                estratégico construido con las respuestas validadas del
-                Cuestionario inicial y con las fuentes del cliente; alimenta
-                Benchmark y Plan.
-              </p>
+                <h2>Discovery del negocio</h2>
             </div>
             <div className={m.docActions}>{headerActions}</div>
           </div>

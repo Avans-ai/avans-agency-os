@@ -472,3 +472,4 @@
   .questionnaireSection { padding: 15px; }
   .questionnaireActions > button { flex: 1 1 100%; }
 }
+.docHead,.card,.questionnaireSection{border-radius:var(--av-radius-card)}

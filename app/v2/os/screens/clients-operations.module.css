@@ -107,3 +107,6 @@
   .attentionToggle{justify-content:center}
   .panelProjects,.panelSide{padding:14px}
 }
+.expandBtn,.attentionToggle,.toolbarSelect select{border-radius:var(--av-radius-control)}
+.flag{border-radius:var(--av-radius-pill)}
+.toolbarSelect select,.attentionToggle{border-color:var(--av-border-strong)}

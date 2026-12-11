@@ -82,7 +82,7 @@ export function DesignRequestsSection({ client, editable, supportOnly = false }:
   return <BrandScope client={client}>
     <div className={d.stack}>
       {!supportOnly ? <DesignDemoBanner client={client} editable={editable} /> : null}
-      <Panel title="Pedidos de diseño" id="design-requests" description="Bandeja única de Contenidos, Publicidad Digital, Soporte, Estrategia y solicitudes internas. Cada pedido crea una sola tarea para el responsable." actions={!supportOnly ? <>{profile ? <button className={buttonClass("secondary", true)} disabled={!editable} onClick={() => beginRequest(true)}>Pedido con asistente</button> : null}<button className={buttonClass("primary", true)} disabled={!editable} onClick={() => beginRequest()}>Nuevo pedido de diseño</button></> : null}>
+      <Panel title="Pedidos de diseño" id="design-requests" actions={!supportOnly ? <>{profile ? <button className={buttonClass("secondary", true)} disabled={!editable} onClick={() => beginRequest(true)}>Pedido con asistente</button> : null}<button className={buttonClass("primary", true)} disabled={!editable} onClick={() => beginRequest()}>Nuevo pedido de diseño</button></> : null}>
         <div className={d.toolbar}>
           <div className={d.chipFilter} role="group" aria-label="Origen del pedido">{[{ id: "", label: "Todos" }, ...DESIGN_ORIGINS].map((o) => <button key={o.id || "all"} type="button" aria-pressed={origin === o.id} onClick={() => setOrigin(o.id)}>{o.label} <em>{records.filter((r) => !o.id || (r.values.servicioOrigen || "interno") === o.id).length}</em></button>)}</div>
           <label><span>Estado del pedido</span><select value={status} onChange={(e) => setStatus(e.target.value)}>{["Todos", ...DESIGN_STAGES].map((v) => <option key={v}>{v}</option>)}</select></label>
@@ -189,7 +189,7 @@ export function DesignLibrarySection({ client, editable }: Props) {
   return <BrandScope client={client}>
     <div className={d.stack}>
       <DesignDemoBanner client={client} editable={editable} />
-      <Panel title="Biblioteca de marca" id="design-library" description="Repositorio central: piezas producidas con sus versiones, recursos de marca, referencias y materiales del cliente. Cada pieza aparece una sola vez." actions={tab === "Piezas" ? <button className={buttonClass("primary", true)} disabled={!editable} onClick={() => setEditor("new")}>Agregar pieza a biblioteca</button> : undefined}>
+      <Panel title="Biblioteca de marca" id="design-library" actions={tab === "Piezas" ? <button className={buttonClass("primary", true)} disabled={!editable} onClick={() => setEditor("new")}>Agregar pieza a biblioteca</button> : undefined}>
         <div className={d.partNav} role="group" aria-label="Contenido de la biblioteca">{LIBRARY_TABS.map((item) => <button key={item} type="button" aria-pressed={tab === item} onClick={() => setTab(item)}>{item}<em>{item === "Piezas" ? latest.length : item === "Recursos de marca" ? resources.length : item === "Referencias" ? references.length : brandMaterials.length}</em></button>)}</div>
         {tab === "Piezas" ? <>
           <div className={d.toolbar}>

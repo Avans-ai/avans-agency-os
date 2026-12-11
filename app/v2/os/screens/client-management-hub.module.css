@@ -63,3 +63,5 @@
   .addChannel{grid-template-columns:minmax(0,1fr)}
   .timeline li{grid-template-columns:minmax(0,1fr)}
 }
+.account,.updates{border-radius:var(--av-radius-card)}
+.subnav a{border-radius:var(--av-radius-control)}

@@ -110,12 +110,10 @@ function ClientSheet({ client }: { client: OsClient }) {
           <h2 style={{ margin: 0, fontSize: 24, fontWeight: 500 }}>
             Ficha del cliente
           </h2>
-          <p>
-            Conocimiento del negocio, productos, canales y voz de marca.
-          </p>
+
         </div>
       </div>
-      <ClientChannelsPanel client={client} />
+      <details className={d.fileOperations}><summary>Canales y plataformas</summary><ClientChannelsPanel client={client} /></details>
       <div
         className={d.managementTabs}
         role="tablist"
@@ -145,7 +143,7 @@ function ClientSheet({ client }: { client: OsClient }) {
             <div className={s.pageHead}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 19, fontWeight: 500 }}>Cuestionario inicial</h3>
-                <p>Preguntas simples para entender la empresa. Las respuestas se guardan como fuente y las propuestas pasan por revisión antes de modificar el Discovery.</p>
+                <p>Las respuestas pasan al Discovery después de su revisión.</p>
               </div>
               <LinkButton href={discoveryHref(client.slug)} variant="secondary" small>Ver Discovery</LinkButton>
             </div>
@@ -162,5 +160,3 @@ function ClientSheet({ client }: { client: OsClient }) {
     </div>
   );
 }
-
-

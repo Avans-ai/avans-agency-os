@@ -147,13 +147,7 @@ export function PlanView({
           <header className={m.docHead}>
             <div className={m.head}>
               <div>
-                <p className={m.eyebrowDoc}>03 · Estrategia de la empresa</p>
                 <h2>Plan de marketing</h2>
-                <p>
-                  Estrategia general de {client.name}: posicionamiento, objetivos,
-                  storytelling y ecosistema digital. Los lineamientos específicos
-                  se trabajan dentro de cada módulo.
-                </p>
               </div>
               <div className={m.actions}>
                 {headerActions}

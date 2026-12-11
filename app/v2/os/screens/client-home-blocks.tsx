@@ -44,7 +44,7 @@ function MetricTile({ metric }: { metric: Metric }) {
         {metric.display}
       </strong>
       {metric.light && metric.light !== "gris" && !missing ? <small className={h.metricHint}>{lightText(metric)}</small> : null}
-      {metric.hint ? <small className={h.metricHint}>{metric.hint}</small> : null}
+
       {missing && metric.origin !== "demo" ? null : <OriginTag origin={metric.origin} />}
     </>
   );
@@ -87,7 +87,7 @@ export function MiniChart({ chart }: { chart: ChartSpec }) {
   );
 }
 
-function ItemList({ title, items, empty, limit = 4 }: { title: string; items: ItemRef[]; empty: string; limit?: number }) {
+function ItemList({ title, items, empty, limit = 2 }: { title: string; items: ItemRef[]; empty: string; limit?: number }) {
   return (
     <div className={h.items}>
       <h4>{title} <span>{items.length}</span></h4>
@@ -125,17 +125,17 @@ export function ServiceBlock({ snapshot }: { snapshot: ServiceSnapshot }) {
       <div className={h.blockBody}>
         <div className={h.left}>
           <div className={h.metrics} aria-label={`Indicadores de ${snapshot.label}`} role="group">
-            {snapshot.indicators.map((metric) => <MetricTile key={metric.id} metric={metric} />)}
+            {snapshot.indicators.slice(0, 4).map((metric) => <MetricTile key={metric.id} metric={metric} />)}
           </div>
-          {chart ? <MiniChart chart={chart} /> : null}
+          {chart ? <details className={h.chartDetails}><summary>{chart.title}</summary><MiniChart chart={chart} /></details> : null}
         </div>
         <div className={h.right}>
           <ItemList title="Pendientes, bloqueos y aprobaciones" items={snapshot.attention} empty={snapshot.configured ? "Nada pendiente para revisar." : "Sin datos del módulo."} />
-          <ItemList title="Próximas fechas" items={snapshot.upcoming} empty={snapshot.configured ? "Sin fechas en los próximos 14 días." : "Sin datos del módulo."} limit={3} />
+          <ItemList title="Próximas fechas" items={snapshot.upcoming} empty={snapshot.configured ? "Sin fechas en los próximos 14 días." : "Sin datos del módulo."} limit={1} />
         </div>
       </div>
       <footer className={h.blockFoot}>
-        <span>{snapshot.notes[0]}</span>
+        <details><summary>Detalle de indicadores</summary>{snapshot.indicators.map(metric => <p key={metric.id}><strong>{metric.label}</strong> · {metric.display}{metric.hint ? ` · ${metric.hint}` : ""}</p>)}{snapshot.notes.map(note => <p key={note}>{note}</p>)}</details>
         <span className={h.footOrigin}>{snapshot.origin === "demo" ? "Incluye datos de demostración" : snapshot.origin === "real" ? "Datos registrados en el módulo" : snapshot.origin === "no-conectado" ? "Integración no conectada" : "Pendiente de configurar"}</span>
       </footer>
     </article>

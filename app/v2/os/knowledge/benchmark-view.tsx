@@ -358,13 +358,7 @@ export function BenchmarkView({
           <header className={m.docHead}>
             <div className={m.head}>
               <div>
-                <p className={m.eyebrowDoc}>02 · Análisis competitivo</p>
                 <h2>Benchmark</h2>
-                <p>
-                  Competidores externos, referentes y conclusiones respaldadas por
-                  relevamientos fechados. Las conclusiones alimentan el Plan de
-                  Marketing.
-                </p>
               </div>
               {headerActions ? <div className={m.actions}>{headerActions}</div> : null}
             </div>
