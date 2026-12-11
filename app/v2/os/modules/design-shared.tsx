@@ -53,10 +53,10 @@ export function DesignDemoBanner({ client, editable }: { client: OsClient; edita
   const demo = ["sistema", "trabajos", "biblioteca"].reduce((sum, key) => sum + (data[key] || []).filter((r) => r.source === "demo").length, 0);
   const manual = ["sistema", "trabajos", "biblioteca"].reduce((sum, key) => sum + (data[key] || []).filter((r) => r.source !== "demo").length, 0);
   const seeded = client.slug === "aca";
-  if (!demo && !seeded) return <p className={d.storageNote}><span className={d.storageDot} aria-hidden="true" />Guardado en este navegador · sin sincronización con otros equipos</p>;
+  if (!demo && !seeded) return <p className={d.storageNote}><span className={d.storageDot} aria-hidden="true" />Almacenamiento local · sin sincronización entre equipos</p>;
   return <section className={d.demoBanner} aria-label="Datos de demostración">
-    <strong>DATOS DE DEMOSTRACIÓN</strong>
-    <span>Escenario ficticio de la marca genérica «ACA DEMO». No es información real del cliente. {demo} registros de demostración · {manual} manuales · Guardado en este navegador.</span>
+    <strong>Marca de demostración</strong>
+    <span>{client.slug === "aca" ? "ACA DEMO · " : ""}{demo} registros demo · {manual} manuales · Almacenamiento local</span>
     {editable && seeded ? <button type="button" className={buttonClass("ghost", true)} onClick={() => setConfirm(true)}>Reiniciar datos de demostración</button> : null}
     {confirm ? <OSModal title="Reiniciar datos de demostración" titleId="design-demo-reset" onClose={() => setConfirm(false)} footer={<><button type="button" className={buttonClass("ghost")} onClick={() => setConfirm(false)}>Cancelar</button><button type="button" className={buttonClass("primary")} onClick={() => { if (resetDemo()) setConfirm(false); }}>Reiniciar demostración</button></>}>
       <p>Se reemplazan solo los registros marcados como demostración de Diseño de marca de {client.name}. Los {manual} registros manuales, sus versiones y las tareas creadas a mano se conservan.</p>

@@ -378,10 +378,10 @@ export function History({
 }
 export function LocalNotice({ invalid = false }: { invalid?: boolean }) {
   return (
-    <p className={m.notice}>
+    <p className={m.notice} role={invalid ? "alert" : undefined}>
       {invalid
         ? "El formato almacenado no es compatible. No se sobrescribirá."
-        : "Guardado local por cliente en este navegador. La sincronización multiusuario todavía no está habilitada."}
+        : "Almacenamiento local · sin sincronización entre usuarios."}
     </p>
   );
 }

@@ -282,16 +282,22 @@ export async function extractSource(
         return list
           .map((row) => {
             const c = (row as Record<string, unknown>).c;
-            return (Array.isArray(c) ? c : c ? [c] : [])
-              .map((cell) => {
-                const x = cell as Record<string, unknown>;
-                return x["@t"] === "s"
-                  ? (shared[Number(x.v)] ?? "")
-                  : x["@t"] === "inlineStr"
-                    ? strings(x.is, "t").join("")
-                    : String(x.v ?? "");
-              })
-              .join(" | ");
+            const cells = Array.isArray(c) ? c : c ? [c] : [];
+            const values: string[] = [];
+            cells.forEach((cell, index) => {
+              const x = cell as Record<string, unknown>;
+              const reference = String(x["@r"] ?? "");
+              const letters = reference.match(/^[A-Z]+/i)?.[0]?.toUpperCase() ?? "";
+              let column = 0;
+              for (const letter of letters) column = column * 26 + letter.charCodeAt(0) - 64;
+              const target = letters ? column - 1 : index;
+              values[target] = x["@t"] === "s"
+                ? (shared[Number(x.v)] ?? "")
+                : x["@t"] === "inlineStr"
+                  ? strings(x.is, "t").join("")
+                  : String(x.v ?? "");
+            });
+            return values.map((value) => value ?? "").join(" | ");
           })
           .join("\n");
       });

@@ -20,3 +20,5 @@
   .section{padding:26px 0 22px}
   .sectionHead h3{font-size:21px}
 }
+.index{border-radius:var(--av-radius-card)}
+.index a{border-radius:var(--av-radius-control)}

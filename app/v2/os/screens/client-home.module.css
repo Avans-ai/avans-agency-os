@@ -96,3 +96,12 @@ a.metric:hover{background:var(--av-bg)}
   .bars li{grid-template-columns:minmax(0,110px) minmax(0,1fr) 24px}
   .blockFoot{padding:9px 14px}
 }
+.block,.rules{border-radius:var(--av-radius-card)}
+.icon,.metrics{border-radius:var(--av-radius-control)}
+.origin{border-radius:var(--av-radius-pill)}
+.blockFoot{border-radius:0 0 var(--av-radius-card) var(--av-radius-card)}
+.metrics{border:0;background:var(--av-bg);gap:var(--av-space-2);padding:var(--av-space-2)}
+.metric{border-radius:var(--av-radius-control)}
+.chartDetails summary,.blockFoot summary{cursor:pointer;font-weight:500;color:var(--av-text-muted)}
+.chartDetails summary{font-size:var(--av-small-size)}
+.chartDetails[open] .chart{margin-top:var(--av-space-2)}

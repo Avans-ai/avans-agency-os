@@ -11,7 +11,7 @@ import type { OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
 import { dueLabel } from "../selectors";
 import { NewTaskModal } from "../task-blocks";
-import { Badge, buttonClass, OSDue } from "../ui";
+import { Badge, buttonClass, ContextHelp, OSDue } from "../ui";
 import { sectionHref } from "./module-common";
 import { formatDate, formatDateTime, Panel, StatusBadge, Strip } from "./module-ui";
 import { CAMPAIGN_STATUSES, paidCampaigns } from "./paid-collections";
@@ -43,15 +43,15 @@ export function CampaignsSection({ client, campaignId, go }: { client: OsClient;
   const visible = campaigns.filter((campaign) => !filter || campaignPlan(campaign).state === filter);
   return <div className={p.stack}>
     {campaignId ? <p className={p.errors} style={{ paddingLeft: 12 }} role="status">No se encontró la campaña {campaignId} para {client.name}.</p> : null}
-    <Panel title="Campañas" id="paid-campaigns" description="Campañas de cara al cliente. Cada una se crea en dos instancias." actions={<>
+    <Panel title="Campañas" id="paid-campaigns" actions={<>
       {profile ? <button type="button" className={buttonClass("secondary", true)} disabled={!ops.can("lt")} onClick={() => setAssisted(true)}>Nueva campaña con asistente</button> : null}
       <button type="button" className={buttonClass("primary", true)} disabled={!ops.can("lt")} onClick={() => setWizard({})}>Nueva campaña</button>
     </>}>
       <div className={p.body}>
-        <div className={p.instances}>
-          <div className={p.instance}><h3>Instancia 1 · Planificación general</h3><span className={p.small}>El Líder técnico ({ops.team.lt}) configura target, productos o servicios, presupuesto, canales, enfoque, anuncios, landing y estímulos, y la envía a validación del PM ({ops.team.pm}).</span></div>
-          <div className={p.instance}><h3>Instancia 2 · Brief y desarrollo de piezas</h3><span className={p.small}>Con la planificación aprobada, se piden anuncios, landing y atención por mail o WhatsApp. Cada pedido genera un brief que llega al Content como tarea.</span></div>
-        </div>
+        <ContextHelp label="Etapas y responsables">
+          <p><strong>Planificación.</strong> {ops.team.lt} prepara la campaña y {ops.team.pm} la valida.</p>
+          <p><strong>Producción.</strong> Con el plan aprobado, cada pedido de pieza genera un brief y una tarea para Contenidos.</p>
+        </ContextHelp>
         {!ops.can("lt") ? <p className={p.small}>Tu rol de vista previa puede consultar las campañas; solo el Líder técnico asignado crea y planifica.</p> : null}
         <div className={p.chips} role="group" aria-label="Filtrar por estado de la planificación">{(["", ...PLAN_STATES] as const).map((state) => <button key={state || "all"} type="button" className={p.toggle} aria-pressed={filter === state} onClick={() => setFilter(state)}>{state || "Todas"} <em>{campaigns.filter((campaign) => !state || campaignPlan(campaign).state === state).length}</em></button>)}</div>
         {visible.length ? <div className={p.cards}>{visible.map((campaign) => <CampaignCard key={campaign.id} campaign={campaign} ads={ads} go={go} />)}</div> : <p className={p.muted}>{campaigns.length ? "Ninguna campaña en ese estado." : "Todavía no hay campañas para este cliente."}</p>}

@@ -33,7 +33,7 @@ test("home: one full-width block per service stacked, alerts on the right at 144
   await expect(summary).not.toContainText("Cargando datos guardados");
   const [first, second] = [await blocks.nth(0).boundingBox(), await blocks.nth(1).boundingBox()];
   const main = (await summary.boundingBox())!;
-  const aside = (await page.getByRole("complementary", { name: "Alertas y temas que requieren atención" }).boundingBox())!;
+  const aside = (await page.getByRole("complementary", { name: "Requiere atención" }).boundingBox())!;
   expect(Math.abs(first!.width - main.width)).toBeLessThan(2);
   expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1);
   expect(Math.abs(second!.x - first!.x)).toBeLessThan(2);
@@ -102,7 +102,7 @@ test("home stacks blocks and alerts vertically on small screens (820 and 390) wi
   const summary = page.getByRole("region", { name: "Resumen de módulos" });
   await expect(summary.getByRole("article", { name: /^Servicio / })).toHaveCount(3);
   const main = (await summary.boundingBox())!;
-  const aside = (await page.getByRole("complementary", { name: "Alertas y temas que requieren atención" }).boundingBox())!;
+  const aside = (await page.getByRole("complementary", { name: "Requiere atención" }).boundingBox())!;
   expect(aside.y).toBeGreaterThan(main.y + main.height - 1);
   await noOverflow(page, [820, 390]);
 });

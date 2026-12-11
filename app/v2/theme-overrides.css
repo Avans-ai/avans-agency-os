@@ -1,6 +1,6 @@
 /* Legacy bridge: modules built before the Avans OS redesign render inside
  * `.avans-v2-shell.os-legacy` (see V2Chrome). These rules align them with the
- * Avans design system (Figtree, square corners, no shadows, 12 px minimum)
+ * Avans design system (Figtree, shared surfaces and controls, 12 px minimum)
  * until each module is rebuilt with the OS components. They never reach the
  * new OS screens, which use the `--av-*` tokens directly. */
 .avans-v2-shell{
@@ -8,7 +8,6 @@
   color:var(--av-text);
   font-family:var(--av-font-body)!important;
 }
-.avans-v2-shell *,.avans-v2-shell *::before,.avans-v2-shell *::after{border-radius:0!important}
 .avans-v2-shell button,.avans-v2-shell input,.avans-v2-shell select,.avans-v2-shell textarea{font-family:inherit}
 .avans-v2-shell :focus-visible{outline:2px solid var(--av-focus)!important;outline-offset:2px}
 .avans-v2-shell h1{letter-spacing:var(--av-tracking-display)!important;font-weight:400!important}

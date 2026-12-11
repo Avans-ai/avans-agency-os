@@ -38,3 +38,4 @@
 .storage[data-tone="missing"]{color:var(--av-error);border-color:currentColor}
 .storage[data-tone="link"]{color:var(--av-link)}
 .storage[data-tone="link"]::before{border-radius:50%}
+.card{border-radius:var(--av-radius-card)}

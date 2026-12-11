@@ -106,10 +106,10 @@ test("fila desplegable: proyectos activos, próxima entrega y accesos a la opera
   await expect(projects.getByRole("progressbar", { name: "Avance de Lanzamiento Line Up 2027" })).toBeVisible();
   const summary = page.getByRole("complementary", { name: "Resumen operativo de EPSA / Line Up" });
   await expect(summary).toContainText("Próxima entrega");
-  await expect(summary.getByRole("link", { name: "Abrir cliente" })).toHaveAttribute("href", "/v2/clientes/epsa");
-  await expect(summary.getByRole("link", { name: /^Tareas/ })).toHaveAttribute("href", "/v2/clientes/epsa/tareas");
+  await expect(summary.getByRole("link", { name: "Abrir cliente" })).toHaveAttribute("href", "/v2/clientes/epsa?volver=%2Fv2%2Fclientes%3Ftab%3Dall");
+  await expect(summary.getByRole("link", { name: /^Tareas/ })).toHaveAttribute("href", "/v2/clientes/epsa/tareas?volver=%2Fv2%2Fclientes%3Ftab%3Dall");
   await projects.getByRole("link", { name: "Lanzamiento Line Up 2027" }).click();
-  await expect(page).toHaveURL(/\/v2\/proyectos\/lanzamiento-line-up-2027$/);
+  await expect(page).toHaveURL(/\/v2\/proyectos\/lanzamiento-line-up-2027\?volver=/);
   await expect(page.getByRole("heading", { name: "Lanzamiento Line Up 2027" }).first()).toBeVisible();
 });
 
@@ -184,4 +184,19 @@ test("sin desborde horizontal a 390 px, con detalle abierto y en grilla", async 
   await page.getByRole("button", { name: "Vista de grilla" }).click();
   await expect(page.getByRole("region", { name: /clientes en grilla/ })).toContainText("proyecto");
   await noOverflow(page);
+});
+
+test("cartera filtrada recupera búsqueda y grilla al volver desde un módulo", async ({ page }) => {
+  await page.goto("/v2/clientes?tab=all");
+  await page.getByRole("searchbox", { name: "Buscar clientes" }).fill("EPSA");
+  await page.getByRole("button", { name: "Vista de grilla" }).click();
+  const listUrl = page.url();
+  await page.getByRole("link", { name: /EPSA \/ Line Up/ }).last().click();
+  await page.getByRole("navigation", { name: "Navegación de EPSA / Line Up" }).getByRole("link", { name: "Contenidos" }).click();
+  await page.getByRole("link", { name: "Volver", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Resumen de módulos" })).toBeVisible();
+  await page.getByRole("link", { name: "Volver", exact: true }).click();
+  await expect(page).toHaveURL(listUrl);
+  await expect(page.getByRole("searchbox", { name: "Buscar clientes" })).toHaveValue("EPSA");
+  await expect(page.getByRole("button", { name: "Vista de grilla" })).toHaveAttribute("aria-pressed", "true");
 });

@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { serviceLabel, type OsClient } from "../os-data";
-import { buttonClass } from "../ui";
+import { buttonClass, ContextHelp } from "../ui";
 import { OSSidePanel } from "../overlays";
 import { useKnowledge } from "./use-knowledge";
 import {
@@ -33,7 +33,6 @@ import {
   formatValue,
 } from "./shared-ui";
 import m from "./knowledge.module.css";
-import o from "../os.module.css";
 import {
   DocumentSection,
   DocumentShell,
@@ -359,25 +358,27 @@ export function BenchmarkView({
           <header className={m.docHead}>
             <div className={m.head}>
               <div>
-                <p className={m.eyebrowDoc}>02 · Análisis competitivo</p>
                 <h2>Benchmark</h2>
-                <p>
-                  Competidores externos, referentes y conclusiones respaldadas por
-                  relevamientos fechados. Las conclusiones alimentan el Plan de
-                  Marketing.
-                </p>
               </div>
               {headerActions ? <div className={m.actions}>{headerActions}</div> : null}
             </div>
-            <p className={m.small}>
-              Entradas validadas del Discovery: {inputs.segments.length}{" "}
-              segmentos · {inputs.offerings.length} ofertas ·{" "}
-              {inputs.company
-                ? "perfil de empresa validado"
-                : "perfil de empresa pendiente de validación"}{" "}
-              · {k.benchmark.findings.length} conclusiones · Última
-              actualización: {k.updatedAt || "sin relevamiento"}
-            </p>
+            <ContextHelp label="Fuentes y avance del relevamiento">
+              <p className={m.small}>
+                Entradas validadas del Discovery: {inputs.segments.length}{" "}
+                segmentos · {inputs.offerings.length} ofertas ·{" "}
+                {inputs.company
+                  ? "perfil de empresa validado"
+                  : "perfil de empresa pendiente de validación"}{" "}
+                · {k.benchmark.findings.length} conclusiones · Última
+                actualización: {k.updatedAt || "sin relevamiento"}
+              </p>
+              <div className={m.metrics}>
+                <div><strong>{competitors.length}</strong><span>Marcas analizadas</span></div>
+                <div><strong>{competitors.filter((brand) => brand.principal).length}</strong><span>Competidores principales</span></div>
+                <div><strong>{k.benchmark.findings.length}</strong><span>Conclusiones registradas</span></div>
+                <div><strong>{k.benchmark.findings.filter((finding) => finding.status === "Validado").length}</strong><span>Conclusiones validadas</span></div>
+              </div>
+            </ContextHelp>
             <LocalNotice invalid={invalid} />
             <ReviewBanner client={client} type="benchmark" id="all" />
           </header>
@@ -400,43 +401,34 @@ export function BenchmarkView({
           }
         >
           {competitors.length ? (
-            <div className={o.tableWrap}>
-              <table className={o.table}>
-                <thead>
-                  <tr>
-                    <th scope="col">Marca</th>
-                    <th scope="col">Tipo</th>
-                    <th scope="col">Segmento en el que compite</th>
-                    <th scope="col">Por qué la elegimos</th>
-                    <th scope="col">Validación</th>
-                    {editable ? <th scope="col"><span className={o.srOnly}>Acciones</span></th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {competitors.map((b) => (
-                    <tr key={b.id}>
-                      <td>
-                        <a className={o.linkInk} href={`#benchmark-competidor-${b.id}`}>{b.name}</a>
-                        {b.demo ? <span className={m.small}> · DEMO</span> : null}
-                      </td>
-                      <td>{b.type}{b.principal ? " · principal" : ""}</td>
-                      <td>
-                        {b.segmentIds
-                          .map((id) => segments.find((x) => x.id === id)?.name)
-                          .filter(Boolean)
-                          .join(" · ") || "Pendiente"}
-                      </td>
-                      <td>{b.rationale || "Criterio pendiente"}</td>
-                      <td>{b.clientValidated ? "Validada con el cliente" : "Pendiente"} · {b.status}</td>
-                      {editable ? (
-                        <td>
-                          <button className={buttonClass("ghost", true)} onClick={() => setBrandEditor(b)}>Editar</button>
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className={m.grid}>
+              {competitors.map((brand) => {
+                const segmentNames = brand.segmentIds
+                  .map((id) => segments.find((segment) => segment.id === id)?.name)
+                  .filter(Boolean);
+                const completedBlocks = benchmarkBlueprints.filter((blueprint) => (coverageOf(brand.id, blueprint.id)?.count ?? 0) > 0).length;
+                return (
+                  <article className={m.card} key={brand.id}>
+                    <div className={m.head}>
+                      <div>
+                        <h3><a href={`#benchmark-competidor-${brand.id}`}>{brand.name}</a></h3>
+                        <p className={m.small}>{brand.type}{brand.principal ? " · Competidor principal" : ""}{brand.demo ? " · DEMO" : ""}</p>
+                      </div>
+                      <SectionStateBadge state={brand.clientValidated ? "validated" : "pending-validation"} />
+                    </div>
+                    <p>{brand.rationale || "Criterio de selección pendiente."}</p>
+                    <dl className={m.details}>
+                      <div><dt>Segmento</dt><dd>{segmentNames.join(" · ") || "Pendiente de asociar"}</dd></div>
+                      <div><dt>Validación</dt><dd>{brand.clientValidated ? "Validada con el cliente" : "Pendiente"} · {brand.status}</dd></div>
+                      <div><dt>Relevamiento</dt><dd>{completedBlocks} de {benchmarkBlueprints.length} bloques con información</dd></div>
+                    </dl>
+                    <div className={m.actions}>
+                      <a className={buttonClass("ghost", true)} href={`#benchmark-competidor-${brand.id}`}>Ver análisis</a>
+                      {editable ? <button className={buttonClass("secondary", true)} onClick={() => setBrandEditor(brand)}>Editar marca</button> : null}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <p className={m.empty}>Todavía no hay marcas seleccionadas.</p>

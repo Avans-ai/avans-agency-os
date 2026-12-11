@@ -210,10 +210,12 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
 
   const go = useCallback<Go>((section, extra = {}) => {
     const next = new URLSearchParams();
+    const origin = params.get("volver");
+    if (origin) next.set("volver", origin);
     next.set("seccion", section);
     for (const [key, value] of Object.entries(extra)) next.set(key, value);
     router.push(`${pathname}?${next.toString()}`, { scroll: false });
-  }, [pathname, router]);
+  }, [params, pathname, router]);
 
   const selectTask = useCallback((id: string | null) => {
     const next = new URLSearchParams(params.toString());
@@ -232,11 +234,18 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
         <ClientOperationNav client={client} active={serviceId} />
         <div className={m.body}>
           <OSEmptyState icon="ajuste" title={`${service.label} no está activo para ${client.name}`} actions={<><ActivateDemoModuleButton client={client} serviceId={serviceId} /><LinkButton href={`/v2/clientes/${client.slug}`} variant="dark">Volver a la cuenta</LinkButton></>}>
-            Este módulo no figura entre los servicios activos del cliente, por eso no se puede operar desde acá. Si se había usado antes, sus objetos y tareas siguen guardados en este navegador y vuelven a aparecer al reactivarlo desde la cuenta. Ningún dato se borra al desactivar un módulo.
+            Al reactivar el servicio, recuperás sus registros y tareas.
           </OSEmptyState>
         </div>
       </>
     );
+  }
+
+  function areaHref(query: string) {
+    const next = new URLSearchParams(query);
+    const origin = params.get("volver");
+    if (origin) next.set("volver", origin);
+    return `${serviceHref(client.slug, serviceId)}?${next}`;
   }
 
   const ctx: Ctx = {
@@ -259,33 +268,39 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
           <div>
             <span className={s.rotulo}>Módulo · {client.name}</span>
             <h1>{supportDesign ? "Pedidos de diseño de Contenidos" : service.label}</h1>
-            <p>{supportDesign ? "Producción y versiones de los contenidos aprobados de la cuenta." : service.description}</p>
+
+
+          </div>
+        </div>
+        <details className={m.heroOptions}>
+          <summary>Opciones del módulo</summary>
+          <div className={m.optionsBody}>
             <div className={m.heroMeta}>
               <span>Responsable de cuenta <strong>{client.owner}</strong></span>
               <span>Permiso <strong>{editable ? "Puede editar" : "Solo lectura"}</strong></span>
-              <span><Badge tone="stone">Guardado en este navegador</Badge></span>
+              <span><Badge tone="stone">Almacenamiento local</Badge></span>
               {supportDesign ? <span><Badge tone="stone">Apoyo a Contenidos</Badge></span> : null}
             </div>
-          </div>
-        </div>
         <div className={s.actions}>
           {supportDesign ? <ActivateDemoModuleButton client={client} serviceId={serviceId} /> : null}
           {serviceId === "contenidos" ? <LinkButton href={`/v2/portal/${client.slug}`} variant="secondary" small>Vista del cliente</LinkButton> : null}
           <LinkButton href={`/v2/clientes/${client.slug}?view=reportes`} variant="ghost">Reportes</LinkButton>
           <LinkButton href={`/v2/clientes/${client.slug}/tareas`} variant="secondary" small>Tareas del cliente</LinkButton>
         </div>
+          </div>
+        </details>
       </header>
 
-      <nav className={m.sectionNav} aria-label={`Áreas de ${service.label}`}>
-        <Link className={m.sectionTab} aria-current={guidelines ? "page" : undefined} href={`${serviceHref(client.slug, serviceId)}?area=lineamientos`} scroll={false}>Lineamientos</Link>
-        <Link className={m.sectionTab} aria-current={!guidelines ? "page" : undefined} href={`${serviceHref(client.slug, serviceId)}?seccion=${current}`} scroll={false}>Operación mensual</Link>
+      <nav className={m.areaNav} aria-label={`Áreas de ${service.label}`}>
+        <Link className={m.sectionTab} aria-current={guidelines ? "page" : undefined} href={areaHref("area=lineamientos")} scroll={false}>Lineamientos</Link>
+        <Link className={m.sectionTab} aria-current={!guidelines ? "page" : undefined} href={areaHref(`seccion=${current}`)} scroll={false}>Operación mensual</Link>
       </nav>
 
       {!guidelines ? <nav className={m.sectionNav} aria-label={`Secciones de ${service.label}`}>
         {sections.map((section) => (
           <Link
             key={section.id}
-            href={`${serviceHref(client.slug, serviceId)}?seccion=${section.id}`}
+            href={areaHref(`seccion=${section.id}`)}
             className={m.sectionTab}
             aria-current={current === section.id ? "page" : undefined}
             scroll={false}
@@ -297,8 +312,8 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
       </nav> : null}
 
       <div className={m.body}>
-        {!editable ? <p className={s.demoNote} style={{ margin: 0 }}>Tu rol de vista previa puede consultar este módulo, pero no modificarlo. Los permisos son visuales: todavía no se aplican en servidor.</p> : null}
-        {guidelines ? (serviceId === "diseno-marca" && !supportDesign ? <DesignGuidelines client={client} editable={editable} /> : serviceId === "contenidos" ? <ContentGuidelines client={client} /> : <ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} />) : <><ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} compact />{renderSection(current, ctx)}</>}
+        {!editable ? <p className={s.demoNote} style={{ margin: 0 }}>Solo lectura para este perfil.</p> : null}
+        {guidelines ? (serviceId === "diseno-marca" && !supportDesign ? <DesignGuidelines client={client} editable={editable} /> : serviceId === "contenidos" || supportDesign ? <ContentGuidelines client={client} /> : <ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} />) : <>{renderSection(current, ctx)}<ServiceGuidelines client={client} serviceId={supportDesign ? "contenidos" : serviceId} compact /></>}
       </div>
     </div>
   );

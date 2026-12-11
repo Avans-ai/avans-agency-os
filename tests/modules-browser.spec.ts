@@ -188,7 +188,7 @@ test("archived filter, legacy migration, inactive module state and read-only rol
   // Inactive module: restricted state, nothing deleted.
   await page.goto("/v2/clientes/aca/estrategia");
   await expect(page.getByRole("heading", { name: "Estrategia y coordinación no está activo para ACA" })).toBeVisible();
-  await expect(page.getByText("Ningún dato se borra", { exact: false })).toBeVisible();
+  await expect(page.getByText("Al reactivar el servicio, recuperás sus registros y tareas.", { exact: false })).toBeVisible();
 
   // Operative preview role, not assigned to Grupo Portland: read only.
   await page.evaluate(() => {
@@ -198,7 +198,7 @@ test("archived filter, legacy migration, inactive module state and read-only rol
   });
   await page.goto("/v2/clientes/grupo-portland/desarrollo-web?seccion=proyectos");
   await expect(page.getByRole("button", { name: "Nuevo proyecto web" })).toBeDisabled();
-  await expect(page.getByText("los permisos son visuales", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Solo lectura para este perfil.", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

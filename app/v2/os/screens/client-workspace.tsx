@@ -7,7 +7,7 @@ import { clientAttention, directorMeta } from "../director-data";
 import { serviceSnapshots } from "../metrics";
 import { currentMonthPeriod, longDate, todayIso } from "../metrics/period";
 import { useMetricsInput } from "../metrics/use-metrics-input";
-import { ReturnLink } from "../navigation/back";
+import { BackButton, ReturnLink } from "../navigation/back";
 import { Glyph } from "../glyphs";
 import { serviceCatalog, serviceLabel, type OsClient, type ServiceId } from "../os-data";
 import { useOsStore } from "../os-store";
@@ -38,12 +38,13 @@ export function ClientWorkspace({ client, benchmark }: { client: OsClient; depth
 
   return (
     <>
-      <header className={d.clientBanner}>
+      <header className={d.clientBanner} data-compact={view !== "inicio"}>
+        {view === "inicio" ? <BackButton fallback="/v2/clientes" fallbackLabel="Clientes" /> : null}
         <div className={d.bannerMain}>
           <span className={d.bannerLogo} aria-hidden="true">{client.initials}</span>
           <div className={d.bannerIdentity}>
             <div className={d.bannerTitle}><h1>{client.name}</h1><OSStatus status={client.status} /></div>
-            <p>Cliente desde {client.since} · Burbuja {client.bubble} · Responsable <strong>{client.owner}</strong> · {activeServices.length} {activeServices.length === 1 ? "módulo activo" : "módulos activos"}</p>
+            <p>Responsable <strong>{client.owner}</strong> · {activeServices.length} {activeServices.length === 1 ? "módulo activo" : "módulos activos"}</p>
           </div>
           <div className={d.bannerTeam}>
             <span>Equipo asignado</span>
@@ -93,7 +94,7 @@ function ClientDailyHome({ client, activeServices }: { client: OsClient; activeS
           <div className={h.head}>
             <div>
               <h2 id="modules-summary-title">Resumen de módulos</h2>
-              <p>Estado, indicadores, pendientes y próximas fechas de cada servicio activo.</p>
+
               <p className={h.period}><span>Período de las métricas: <strong>{period.label}</strong></span><span>Estados al <strong>{longDate(asOf)}</strong></span>{hydrated ? null : <span>Cargando datos guardados…</span>}</p>
             </div>
             <AddServiceModuleButton client={client} />
@@ -107,7 +108,7 @@ function ClientDailyHome({ client, activeServices }: { client: OsClient; activeS
         </section>
 
         <aside className={`${s.surface} ${h.aside}`} aria-labelledby="client-attention-title">
-          <div className={s.cardHead}><h2 id="client-attention-title">Alertas y temas que requieren atención</h2><span className={s.cardMeta}>Según tu rol</span></div>
+          <div className={s.cardHead}><h2 id="client-attention-title">Requiere atención</h2><span className={s.cardMeta}>{attention.length}</span></div>
           {attention.length ? <div className={d.attentionList}>{attention.map((item) => (
             <article className={d.attentionItem} key={item.id}>
               <span className={d.attentionBar} data-tone={item.tone} aria-hidden="true" />

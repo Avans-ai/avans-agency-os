@@ -7,7 +7,7 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
   if (!raw) return null;
   let value = raw.trim();
   try {
-    if (/%2f|%3a/i.test(value)) value = decodeURIComponent(value);
+    if (!value.startsWith("/") && /%2f|%3a/i.test(value)) value = decodeURIComponent(value);
   } catch {
     return null;
   }
@@ -38,4 +38,3 @@ export function withReturn(href: string, from: string | null | undefined) {
   const separator = path.includes("?") ? "&" : "?";
   return `${path}${separator}${RETURN_PARAM}=${encodeURIComponent(value)}${hash ? `#${hash}` : ""}`;
 }
-

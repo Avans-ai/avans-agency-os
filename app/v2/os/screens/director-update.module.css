@@ -187,6 +187,8 @@
   .competitorGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+@media (min-width:768px) and (max-width:960px){.homeGrid{grid-template-columns:minmax(0,1fr)}}
+
 @media (max-width:767px){
   .homeGrid,.moduleGrid,.scopeGrid,.businessGrid,.competitorGrid,.reportGrid,.clientGrid{grid-template-columns:minmax(0,1fr)}
   .clientTabs{padding:0 16px 14px;flex-wrap:nowrap;overflow-x:auto}
@@ -207,3 +209,27 @@
   .documentRow,.changeItem{grid-template-columns:minmax(0,1fr)}
   .operationsProject{grid-template-columns:minmax(0,1fr);gap:7px}
 }
+
+
+.fileOperations {
+  border: 1px solid var(--av-border);
+  background: var(--av-bg-raised);
+  padding: 13px 16px;
+}
+.fileOperations > summary { cursor: pointer; font-weight: 600; }
+.fileOperations[open] > summary { padding-bottom: 14px; border-bottom: 1px solid var(--av-border); margin-bottom: 14px; }
+.homeClientMark,.clientMark,.bannerLogo,.operationTab,.managementTabs button,.clientTabs button{border-radius:var(--av-radius-control)}
+.homeAlertDot,.clientService{border-radius:var(--av-radius-pill)}
+.clientCard,.insight{border-radius:var(--av-radius-card)}
+.homeClientMark,.clientMark,.bannerLogo{background:var(--av-info-soft);color:var(--av-info)}
+.homeAlertMain span{overflow-wrap:anywhere}
+.clientBanner[data-compact="true"]{padding-block:var(--av-space-3)}
+.clientBanner[data-compact="true"] .bannerLogo{width:42px;height:42px;font-size:16px}
+.clientBanner[data-compact="true"] .bannerTitle h1{font-size:20px}
+.operationNav{gap:4px}
+.operationTab[data-active="true"]{background:var(--av-accent-soft);color:var(--av-accent-ink);border-color:transparent}
+.personalSummary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.personalSummary>a:first-child{background:var(--av-info-soft);border-color:var(--av-teal-200)}
+.personalSummary>a:nth-child(2){background:var(--av-accent-soft);border-color:var(--av-coral-200)}
+.personalSummary>a:hover{border-color:var(--av-focus)}
+@media(max-width:767px){.personalSummary{gap:6px}.personalSummary>a{padding:12px 8px}.personalSummary>a span{white-space:normal;overflow-wrap:anywhere}.personalSummary>a span[class*="rotulo"]{font-size:10px;letter-spacing:.06em}}

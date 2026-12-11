@@ -799,6 +799,12 @@ export function MarketingDiscoveryView({
   const pending = d.completion.sections.filter(
     (c) => !c.notApplicable && c.state !== "Completa",
   );
+  const discoveryMap = [
+    { id: "company", title: "Empresa", anchor: "discovery-empresa", note: "Identidad, contexto y hechos", keys: ["companyProfile", "relevantFacts"] as SectionKey[] },
+    { id: "offer", title: "Oferta", anchor: "discovery-unidades", note: "Unidades, productos y servicios", keys: ["businessUnits", "offerings"] as SectionKey[] },
+    { id: "customers", title: "Clientes", anchor: "discovery-targeting", note: "Segmentos y perfiles ideales", keys: ["targetSegments", "b2bIcps", "b2cIcps"] as SectionKey[] },
+    { id: "sales", title: "Comercial", anchor: "discovery-comercial", note: "Proceso y etapas de venta", keys: ["salesProcess", "stages"] as SectionKey[] },
+  ];
   const add = (kind: CollectionKey, label?: string) =>
     editable ? (
       <button
@@ -899,14 +905,7 @@ export function MarketingDiscoveryView({
         <header className={m.docHeader}>
           <div className={m.docTitle}>
             <div>
-              <span className={m.eyebrow}>01 · Análisis del negocio</span>
-              <h2>Discovery del negocio</h2>
-              <p>
-                Qué hace, qué vende y a quién le vende {client.name}. Documento
-                estratégico construido con las respuestas validadas del
-                Cuestionario inicial y con las fuentes del cliente; alimenta
-                Benchmark y Plan.
-              </p>
+                <h2>Discovery del negocio</h2>
             </div>
             <div className={m.docActions}>{headerActions}</div>
           </div>
@@ -939,6 +938,27 @@ export function MarketingDiscoveryView({
               migrar esa versión.
             </p>
           ) : null}
+          <nav className={m.mapGrid} aria-label="Mapa del negocio">
+            {discoveryMap.map((group) => {
+              const rows = group.keys.flatMap((key) => {
+                const row = d.completion.sections.find((item) => item.key === key);
+                return row ? [row] : [];
+              });
+              const complete = rows.filter((row) => row.notApplicable || row.state === "Completa").length;
+              const percent = rows.length ? Math.round((complete / rows.length) * 100) : 0;
+              return (
+                <a className={m.mapCard} href={`#${group.anchor}`} key={group.id}>
+                  <span className={m.mapEyebrow}>Mapa del negocio</span>
+                  <strong>{group.title}</strong>
+                  <span className={m.mapNote}>{group.note}</span>
+                  <div className={m.mapProgress}>
+                    <progress max={100} value={percent} aria-label={`${group.title}: ${percent}% completo`} />
+                    <span>{percent}%</span>
+                  </div>
+                </a>
+              );
+            })}
+          </nav>
           {pending.length ? (
             <details className={m.pending}>
               <summary>

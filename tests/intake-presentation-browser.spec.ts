@@ -12,22 +12,20 @@ async function state(page: Page, slug = "epsa") {
     slug,
   );
 }
-/** Discovery is one continuous document; the questionnaire is its first section. */
-async function openQuestions(page: Page) {
-  const summary = page.locator("summary", { hasText: /^Responder preguntas/ });
-  const parent = summary.locator("..");
-  if (!(await parent.evaluate((node) => (node as HTMLDetailsElement).open))) await summary.click();
+async function openImport(page: Page) {
+  const summary = page.getByText("Importar información desde documentos o fuentes", { exact: true });
+  if (!(await summary.locator("..").evaluate(node => (node as HTMLDetailsElement).open))) await summary.click();
 }
 async function open(page: Page) {
   await page.goto("/v2/clientes/epsa?view=cuestionario");
   await expect(
     page.getByRole("heading", { name: "Cuestionario inicial", exact: true }),
   ).toBeVisible();
-  await openQuestions(page);
+  await openImport(page);
 }
 async function details(page: Page, id: string) {
   const locator = page.locator(`#${id}`);
-  if (!(await locator.getAttribute("open")))
+  if (!(await locator.evaluate(node => (node as HTMLDetailsElement).open)))
     await locator.locator("summary").first().click();
   return locator;
 }
@@ -37,9 +35,7 @@ test("source intake extracts PDF, DOCX, PPTX and pasted text; duplicate, empty, 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await open(page);
-  await page
-    .getByRole("button", { name: "Cargar información", exact: true })
-    .click();
+  await details(page, "company-intake");
   const input = page.locator("#company-intake input[type=file]");
   await input.setInputFiles([
     { name: "empresa.pdf", mimeType: "application/pdf", buffer: pdfFixture() },
@@ -132,7 +128,7 @@ test("source intake extracts PDF, DOCX, PPTX and pasted text; duplicate, empty, 
     )
     .toBe(true);
   await page.reload();
-  await openQuestions(page);
+  await openImport(page);
   expect(
     (await state(page)).sources.find(
       (s: { title: string }) => s.title === "Texto comercial QA",
@@ -151,9 +147,7 @@ test("suggestions expose evidence and conflicts; edit, approve, reject and ask-c
   await expect
     .poll(async () => (await state(page))?.answerSuggestions?.length)
     .toBe(5);
-  await page
-    .getByRole("button", { name: "Revisar sugerencias", exact: true })
-    .click();
+  await details(page, "answer-suggestions");
   const suggestions = page.locator("#answer-suggestions");
   const coverage = suggestions
     .getByRole("heading", { name: "¿Qué cobertura tiene?", exact: true })
@@ -206,7 +200,7 @@ test("suggestions expose evidence and conflicts; edit, approve, reject and ask-c
     .locator("..");
   await activity.getByRole("button", { name: "Preguntar al cliente" }).click();
   await page.reload();
-  await openQuestions(page);
+  await openImport(page);
   await expect(
     page.getByLabel("¿Qué cobertura tiene?", { exact: true }),
   ).toHaveValue("Cobertura revisada QA");
@@ -277,7 +271,7 @@ test("blank and filled print are independent A4 Avans documents with pagination 
     page.getByText("RESPUESTA PRIVADA QA", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Borrador", { exact: true }).first(),
+    page.getByRole("article").filter({ hasText: "RESPUESTA PRIVADA QA" }).getByText("Respondida · pendiente de validación", { exact: true }),
   ).toBeVisible();
   await page.emulateMedia({ media: "print" });
   const filled = await page.pdf({
@@ -294,7 +288,7 @@ test("presentation readiness, generated PPTX versions, documents history, blocke
   request,
 }) => {
   await open(page);
-  await page.getByRole("link", { name: "Ver Discovery generado" }).click();
+  await page.getByRole("link", { name: "Ver Discovery", exact: true }).click();
   const header = page.getByRole("region", { name: "Discovery del negocio" });
   for (const version of [1, 2]) {
     await header
@@ -322,6 +316,7 @@ test("presentation readiness, generated PPTX versions, documents history, blocke
     ),
   ).toEqual(["pptx-1", "pptx-2"]);
   await page.getByRole("navigation", { name: /^Gestión y estrategia de / }).getByRole("link", { name: "Archivos y documentos", exact: true }).click();
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
   await page
     .getByRole("button", { name: "Presentaciones generadas", exact: true })
     .click();

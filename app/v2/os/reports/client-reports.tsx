@@ -103,14 +103,14 @@ export function ClientReports({ client }: { client: OsClient }) {
       <div className={s.pageHead}>
         <div>
           <h2 style={{ margin: 0, fontSize: 24, fontWeight: 500 }}>Reportes</h2>
-          <p>Generá reportes con los datos de los módulos: elegí tipo, período y servicios, revisá indicadores, escribí conclusiones y descargá un PDF que queda guardado en Archivos y documentos. Generar un reporte no lo envía.</p>
+          <p>Elegí el período y los módulos, revisá los datos y generá el PDF.</p>
         </div>
         {canEdit ? <button type="button" className={buttonClass("primary")} onClick={create} disabled={!activeServices.length}>Crear reporte</button> : null}
       </div>
       {!canEdit ? <p className={r.blocked}>Tu rol puede consultar los reportes y revisar su parte, pero solo el PM de la cuenta o el administrador crean y generan reportes.</p> : null}
 
       <section className={r.genPanel} aria-labelledby="report-drafts">
-        <div className={r.genPanelHead}><div><h3 id="report-drafts">Borradores</h3><p>Reportes en preparación: continuá donde quedaste.</p></div></div>
+        <div className={r.genPanelHead}><div><h3 id="report-drafts">Borradores</h3></div></div>
         {drafts.length ? (
           <ul className={r.genList}>
             {drafts.map((item) => (
@@ -158,7 +158,7 @@ export function ClientReports({ client }: { client: OsClient }) {
           </ul>
         ) : <p className={r.genEmpty}>Todavía no se generó ningún reporte para {client.name}.</p>}
       </section>
-      <p className={r.genNote}>Los reportes, sus versiones y los PDF se guardan en este navegador (sin sincronización multiusuario). El envío por mail no está conectado: el borrador del mail se copia y se envía desde tu correo.</p>
+      <p className={r.genNote}>Versiones y PDF locales. El envío por mail es manual.</p>
     </div>
   );
 }
@@ -508,4 +508,3 @@ function NarrativeStep({ sections, narrative, onChange, onBlur }: { sections: Se
     </>
   );
 }
-

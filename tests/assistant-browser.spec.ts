@@ -237,7 +237,7 @@ for (const flow of [
 }
 
 test("Diseño de marca preserves its optional assistant and saves a request with one task; modules without an AI process get none", async ({ page }) => {
-  await page.goto("/v2/clientes/aca?view=plan");
+  await page.goto("/v2/clientes/aca?view=gestion");
   await page.getByRole("button", { name: "Gestionar módulos", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const item = dialog.locator("li").filter({ has: page.getByText("Diseño de marca", { exact: true }) }).first();

@@ -9,7 +9,7 @@ test("Inicio de Operaciones muestra tareas, alertas y clientes; no muestra respo
   const clients = page.locator('section[aria-labelledby="assigned-clients-title"]');
 
   await expect(tasks.getByRole("heading", { name: "Tareas pendientes" })).toBeVisible();
-  await expect(alerts.getByRole("heading", { name: "Alertas y temas que requieren tu atención" })).toBeVisible();
+  await expect(alerts.getByRole("heading", { name: "Requiere atención" })).toBeVisible();
   await expect(clients.getByRole("heading", { name: "Clientes asignados" })).toBeVisible();
   await expect(page.getByText("Responsabilidades del equipo", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Ver por responsable", { exact: true })).toHaveCount(0);
@@ -28,7 +28,7 @@ test("Inicio de Operaciones muestra tareas, alertas y clientes; no muestra respo
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(tasks.getByRole("heading", { name: "Tareas pendientes" })).toBeVisible();
-  await expect(alerts.getByRole("heading", { name: "Alertas y temas que requieren tu atención" })).toBeVisible();
+  await expect(alerts.getByRole("heading", { name: "Requiere atención" })).toBeVisible();
   await expect(clients.getByRole("heading", { name: "Clientes asignados" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });

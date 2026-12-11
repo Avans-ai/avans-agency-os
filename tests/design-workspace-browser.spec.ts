@@ -145,5 +145,5 @@ test("content design support opens existing requests without activating a separa
   expect(active).toContain("contenidos");
   expect(active).not.toContain("diseno-marca");
   await page.getByRole("navigation", { name: "Áreas de Diseño de marca" }).getByRole("link", { name: "Lineamientos", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Editar en el Plan", exact: true }).last()).toHaveAttribute("href", /plan-contenidos$/);
+  await expect(page.getByRole("link", { name: "Editar en el Plan de Marketing", exact: true }).last()).toHaveAttribute("href", /plan-contenidos$/);
 });

@@ -8,6 +8,7 @@ const outDir = process.env.PPTX_OUT_DIR ?? join("test-results", "pptx-browser");
 
 async function openDocuments(page: Page, slug = "epsa") {
   await page.goto(`/v2/clientes/${slug}?view=documentos`);
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
   await page.getByRole("button", { name: "Presentaciones generadas", exact: true }).click();
 }
 async function generateDraft(page: Page) {

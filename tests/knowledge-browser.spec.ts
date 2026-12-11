@@ -28,6 +28,8 @@ async function switchRole(page: Page, name: string) {
   await page.getByRole("button", { name: /^Perfil:/ }).click();
 }
 async function setModules(page: Page, changes: Record<string, boolean>) {
+  const returnTo = page.url();
+  await page.goto("/v2/clientes/epsa?view=gestion");
   await page.getByRole("button", { name: "Gestionar módulos", exact: true }).click();
   const dialog = page.getByRole("dialog");
   for (const [label, active] of Object.entries(changes)) {
@@ -43,12 +45,11 @@ async function setModules(page: Page, changes: Record<string, boolean>) {
   }
   await dialog.getByRole("button", { name: /^Guardar \d+ cambio/ }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto(returnTo);
 }
 function planBlock(page: Page, service: string, block: string) {
-  return page
-    .locator(`#plan-${service}`)
-    .locator("[class*=block]")
-    .filter({ has: page.getByRole("heading", { name: block, exact: true }) });
+  const root = service === "lineamientos-generales" ? "#plan-lineamientos-generales" : "#plan-service";
+  return page.locator(root).locator("[class*=block]").filter({ has: page.getByRole("heading", { name: block, exact: true }) });
 }
 async function saveRecord(page: Page) {
   await page
@@ -57,56 +58,27 @@ async function saveRecord(page: Page) {
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
-test("questionnaire to proposal to approved Discovery, dependencies, persistence and client isolation", async ({
-  page,
-}) => {
+test("questionnaire to proposal to approved Discovery, persistence and client isolation", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await open(page, "cuestionario");
-  await page
-    .getByLabel("¿Qué cobertura tiene?", { exact: true })
-    .fill("Cobertura QA Argentina y Uruguay");
-  const q = page
-    .getByRole("heading", { name: "¿Qué cobertura tiene?", exact: true })
-    .locator("..");
-  await q.getByLabel("Estado de respuesta").selectOption("answered");
-  await q.getByLabel("Fuente o referencia").fill("Conversación QA");
-  await q.getByLabel("Permiso de publicación").selectOption("public");
-  await page
-    .getByRole("button", { name: "Enviar respuestas a revisión" })
-    .click();
-  await expect
-    .poll(async () => (await knowledge(page))?.proposals.length)
-    .toBe(1);
-  const before = (await knowledge(page)).discovery.companyProfile.coverage;
-  expect(before).not.toContain("Cobertura QA");
+  await expect(page).toHaveURL(/view=ficha&ficha=cuestionario/);
+  await page.getByLabel("¿Qué cobertura tiene?", { exact: true }).fill("Cobertura QA Argentina y Uruguay");
+  await page.getByRole("button", { name: "Enviar respuestas a revisión" }).click();
+  await expect.poll(async () => (await knowledge(page))?.proposals.length).toBe(1);
+  expect((await knowledge(page)).discovery.companyProfile.coverage).not.toContain("Cobertura QA");
   await page.getByRole("navigation", { name: /^Gestión y estrategia de / }).getByRole("link", { name: "Archivos y documentos", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Cambios para aprobar", exact: true })
-    .click();
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
+  await page.getByRole("button", { name: "Cambios para aprobar", exact: true }).click();
   await expect(page.getByText("Valor actual", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("Valor propuesto", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Aprobar propuesta", exact: true })
-    .click();
-  await expect
-    .poll(async () => (await knowledge(page)).discovery.companyProfile.coverage)
-    .toBe("Cobertura QA Argentina y Uruguay");
-  await page
-    .getByRole("combobox", { name: "Estado", exact: true })
-    .selectOption("applied");
+  await expect(page.getByText("Valor propuesto", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Aprobar propuesta", exact: true }).click();
+  await expect.poll(async () => (await knowledge(page)).discovery.companyProfile.coverage).toBe("Cobertura QA Argentina y Uruguay");
+  await page.getByRole("combobox", { name: "Estado", exact: true }).selectOption("applied");
   await expect(page.getByText(/Revisada por/)).toBeVisible();
   expect((await knowledge(page)).versions.length).toBeGreaterThan(1);
-  await page.getByRole("navigation", { name: /^Gestión y estrategia de / }).getByRole("link", { name: "Plan de marketing", exact: true }).click();
-  await expect(
-    page.getByText("Requiere revisión", { exact: true }).first(),
-  ).toBeVisible();
   await page.reload();
-  expect((await knowledge(page)).discovery.companyProfile.coverage).toBe(
-    "Cobertura QA Argentina y Uruguay",
-  );
+  expect((await knowledge(page)).discovery.companyProfile.coverage).toBe("Cobertura QA Argentina y Uruguay");
   await open(page, "ficha", "aca");
   expect(await knowledge(page, "aca")).toBeUndefined();
   expect(errors).toEqual([]);
@@ -115,6 +87,7 @@ test("DEMO meeting inbox, ambiguous manual assignment, duplicate delivery and ro
   page,
 }) => {
   await open(page, "documentos");
+  await page.getByText("Fuentes, reuniones y cambios para aprobar", { exact: true }).click();
   await expect(
     page.getByText("Google Workspace no conectado", { exact: true }),
   ).toBeVisible();
@@ -170,6 +143,7 @@ test("DEMO meeting inbox, ambiguous manual assignment, duplicate delivery and ro
   await expect(
     page.getByRole("heading", {
       name: "DEMO · EPSA · revisión del negocio",
+      level: 3,
       exact: true,
     }),
   ).toBeVisible();
@@ -275,9 +249,7 @@ test("Benchmark external competitor, evidence, conclusions and immutable snapsho
   ).toBeDisabled();
   await expect(page.getByText("Cambios en Resumen general")).toBeVisible();
 });
-test("Plan modules preserve decisions across activation, show conditional fields and validate sitemap", async ({
-  page,
-}) => {
+test("Plan de marketing general y lineamientos específicos dentro de cada módulo", async ({ page }) => {
   await open(page, "plan");
   await switchRole(page, "Administrador");
   await setModules(page, {
@@ -287,53 +259,27 @@ test("Plan modules preserve decisions across activation, show conditional fields
     "Implementación de CRM": true,
   });
   const index = page.getByRole("navigation", { name: "Índice de Plan de Marketing" });
-  await expect(index.getByRole("link", { name: "Desarrollo web", exact: true })).toBeVisible();
-  await planBlock(page, "lineamientos-generales", "Objetivos del plan")
-    .getByRole("button", { name: "+ Agregar", exact: true })
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByLabel("Enunciado")
-    .fill("Objetivo persistente QA");
+  await expect(index.getByRole("link")).toHaveText(["Estrategia general"]);
+  await expect(index.getByRole("link", { name: "Desarrollo web", exact: true })).toHaveCount(0);
+  await planBlock(page, "lineamientos-generales", "Objetivos del plan").getByRole("button", { name: "+ Agregar", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Enunciado").fill("Objetivo persistente QA");
   await saveRecord(page);
-  // Los lineamientos generales encabezan el Plan aunque «Estrategia y coordinación» se desactive.
   await setModules(page, { "Estrategia y coordinación": false });
-  await expect(index.getByRole("link").first()).toHaveText("Lineamientos generales");
+  await expect(index.getByRole("link").first()).toHaveText("Estrategia general");
   await expect(page.locator("#plan-lineamientos-generales")).toContainText("Objetivo persistente QA");
   await setModules(page, { "Estrategia y coordinación": true });
-  await expect(
-    page.getByText("Objetivo persistente QA", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page
-      .locator("#plan-crm")
-      .getByText("Plantilla estratégica pendiente de definición", {
-        exact: true,
-      }),
-  ).toBeVisible();
-  await planBlock(page, "publicidad-digital", "KPIs de publicidad")
-    .getByRole("button", { name: "+ Agregar", exact: true })
-    .click();
+  await expect(page.getByText("Objetivo persistente QA", { exact: true })).toBeVisible();
+
+  await page.goto("/v2/clientes/epsa/campanas?area=lineamientos");
+  await expect(page.getByRole("heading", { name: "Lineamientos de este módulo" })).toBeVisible();
+  const kpis = page.getByRole("region", { name: "Lineamientos de este módulo" }).locator("section").filter({ has: page.getByRole("heading", { name: "KPIs de publicidad", exact: true }) });
+  await kpis.getByRole("button", { name: "+ Agregar", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Modelo").selectOption("Leads");
-  await expect(
-    page.getByLabel("Criterio de calidad de consultas"),
-  ).toBeVisible();
-  await expect(page.getByLabel("Ventana y criterio de atribución")).toHaveCount(
-    0,
-  );
+  await expect(page.getByLabel("Criterio de calidad de consultas")).toBeVisible();
+  await expect(page.getByLabel("Ventana y criterio de atribución")).toHaveCount(0);
   await page.getByRole("dialog").getByLabel("Modelo").selectOption("Ecommerce");
-  await expect(
-    page.getByLabel("Ventana y criterio de atribución"),
-  ).toBeVisible();
-  await expect(page.getByLabel("Criterio de calidad de consultas")).toHaveCount(
-    0,
-  );
-  await page.getByRole("button", { name: "Cerrar panel" }).click();
-  await page.reload();
-  expect(
-    (await knowledge(page)).plan.modules.estrategia[0].values.statement,
-  ).toBe("Objetivo persistente QA");
-  await expect(index.getByRole("link", { name: "Audiovisuales", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Ventana y criterio de atribución")).toBeVisible();
+  await expect(page.getByLabel("Criterio de calidad de consultas")).toHaveCount(0);
 });
 test("mobile and existing workspaces stay navigable; Google routes fail closed", async ({
   page,

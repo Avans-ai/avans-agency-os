@@ -10,13 +10,10 @@ import { activeBlockers, myApprovals, myOpenWork, projectsNeedingAttention } fro
 import { MyTaskRow, taskHref } from "../task-blocks";
 import { ReturnLink } from "../navigation/back";
 import { REMINDERS_NOTE } from "../workflow-tasks";
-import { OSKpiTile, OSEmptyState, OSSkeletonRows, OSStatus, PageHead } from "../ui";
+import { ContextHelp, OSKpiTile, OSEmptyState, OSSkeletonRows, OSStatus, PageHead } from "../ui";
 import s from "../os.module.css";
 import d from "./director-update.module.css";
 
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 export function CommandCenter() {
   // ReturnLink lee la URL actual: en una página estática necesita su propio límite de Suspense.
@@ -42,26 +39,26 @@ function CommandCenterBody() {
   return (
     <div className={s.page}>
       <PageHead
-        rotulo="Inicio · Tablero personal"
+        rotulo="Mi espacio"
         title={`Buen día, ${actor.split(" ")[0]}`}
-        description={<>{new Date().toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long" })} · Tenés {plural(pending.length, "tarea pendiente", "tareas pendientes")}, {plural(attentionCount, "tema que requiere atención", "temas que requieren atención")} y {plural(clients.length, "cliente asignado", "clientes asignados")}.</>}
+        description={<>{new Date().toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long" })}</>}
       />
 
-      <section className={s.kpis} aria-label="Resumen personal">
+      <section className={`${s.kpis} ${d.personalSummary}`} aria-label="Resumen personal">
         <OSKpiTile scope="Tu trabajo" value={pending.length} label="tareas pendientes" detail={pending.some((task) => task.dueKind === "late") ? "Hay tareas vencidas" : "Sin vencidas asignadas"} href="/v2/mis-tareas" cta="Abrir" />
         <OSKpiTile scope="Tu atención" value={attentionCount} label="alertas y temas" detail={`${approvals.length} aprobaciones · ${blockers.length} bloqueos`} href="#atencion" cta="Revisar" />
-        <OSKpiTile scope="Tu cartera" value={clients.length} label="clientes asignados" detail="Acceso directo a cada cuenta" href="/v2/clientes?tab=mine" cta="Ver" />
+        <OSKpiTile scope="Tu cartera" value={clients.length} label="clientes asignados" detail="" href="/v2/clientes?tab=mine" cta="Ver" />
       </section>
 
       <div className={d.homeGrid}>
         <section className={`${s.surface} ${d.homePanel}`} aria-labelledby="home-tasks-title">
           <div className={s.cardHead}><h2 id="home-tasks-title">Tareas pendientes</h2><Link className={s.link} href="/v2/mis-tareas">Ver todas</Link></div>
           {pending.length ? pending.slice(0, 7).map((task) => <MyTaskRow item={task} key={task.id} />) : <OSEmptyState icon="chispa" title="No tenés tareas pendientes">Las nuevas asignaciones aparecerán acá.</OSEmptyState>}
-          <p className={s.demoNote} style={{ margin: 0, padding: "10px 20px" }}>{REMINDERS_NOTE}</p>
+          <ContextHelp label="Recordatorios"><p>{REMINDERS_NOTE}</p></ContextHelp>
         </section>
 
-        <section className={`${s.surface} ${d.homePanel}`} aria-labelledby="atencion" id="atencion">
-          <div className={s.cardHead}><h2>Alertas y temas que requieren tu atención</h2><span className={s.cardMeta}>{alerts.length}</span></div>
+        <section className={`${s.surface} ${d.homePanel}`} aria-labelledby="attention-heading" id="atencion">
+          <div className={s.cardHead}><h2 id="attention-heading">Requiere atención</h2><span className={s.cardMeta}>{alerts.length}</span></div>
           {alerts.length ? <div className={d.homeList}>{alerts.map((alert) => (
             <div className={d.homeAlert} key={alert.id}>
               <span className={d.homeAlertDot} data-tone={alert.tone} aria-hidden="true" />

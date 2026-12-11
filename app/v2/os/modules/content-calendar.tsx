@@ -41,6 +41,7 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
   const thumbs = useContentThumbs(client);
   const operations = useContentOperations(client);
   const state = readCalendarState(params, defaultView);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [query, setQuery] = useState(state.query);
   const [creating, setCreating] = useState<Record<string, string> | null>(null);
   const lastOpened = useRef<string | null>(null);
@@ -109,11 +110,9 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
   // Indicadores del módulo (misma definición que el Inicio del cliente y Reportes).
   const inReview = records.filter((record) => /Revisión|Aprobación/.test(contentState(record))).length;
   return <div className={c.section}>
-    <ContentDemoBanner client={client} records={records} editable={canPlan} />
-    <TaskHealthStrip client={client} serviceId={SERVICE} extra={[{ label: "Contenidos", value: records.length }, { label: "En revisión", value: inReview, alert: inReview > 0 }, { label: "Planes mensuales", value: (data.planes || []).length }]} />
     <section className={c.workPanel} aria-labelledby="content-calendar">
       <header className={c.workHead}>
-        <div><h2 id="content-calendar">Calendario de contenidos</h2><p>Todas las piezas con su etapa, fecha y responsable. Abrí una para avanzarla.</p></div>
+        <div><h2 id="content-calendar">Calendario de contenidos</h2>{records.some(record => record.source === "demo") ? <span className={c.muted}>Incluye piezas demo</span> : null}</div>
         <button className={buttonClass("primary", true)} disabled={!canPlan} onClick={() => setCreating({ fecha: calendarView ? state.date : "", ...(state.plan !== "todos" ? { plan: state.plan } : {}) })}>Nuevo contenido</button>
       </header>
       <div className={c.toolbar}>
@@ -121,7 +120,8 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
           : <label className={c.periodSelect}>Período<select className={s.input} value={state.period} onChange={(event) => replace({ period: event.target.value })}><option value="todos">Todos los meses</option>{periods.map((period) => <option key={period} value={period}>{monthLabel(period)}</option>)}<option value="sin-fecha">Sin fecha</option></select></label>}
         <div className={s.segmented} role="group" aria-label="Vista del calendario">{CALENDAR_VIEWS.map((id) => <button key={id} type="button" aria-pressed={state.view === id} onClick={() => replace({ view: id })}>{CALENDAR_VIEW_LABEL[id]}</button>)}</div>
       </div>
-      <div className={c.filters}>
+      <button type="button" className={c.filterDisclosure} aria-controls="calendar-filters" aria-expanded={filtersExpanded} onClick={() => setFiltersExpanded(!filtersExpanded)}>Filtros{filtersOn ? " · aplicados" : ""}</button>
+      <div id="calendar-filters" className={c.filters} data-expanded={filtersExpanded}>
         <label>Buscar contenido<input className={s.input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         <label>Estado<select className={s.input} value={state.stage} onChange={(event) => replace({ stage: event.target.value })}><option value="todos">Todos</option><optgroup label="Etapas">{CONTENT_FLOW.map((step) => <option key={step.step} value={String(step.step)}>{step.step}. {step.label}</option>)}</optgroup><optgroup label="Estados">{CONTENT_STATES.map((name) => <option key={name}>{name}</option>)}</optgroup></select></label>
         <label>Eje<select className={s.input} value={state.axis} onChange={(event) => replace({ axis: event.target.value })}><option value="todos">Todos</option>{axisList.map((axis) => <option value={axis.id} key={axis.id}>{axis.values.nombre}</option>)}</select></label>
@@ -147,6 +147,8 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
       <div className={c.legend} role="group" aria-label="Etapas">{CONTENT_FLOW.map((step) => <button type="button" key={step.step} data-step={step.step} aria-pressed={state.stage === String(step.step)} onClick={() => replace({ stage: state.stage === String(step.step) ? "todos" : String(step.step) })}><i />{step.label}</button>)}</div>
       {calendarView && undated.length ? <p className={c.empty}>{undated.length} contenidos sin fecha. <button type="button" className={c.linkButton} onClick={() => replace({ view: "lista", period: "sin-fecha" })}>Verlos en la lista</button></p> : null}
     </section>
+    <ContentDemoBanner client={client} records={records} editable={canPlan} />
+    <TaskHealthStrip client={client} serviceId={SERVICE} extra={[{ label: "Contenidos", value: records.length }, { label: "En revisión", value: inReview, alert: inReview > 0 }, { label: "Planes mensuales", value: (data.planes || []).length }]} />
     <MetricoolNote />
     {creating ? <ContentEditor client={client} initial={creating} refs={data} onClose={() => setCreating(null)} onSave={(values) => { const record = operations.saveDraft(values); if (record) { setCreating(null); openPiece(record); } }} /> : null}
     {open ? <ContentDetail key={open.id} client={client} record={open} editable={editable} onClose={closePiece} backFallback={calendarHref(pathname, params, { piece: null }, defaultView)} /> : null}

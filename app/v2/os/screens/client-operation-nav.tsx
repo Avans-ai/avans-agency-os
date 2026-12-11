@@ -3,6 +3,7 @@
 /* Navegación principal del cliente: Inicio | Tareas | Gestión y estrategia | módulos de servicio activos.
  * Los accesos estratégicos viven en Gestión y estrategia (sin atajos flotantes que tapen contenido). */
 import Link from "next/link";
+import { ReturnLink } from "../navigation/back";
 import { AvansIcon, AvansModuleIcon } from "../brand";
 import { canEditService, canManageClient } from "../director-data";
 import { serviceCatalog, type OsClient, type ServiceId } from "../os-data";
@@ -41,11 +42,11 @@ export function ClientOperationNav({ client, active }: { client: OsClient; activ
       {modules.map((service) => {
         const editable = canEditService(role, client.slug, service.id);
         return (
-          <Link key={service.id} href={serviceHref(client.slug, service.id)} className={d.operationTab} data-active={active === service.id} aria-current={active === service.id ? "page" : undefined}>
+          <ReturnLink key={service.id} href={serviceHref(client.slug, service.id)} className={d.operationTab} data-active={active === service.id} aria-current={active === service.id ? "page" : undefined}>
             <AvansModuleIcon name={service.icon} size={22} />
             {service.label}
             {!editable ? <span className={d.readOnly}>Solo lectura</span> : null}
-          </Link>
+          </ReturnLink>
         );
       })}
     </nav>
