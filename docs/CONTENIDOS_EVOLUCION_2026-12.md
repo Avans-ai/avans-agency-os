@@ -68,3 +68,27 @@ Base de trabajo: `feat/client-strategy-ux` (a8fcea7). Rama de trabajo: `claude/l
 | IA de Contenidos (cliente) | `modules/use-content-ai.ts` |
 | Ficha en dos columnas | `modules/content-piece-view.tsx` |
 | Registro en base de datos | `supabase/migrations/20261211130000_content_intelligence.sql` (no aplicada) |
+
+## 4. Decisiones tomadas durante la implementación
+
+- **Revisión interna = Project Manager.** La etapa ya figuraba como de PM en `CONTENT_STAGES`, pero la máquina de estados también dejaba aprobar al rol de contenidos. Ahora solo PM (o administración) ofrece «Enviar al cliente» o «Solicitar ajustes» en la revisión interna, así que quien redacta no se aprueba a sí mismo. Afecta también a «Ejecutiva de cuentas» (`operativo`), que en el flujo actúa como contenidos.
+- **Pedidos de información al cliente.** Dejan de ofrecerse como acción. Los registros que ya están en «Información del cliente» se siguen leyendo y el cliente puede responderlos desde su portal.
+- **Materiales vinculados.** Se conservan en la ficha. Son referencias a archivos de «Archivos y documentos», no pedidos de material, y no copian el archivo.
+- **Tareas sin kanban solo en Contenidos.** `module-task-board.tsx` es compartido: los demás módulos conservan su kanban. En Contenidos la vista predeterminada es «Por responsable» y la lista muestra tarea, cliente, módulo, responsable, vencimiento, estado y enlace.
+- **Métricas.** Se quitó la franja «Resumen operativo» de la operación de Contenidos. El indicador «En revisión o aprobación» se sigue calculando igual y se ve en el Inicio del cliente y en Reportes. «Resultados» conserva el reporte del módulo y los aprendizajes.
+- **Código sin uso.** `ContentDetail`, `ContentEditor` y `ContentPlanSection` quedan en el repositorio sin enlaces desde la interfaz. Se pueden borrar en una limpieza posterior, una vez validada la nueva ficha.
+- **Diseño de marca como apoyo.** Cuando Diseño trabaja como apoyo de Contenidos, sus Lineamientos muestran los mismos de Contenidos (comportamiento previo).
+- **Wireframe.** Hay uno por pieza, para el canal elegido. Al cambiar de canal se regenera; no se guarda uno por canal.
+
+## 5. Persistencia y base de datos
+
+- Piezas, lineamientos, aprendizajes, revisiones, excepciones y wireframes se guardan en este navegador, como el resto del módulo en la preview (`avans-os:preview:v1:`).
+- La migración `supabase/migrations/20261211130000_content_intelligence.sql` es aditiva: crea la tabla `content_ai_runs` con RLS por organización y cliente, y no modifica ni borra datos. Tiene su prueba `supabase/tests/content_ai_runs.test.sql`. **No está aplicada**: aplicarla requiere autorización.
+
+## 6. Integraciones de IA
+
+Ver `docs/AI_ASSISTANT.md` § «IA de Contenidos».
+
+- Sin `AI_ASSISTANT_ENABLED=true`, `AI_PROVIDER`, `AI_MODEL` y la clave en el servidor, la interfaz deshabilita los botones de IA y muestra el motivo.
+- Aun así, las reglas automáticas de la revisión inteligente siempre funcionan: palabras prohibidas, campos obligatorios, compatibilidad de canal y formato, extensión y repetición.
+- No se verificó una ejecución con un proveedor real porque el entorno de pruebas no tiene clave.

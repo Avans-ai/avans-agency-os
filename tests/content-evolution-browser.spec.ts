@@ -98,6 +98,7 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
   await expect(form).toHaveCount(0);
 
   // Ficha en dos columnas con vista previa por canal.
+  await expect(page).toHaveURL(/pieza=PZA-/);
   const id = pieceId(page);
   await expect(page.getByRole("heading", { level: 2, name: "QA Evolución multicanal" })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "Canal de la vista previa" }).getByRole("tab")).toHaveCount(3);

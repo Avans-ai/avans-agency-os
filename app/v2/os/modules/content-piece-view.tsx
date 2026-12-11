@@ -24,7 +24,7 @@ import { ContentPieceForm } from "./content-piece-form";
 import { ContentReview } from "./content-piece-review";
 import { WireframeEditor } from "./content-piece-wireframe";
 import { AxisTag, ChannelChip, ScheduleTag, StagePill, useContentThumbs } from "./content-ui";
-import { CONTENT_STAGES, STAGE_ROLE_LABEL, contentComments, contentState, contentTransitions, contentVersionLabel, currentDesignVersion, getContentActions, isDesignReview, safeContentUrl, stageIdForState, stageIndex, stageOwnersOf, type ContentAction, type ContentState } from "./content-workflow";
+import { CONTENT_STAGES, STAGE_ROLE_LABEL, contentComments, contentState, contentTransitions, contentVersionLabel, currentDesignVersion, getContentActions, isDesignReview, preproductionChecklist, safeContentUrl, stageIdForState, stageIndex, stageOwnersOf, type ContentAction, type ContentState } from "./content-workflow";
 import { readWireframe } from "./content-wireframe";
 import { formatDateTime } from "./module-ui";
 import { useModuleRecords } from "./store";
@@ -64,6 +64,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const canEdit = editable && contentRole && (state === "Borrador" || (state === "Ajustes" && !designReturn));
   const canWireframe = editable && contentRole && (["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !designReturn));
   const designRequest = (designData.trabajos || []).find((item) => item.values.contenidoId === record.id);
+  const readiness = preproductionChecklist(v);
 
   const [tab, setTab] = useState(channels[0] || "");
   const [copy, setCopy] = useState(v.copy || "");
@@ -219,7 +220,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           }}
           onException={(auditId, justification) => operations.registerException(record, auditId, justification)} />
 
-        {["Preproducción", "Producción de diseño", "Información del cliente"].includes(state) ? <section className={o.card} aria-label="Coordinación de producción"><header className={o.cardHead}><div><h3>Coordinación de producción</h3><p className={o.muted}>Lo que Diseño necesita para producir la pieza final.</p></div></header><PreproductionTab key={record.updatedAt} client={client} record={record} editable={editable && contentRole && state !== "Información del cliente"} designRequest={designRequest} onDirty={setPreDirty} /></section> : null}
+        {["Preproducción", "Producción de diseño", "Información del cliente"].includes(state) ? <section className={o.card} aria-label="Coordinación de producción"><header className={o.cardHead}><div><h3>Coordinación de producción</h3><p className={o.muted}>Lo que Diseño necesita para producir la pieza final.</p></div>{state === "Preproducción" ? <span className={o.tag} role="status">{readiness.done}/{readiness.total} listo{readiness.missing.length ? ` · falta: ${readiness.missing.join(", ").toLowerCase()}` : " · listo para diseño"}</span> : null}</header><PreproductionTab key={record.updatedAt} client={client} record={record} editable={editable && contentRole && state !== "Información del cliente"} designRequest={designRequest} onDirty={setPreDirty} /></section> : null}
 
         {/* Referencias del repositorio de Archivos y documentos: se vinculan, no se piden ni se copian. */}
         <div className={o.card}><MaterialLinks client={client} record={record} canLink={editable && contentRole} /></div>

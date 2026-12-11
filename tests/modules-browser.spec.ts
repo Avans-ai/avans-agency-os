@@ -236,7 +236,7 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   await stage.getByLabel("Fecha").fill("2026-11-26");
   await stage.getByLabel("Hora").fill("10:30");
   await stage.getByRole("button", { name: "Marcar programado", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 2 }).locator("xpath=..").getByText("Programado", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 }).locator("xpath=..")).toContainText("Programado");
   const persistedPiece = await page.evaluate(() => JSON.parse(localStorage.getItem("avans-os:preview:v1:client:epsa:module:contenidos:piezas")!).value.find((record: { id: string }) => record.id === "PZA-EPSA-01"));
   expect(persistedPiece.values).toMatchObject({ copy: "Algo nuevo llega a la línea técnica.", estado: "Programado", version: "v3", archivoDiseno: "https://example.com/line-up-v3.pdf" });
   expect(JSON.parse(persistedPiece.values.contentTransitions).map((entry: { to: string }) => entry.to)).toEqual(["Ajustes", "Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado"]);

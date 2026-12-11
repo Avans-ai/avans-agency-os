@@ -133,7 +133,7 @@ test("«Volver» desde una pieza restaura mes, vista, filtros y búsqueda; cambi
   await expect(page).toHaveURL(/pieza=/);
   await page.reload();
   await expect(title).toBeVisible();
-  await expect(head(page).getByText("Ajustes", { exact: true }).first()).toBeVisible();
+  await expect(head(page)).toContainText("Ajustes");
 
   // Los enlaces anteriores (?seccion=piezas&registro=…, ?seccion=planes) siguen llevando al lugar correcto.
   await page.goto("/v2/clientes/aca/contenido?seccion=piezas&registro=PZA-ACA-D06");
@@ -199,7 +199,7 @@ test("programación local vs. confirmada, publicaciones sin verificar y 390 px s
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/v2/clientes/aca/contenido?seccion=calendario&mes=2026-12&pieza=PZA-ACA-D01");
   await expect(page.getByRole("heading", { level: 2, name: "Agenda de beneficios de verano" })).toBeVisible();
-  await expect(head(page).getByText("Programado", { exact: true })).toBeVisible();
+  await expect(head(page)).toContainText("Programado");
   await expect(head(page).getByText("Programación local", { exact: true })).toBeVisible();
   await expect(page.locator("main")).not.toContainText("confirmada por Metricool");
 

@@ -136,7 +136,7 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
       <div className={o.calFilters}>
         <div className={c.channelFilter} role="group" aria-label="Canal">{["todos", ...CONTENT_CHANNELS, ...legacyChannels].map((name) => <button key={name} type="button" aria-pressed={state.channel === name} onClick={() => replace({ channel: name })}>{name === "todos" ? <span>Todos</span> : <ChannelChip channel={name} label />}<em>{counts(name)}</em></button>)}</div>
         <label className={o.inlineField}><span>Estado</span><select className={s.input} value={state.stage} onChange={(event) => replace({ stage: event.target.value })}><option value="todos">Todos</option><optgroup label="Etapas">{CONTENT_FLOW.map((step) => <option key={step.step} value={String(step.step)}>{step.step}. {step.label}</option>)}</optgroup><optgroup label="Estados">{CONTENT_STATES.map((name) => <option key={name}>{name}</option>)}</optgroup></select></label>
-        <label className={o.inlineField}><span>Buscar</span><input className={s.input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Título, idea o copy" /></label>
+        <label className={o.inlineField}><span>Buscar</span><input className={s.input} type="search" aria-label="Buscar contenido" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Título, idea o copy" /></label>
         {filtersOn ? <button type="button" className={buttonClass("ghost", true)} onClick={() => { setQuery(""); replace({ stage: "todos", axis: "todos", owner: "todos", plan: "todos", channel: "todos", query: "" }); }}>Limpiar filtros</button> : null}
       </div>
       <div className={c.calendarScroll} data-mode={state.view}>
