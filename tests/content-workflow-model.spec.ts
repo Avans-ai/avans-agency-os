@@ -53,7 +53,9 @@ test("contenido: cambios preliminares vuelven por revisión interna; cambios fin
 });
 
 test("contenido: información conserva etapa de retorno; roles y acciones impiden saltos y comentarios vacíos", () => {
-  let record = act(draft(), "request-information", "content", "Necesitamos la ficha técnica");
+  // Pedir información al cliente ya no se ofrece; los registros anteriores en ese estado se siguen respondiendo.
+  expect(() => act(draft(), "request-information", "content", "Necesitamos la ficha técnica")).toThrow(/no está disponible/);
+  let record = draft(); record.values.estado = "Información del cliente"; record.values.informationReturnState = "Borrador";
   expect(contentState(record)).toBe("Información del cliente");
   expect(() => act(record, "provide-information", "client")).toThrow(/Detallá/);
   record = addContentComment(record, { actor: "Cliente", visibility: "client", text: "", attachmentId: "file-1", attachmentName: "ficha.pdf" });

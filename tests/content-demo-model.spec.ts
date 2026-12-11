@@ -15,7 +15,8 @@ test("demo ACA: plan de diciembre, al menos cuatro ejes, contenidos en todas las
   for (const axis of axes) expect(axis).toMatchObject({ nombre: expect.any(String), descripcion: expect.any(String), objetivo: expect.any(String), perfil: expect.any(String), relacionPlan: expect.any(String), cantidad: expect.any(String) });
   const records = pieces();
   const states = new Set(records.map(contentState));
-  for (const state of CONTENT_STATES) expect(states.has(state), state).toBe(true);
+  // «Información del cliente» quedó solo para registros anteriores: la demo ya no pide material al cliente.
+  for (const state of CONTENT_STATES.filter((item) => item !== "Información del cliente")) expect(states.has(state), state).toBe(true);
   const december = records.filter((record) => record.values.fecha?.startsWith("2026-12"));
   expect(december.length).toBeGreaterThanOrEqual(14);
   expect(new Set(december.map((record) => record.values.fecha)).size).toBeGreaterThanOrEqual(12);
@@ -37,7 +38,7 @@ test("demo ACA: historial generado con el flujo real, comentarios versionados, p
   expect(comments.find((comment) => comment.text.startsWith("Subir contraste"))).toMatchObject({ version: "Diseño v1", kind: "internal-review" });
   expect(new Set(contentTransitions(first).map((entry) => entry.taskId))).toEqual(new Set(["CONTENT-aca-PZA-ACA-D01"]));
   const adjusted = records.find((record) => record.id === "PZA-ACA-D12")!;
-  expect(JSON.parse(adjusted.values.contentChanges)[0]).toMatchObject({ requestedBy: "Cliente · ACA", fields: expect.arrayContaining(["copy preliminar"]) });
+  expect(JSON.parse(adjusted.values.contentChanges)[0]).toMatchObject({ requestedBy: "Cliente · ACA", fields: expect.arrayContaining(["copy"]) });
   expect(preproductionChecklist(records.find((record) => record.id === "PZA-ACA-D08")!.values).ready).toBe(false);
   expect(preproductionChecklist(records.find((record) => record.id === "PZA-ACA-D07")!.values).ready).toBe(true);
   const requests = contentDemoSeedsFor("aca", "diseno-marca", "trabajos")!;

@@ -30,9 +30,12 @@ async function prepare(page: Page) {
     }
   }, { records, tasks, prefix: KEY });
   await page.goto(`/v2/clientes/epsa/contenido?seccion=piezas&registro=${recordId}`);
-  await expect(page.getByRole("dialog", { name: `Contenido: ${title}`, exact: true })).toBeVisible();
+  await expect(piece(page)).toBeVisible();
   return tasks;
 }
+
+/** Ficha del contenido: la línea de validación (columna derecha) con las acciones de la etapa. */
+const piece = (tab: Page) => tab.getByRole("complementary", { name: "Validación" });
 
 async function readWorkflow(page: Page) {
   return page.evaluate((prefix) => ({
@@ -53,7 +56,7 @@ test("sending to review completes the draft task and assigns the PM review task 
   page.on("pageerror", (error) => errors.push(error.message));
   const tasks = await prepare(page);
   const before = await readWorkflow(page);
-  await page.getByRole("dialog", { name: `Contenido: ${title}`, exact: true }).getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
+  await piece(page).getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect.poll(async () => (await readWorkflow(page)).epsa[0].values.estado).toBe("Revisión interna de producción");
   let saved = await readWorkflow(page);
   // La tarea del borrador (id histórico) queda completada y nace la revisión del PM en la misma cadena.
@@ -74,9 +77,9 @@ test("sending to review completes the draft task and assigns the PM review task 
   await setRole(page, "Project Manager · Valentina Ríos");
   await page.getByRole("button", { name: /^Notificaciones,/ }).first().click();
   await page.getByRole("dialog", { name: "Notificaciones", exact: true }).getByRole("link", { name: /Revisar propuesta · QA trazabilidad/ }).click();
-  await expect(page.getByRole("dialog", { name: `Contenido: ${title}`, exact: true })).toBeVisible();
+  await expect(piece(page)).toBeVisible();
   await expect.poll(async () => Boolean((await readWorkflow(page)).workspace.notifications[0].readAt)).toBe(true);
-  await page.getByRole("dialog", { name: `Contenido: ${title}`, exact: true }).getByRole("button", { name: "Enviar al cliente", exact: true }).click();
+  await piece(page).getByRole("button", { name: "Enviar al cliente", exact: true }).click();
   await expect.poll(async () => (await readWorkflow(page)).epsa[0].values.estado).toBe("Revisión preliminar del cliente");
   saved = await readWorkflow(page);
   expect(saved.workspace.tasks).toHaveLength(4);
@@ -116,7 +119,7 @@ test("failed batch never advances the content without its central task or notifi
       return original.call(this, key, value);
     };
   });
-  const detail = page.getByRole("dialog", { name: `Contenido: ${title}`, exact: true });
+  const detail = piece(page);
   await detail.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect(page.getByText("No se pudo guardar el cambio. Revisá el espacio disponible del navegador y reintentá.", { exact: true })).toBeVisible();
   const after = await readWorkflow(page);
@@ -131,7 +134,7 @@ test("cross-tab state updates settle without repeatedly echoing identical worksp
   await prepare(page);
   const second = await context.newPage();
   await second.goto(`/v2/clientes/epsa/contenido?seccion=piezas&registro=${recordId}`);
-  await expect(second.getByRole("dialog", { name: `Contenido: ${title}`, exact: true })).toBeVisible();
+  await expect(piece(second)).toBeVisible();
   for (const tab of [page, second]) {
     await tab.evaluate(() => {
       const events: string[] = [];
@@ -139,8 +142,8 @@ test("cross-tab state updates settle without repeatedly echoing identical worksp
       window.addEventListener("storage", (event) => { if (event.key === "avans-os:preview:v1:workspace") events.push(event.newValue || ""); });
     });
   }
-  await page.getByRole("dialog", { name: `Contenido: ${title}`, exact: true }).getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
-  await expect(second.getByRole("dialog", { name: `Contenido: ${title}`, exact: true }).getByRole("button", { name: "Enviar al cliente", exact: true })).toBeVisible();
+  await piece(page).getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
+  await expect(piece(second).getByRole("button", { name: "Enviar al cliente", exact: true })).toBeVisible();
   // The observation interval catches an effect -> storage -> effect loop; it is not UI readiness polling.
   await page.waitForTimeout(600);
   const counts = await Promise.all([page, second].map((tab) => tab.evaluate(() => (window as unknown as { workflowStorageEvents: string[] }).workflowStorageEvents.length)));
@@ -154,7 +157,7 @@ test("a workflow transition in another tab invalidates an older task undo withou
   const tasks = await prepare(page);
   const second = await context.newPage();
   await second.goto(`/v2/clientes/epsa/contenido?seccion=piezas&registro=${recordId}`);
-  const detail = second.getByRole("dialog", { name: `Contenido: ${title}`, exact: true });
+  const detail = piece(second);
   await expect(detail).toBeVisible();
   await page.goto("/v2/clientes/epsa/contenido?seccion=tareas");
   await page.getByRole("button", { name: "Nueva tarea", exact: true }).first().click();

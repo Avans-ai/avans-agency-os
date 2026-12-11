@@ -115,10 +115,12 @@ test("module Kanban shows only its own tasks; a task created in a module is the 
   await expect(paidBoard.getByRole("button", { name: /^T-142 / })).toHaveCount(0);
   await expect(paidBoard.getByRole("button", { name: /^T-403 / })).toHaveCount(0);
 
+  // Contenidos no usa kanban: vista directa por responsable, solo con sus tareas.
   await page.goto("/v2/clientes/epsa/contenido?seccion=tareas");
-  const contentBoard = page.getByLabel("Kanban de Contenidos");
-  for (const id of ["T-142", "T-144", "T-147"]) await expect(contentBoard.getByRole("button", { name: new RegExp(`^${id} `) })).toBeVisible();
-  await expect(contentBoard.getByRole("button", { name: /^T-143 / })).toHaveCount(0);
+  await expect(page.getByLabel("Kanban de Contenidos")).toHaveCount(0);
+  const contentTasks = page.getByRole("list", { name: "Tareas de Contenidos por responsable" });
+  for (const id of ["T-142", "T-144", "T-147"]) await expect(contentTasks.locator(`[data-task-id="${id}"]`)).toHaveCount(1);
+  await expect(contentTasks.locator('[data-task-id="T-143"]')).toHaveCount(0);
 
   // Create inside Publicidad digital, linked to a campaign.
   await page.goto("/v2/clientes/epsa/campanas?seccion=tareas");
@@ -206,43 +208,39 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   const errors = errorsOf(page);
   await page.goto("/v2/clientes/epsa/contenido");
   const contentNav = sectionNav(page, "Contenidos");
-  for (const label of ["Plan de contenidos", "Calendario", "Tareas", "Resultados", "Validaciones"]) {
-    await expect(contentNav.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
-  }
+  await expect(contentNav.getByRole("link")).toHaveText([/^Calendario/, /^Ideas/, /^Tareas/, /^Resultados/]);
   await expect(page.getByRole("navigation", { name: "Áreas de Contenidos" }).getByRole("link")).toHaveText(["Lineamientos", "Operación mensual"]);
-  await contentNav.getByRole("link", { name: "Calendario" }).click();
-  await expect(page.getByRole("grid", { name: /Calendario editorial · noviembre de 2026/i })).toBeVisible();
-  await contentNav.getByRole("link", { name: "Validaciones", exact: true }).click();
-  const validations = page.getByRole("region", { name: "Piezas pendientes de validación" });
-  await expect(page.getByRole("heading", { name: "Historial del módulo" })).toHaveCount(0);
-  await validations.getByRole("link", { name: "Teaser del lanzamiento Line Up" }).click();
-  const panel = page.getByRole("dialog", { name: "Contenido: Teaser del lanzamiento Line Up", exact: true });
+  await expect(page.getByRole("grid", { name: /Calendario editorial · /i })).toBeVisible();
+  // La validación vive en la ficha: un enlace anterior a «Validaciones» lleva al calendario.
+  await page.goto("/v2/clientes/epsa/contenido?seccion=aprobaciones");
+  await expect(page.getByRole("grid", { name: /Calendario editorial/ })).toBeVisible();
+  await page.goto("/v2/clientes/epsa/contenido?pieza=PZA-EPSA-01");
+  const timeline = page.getByRole("complementary", { name: "Validación" });
+  const stage = timeline.locator('li[aria-current="step"]');
   // A legacy approval stays an approval, never an implicit scheduled publication.
-  await expect(panel.getByText("Aprobación final del cliente", { exact: true }).first()).toBeVisible();
-  await expect(panel.getByText("Algo nuevo llega a la línea técnica.", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Aprobar pieza final", exact: true }).click();
+  await expect(stage).toContainText("Aprobación final del cliente");
+  await expect(page.getByText("Algo nuevo llega a la línea técnica.").first()).toBeVisible();
+  await stage.getByRole("button", { name: "Aprobar pieza final", exact: true }).click();
   await expect(page.getByText("La pieza necesita un enlace al diseño final.", { exact: true })).toBeVisible();
-  await panel.getByLabel("Comentario o devolución").fill("Adjuntar la versión final del diseño");
-  await panel.getByRole("button", { name: "Solicitar ajustes", exact: true }).click();
-  await panel.getByLabel("Enlace a la versión de diseño").fill("https://example.com/line-up-v3.pdf");
-  await panel.getByLabel("Versión del diseño").fill("v3");
-  await panel.getByRole("button", { name: "Reenviar a revisión", exact: true }).click();
-  await expect(panel.getByText("Revisión interna del diseño", { exact: true }).first()).toBeVisible();
-  await panel.getByRole("button", { name: "Solicitar aprobación final", exact: true }).click();
-  await panel.getByRole("button", { name: "Aprobar pieza final", exact: true }).click();
-  await expect(panel.getByText("Aprobado", { exact: true }).first()).toBeVisible();
-  await expect(panel.getByText("Programado", { exact: true })).toHaveCount(0);
-  await panel.getByLabel("Fecha de programación").fill("2026-11-26");
-  await panel.getByLabel("Hora de programación").fill("10:30");
-  await panel.getByRole("button", { name: "Marcar programado", exact: true }).click();
-  await expect(panel.getByText("Programado", { exact: true }).first()).toBeVisible();
+  await stage.getByLabel("Nota o comentario").fill("Adjuntar la versión final del diseño");
+  await stage.getByRole("button", { name: "Solicitar ajustes", exact: true }).click();
+  await expect(stage).toContainText("Ajustes");
+  await stage.getByLabel("Enlace a la pieza").fill("https://example.com/line-up-v3.pdf");
+  await stage.getByLabel("Versión").fill("v3");
+  await stage.getByRole("button", { name: "Reenviar a revisión", exact: true }).click();
+  await expect(stage).toContainText("Revisión interna del diseño");
+  await stage.getByRole("button", { name: "Solicitar aprobación final", exact: true }).click();
+  await stage.getByRole("button", { name: "Aprobar pieza final", exact: true }).click();
+  await expect(stage).toContainText("Aprobado");
+  await expect(stage).not.toContainText("Programado");
+  await stage.getByLabel("Fecha").fill("2026-11-26");
+  await stage.getByLabel("Hora").fill("10:30");
+  await stage.getByRole("button", { name: "Marcar programado", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2 }).locator("xpath=..").getByText("Programado", { exact: true })).toBeVisible();
   const persistedPiece = await page.evaluate(() => JSON.parse(localStorage.getItem("avans-os:preview:v1:client:epsa:module:contenidos:piezas")!).value.find((record: { id: string }) => record.id === "PZA-EPSA-01"));
   expect(persistedPiece.values).toMatchObject({ copy: "Algo nuevo llega a la línea técnica.", estado: "Programado", version: "v3", archivoDiseno: "https://example.com/line-up-v3.pdf" });
   expect(JSON.parse(persistedPiece.values.contentTransitions).map((entry: { to: string }) => entry.to)).toEqual(["Ajustes", "Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado"]);
-  await page.keyboard.press("Escape");
-  await expect(validations).toBeVisible();
-  await expect(validations.getByRole("link", { name: "Teaser del lanzamiento Line Up" })).toHaveCount(0);
-  await contentNav.getByRole("link", { name: "Calendario" }).click();
+  await page.getByRole("button", { name: "← Volver al calendario" }).click();
   await page.getByRole("group", { name: "Vista del calendario" }).getByRole("button", { name: "Semana" }).click();
   await expect(page.getByText(/Semana del/)).toBeVisible();
 

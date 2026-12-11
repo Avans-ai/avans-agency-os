@@ -19,6 +19,7 @@ import s from "../os.module.css";
 import { actionNeedsAudit, auditGate, withAuditRun, type AuditFinding } from "./content-audit";
 import { CHANNEL_COPY_LIMIT, pieceChannels, pieceFormats } from "./content-channels";
 import { HistoryTab, PreproductionTab, workflowRole } from "./content-detail";
+import { MaterialLinks } from "./content-materials";
 import { ContentPieceForm } from "./content-piece-form";
 import { ContentReview } from "./content-piece-review";
 import { WireframeEditor } from "./content-piece-wireframe";
@@ -219,6 +220,9 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           onException={(auditId, justification) => operations.registerException(record, auditId, justification)} />
 
         {["Preproducción", "Producción de diseño", "Información del cliente"].includes(state) ? <section className={o.card} aria-label="Coordinación de producción"><header className={o.cardHead}><div><h3>Coordinación de producción</h3><p className={o.muted}>Lo que Diseño necesita para producir la pieza final.</p></div></header><PreproductionTab key={record.updatedAt} client={client} record={record} editable={editable && contentRole && state !== "Información del cliente"} designRequest={designRequest} onDirty={setPreDirty} /></section> : null}
+
+        {/* Referencias del repositorio de Archivos y documentos: se vinculan, no se piden ni se copian. */}
+        <div className={o.card}><MaterialLinks client={client} record={record} canLink={editable && contentRole} /></div>
 
         <details className={o.card}><summary className={o.summary}>Historial completo y uso de IA</summary>
           <HistoryTab record={record} />

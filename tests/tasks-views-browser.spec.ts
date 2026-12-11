@@ -52,8 +52,10 @@ async function setRole(page: Page, label: string) {
   await page.getByRole("group", { name: "Rol simulado" }).getByRole("button", { name: label, exact: true }).click();
   await page.getByRole("button", { name: /^Perfil:/ }).click();
 }
+/** Ficha del contenido: la línea de validación con las acciones de la etapa vigente. */
+const detailOf = (page: Page) => page.getByRole("complementary", { name: "Validación" });
 async function act(detail: Locator, action: string, next: string, note?: string) {
-  if (note) await detail.getByLabel("Comentario o devolución").fill(note);
+  if (note) await detail.getByLabel("Nota o comentario").fill(note);
   await detail.getByRole("button", { name: action, exact: true }).click();
   await expect(detail.getByText(next, { exact: true }).first()).toBeVisible();
 }
@@ -76,7 +78,7 @@ test("content transitions create per-stage tasks without duplicates (tasks, desi
   const errors = errorsOf(page);
   await prepare(page);
   await page.goto(`/v2/clientes/epsa/contenido?seccion=piezas&registro=${RECORD}`);
-  const detail = page.getByRole("dialog", { name: `Contenido: ${TITLE}`, exact: true });
+  const detail = detailOf(page);
   await act(detail, "Enviar a revisión interna", "Revisión interna de producción");
   await expect.poll(async () => (await chainOf(page)).length).toBe(2);
   let chain = await chainOf(page);
@@ -87,16 +89,16 @@ test("content transitions create per-stage tasks without duplicates (tasks, desi
   // La misma transición no se puede repetir y recargar no crea tareas ni avisos.
   await expect(detail.getByRole("button", { name: "Enviar a revisión interna", exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("dialog", { name: `Contenido: ${TITLE}`, exact: true })).toBeVisible();
+  await expect(detailOf(page)).toBeVisible();
   expect(await chainOf(page)).toHaveLength(2);
   expect((await workspace(page)).notifications).toHaveLength(notes);
 
   // Pedir cambios asigna el ajuste al responsable del contenido; reenviar abre el segundo ciclo de revisión.
-  await act(page.getByRole("dialog", { name: `Contenido: ${TITLE}`, exact: true }), "Solicitar ajustes", "Ajustes", "Aclarar el beneficio principal");
+  await act(detailOf(page), "Solicitar ajustes", "Ajustes", "Aclarar el beneficio principal");
   await expect.poll(async () => openOf(await chainOf(page))[0]?.workflow?.stage).toBe("Ajustes");
   expect(openOf(await chainOf(page))[0]).toMatchObject({ owner: "Lucía Benítez", title: `Ajustar propuesta · ${TITLE}`, status: "Por hacer" });
   expect((await workspace(page)).notifications.filter((note) => note.recipient === "Lucía Benítez" && note.kind === "changes")).toHaveLength(1);
-  await act(page.getByRole("dialog", { name: `Contenido: ${TITLE}`, exact: true }), "Reenviar a revisión", "Revisión interna de producción");
+  await act(detailOf(page), "Reenviar a revisión", "Revisión interna de producción");
   await expect.poll(async () => openOf(await chainOf(page))[0]?.id).toBe(`${BASE}-revision-interna-de-produccion-2`);
   chain = await chainOf(page);
   expect(chain.map((task) => [task.workflow?.stage, task.status])).toEqual([["Borrador", "Hecho"], ["Revisión interna de producción", "Hecho"], ["Ajustes", "Hecho"], ["Revisión interna de producción", "En aprobación"]]);
@@ -113,7 +115,7 @@ test("advancing to design links the request and the piece to Design's task, keep
   const errors = errorsOf(page);
   await prepare(page, { values: { estado: "Preproducción", preCopyFinal: "Copy final", preIndicaciones: "Portada y tres láminas", preDimensiones: "1080 × 1350", preReferencias: "Referencia" } });
   await page.goto(`/v2/clientes/epsa/contenido?seccion=piezas&registro=${RECORD}`);
-  const detail = page.getByRole("dialog", { name: `Contenido: ${TITLE}`, exact: true });
+  const detail = detailOf(page);
   await act(detail, "Enviar a diseño", "Producción de diseño");
   await expect.poll(async () => (await chainOf(page)).length).toBe(2);
   const chain = await chainOf(page);
@@ -138,12 +140,16 @@ test("the same task (same id) appears in module, client and general views; group
   const errors = errorsOf(page);
   await prepare(page);
   await page.goto(`/v2/clientes/epsa/contenido?seccion=piezas&registro=${RECORD}`);
-  await act(page.getByRole("dialog", { name: `Contenido: ${TITLE}`, exact: true }), "Enviar a revisión interna", "Revisión interna de producción");
+  await act(detailOf(page), "Enviar a revisión interna", "Revisión interna de producción");
   await expect.poll(async () => (await chainOf(page)).length).toBe(2);
 
   // A · Módulo: Kanban y «Por responsable».
   await page.goto("/v2/clientes/epsa/contenido?seccion=tareas");
-  await expect(page.getByLabel("Kanban de Contenidos").locator(`[data-task-id="${REVIEW}"]`)).toHaveCount(1);
+  // Contenidos no usa kanban: la vista por responsable es la predeterminada.
+  await expect(page.getByLabel("Kanban de Contenidos")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Por responsable" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Lista" }).click();
+  await expect(page.getByRole("table").locator(`tr[data-task-id="${REVIEW}"]`)).toHaveCount(1);
   await page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Por responsable" }).click();
   await expect(page).toHaveURL(/t-vista=responsable/);
   const moduleGroups = page.getByRole("list", { name: "Tareas de Contenidos por responsable" });
@@ -264,7 +270,7 @@ test("legacy single-task data keeps working: the stored task becomes the first o
   const before = (await workspace(page)).tasks.find((task) => task.id === BASE)!;
   expect(before.chainId).toBeUndefined();
   await page.goto(`/v2/clientes/epsa/contenido?seccion=piezas&registro=${RECORD}`);
-  await act(page.getByRole("dialog", { name: `Contenido: ${TITLE}`, exact: true }), "Enviar al cliente", "Revisión preliminar del cliente");
+  await act(detailOf(page), "Enviar al cliente", "Revisión preliminar del cliente");
   await expect.poll(async () => (await chainOf(page)).length).toBe(2);
   const chain = await chainOf(page);
   expect(chain.find((task) => task.id === BASE)).toMatchObject({ status: "Hecho", workflow: { stage: "Revisión interna de producción" } });

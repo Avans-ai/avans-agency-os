@@ -88,9 +88,10 @@ test("home indicators equal the module data (same definitions as the module and 
   await expect(tile(paid, "Leads de la semana")).toHaveText(leads);
   await expect(tile(paid, "Campañas activas")).toHaveText(expectedPaid.indicators.find((metric) => metric.id === "activas")!.display);
 
-  // El módulo muestra los mismos valores.
+  // Contenidos abre en el calendario, sin franja de métricas: el indicador vive en Inicio y en Reportes.
   await page.goto("/v2/clientes/aca/contenido");
-  await expect(tile(page.getByRole("region", { name: "Resumen operativo" }), "En revisión")).toHaveText(review);
+  await expect(page.getByRole("grid", { name: /Calendario editorial/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumen operativo" })).toHaveCount(0);
   await page.goto("/v2/clientes/aca/campanas");
   await expect(tile(page.getByRole("region", { name: "Semáforos de KPIs semanales" }), "Leads de la semana")).toHaveText(leads);
   expect(errors).toEqual([]);

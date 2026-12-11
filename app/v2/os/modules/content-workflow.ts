@@ -164,7 +164,8 @@ export function getContentActions(record: ModuleRecord, role: ContentRole): { id
   const allowed = (...roles: ContentRole[]) => role === "admin" || roles.includes(role);
   let actions: ContentAction[] = [];
   if (state === "Borrador" && allowed("pm", "content")) actions = ["submit"];
-  if (state === "Revisión interna de producción" && allowed("pm", "content")) actions = ["approve-internal", "request-changes"];
+  // Revisión interna: la valida Project Manager (o administración); quien redactó no se aprueba a sí mismo.
+  if (state === "Revisión interna de producción" && allowed("pm")) actions = ["approve-internal", "request-changes"];
   if (state === "Revisión preliminar del cliente" && allowed("client")) actions = ["approve-preliminary", "request-changes"];
   if (state === "Información del cliente" && allowed("client")) actions = ["provide-information"];
   if (state === "Ajustes") {

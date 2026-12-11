@@ -145,5 +145,8 @@ test("content design support opens existing requests without activating a separa
   expect(active).toContain("contenidos");
   expect(active).not.toContain("diseno-marca");
   await page.getByRole("navigation", { name: "Áreas de Diseño de marca" }).getByRole("link", { name: "Lineamientos", exact: true }).click();
+  // Como apoyo de Contenidos, Diseño usa los mismos lineamientos (identidad visual incluida); el Plan queda como referencia.
+  await expect(page.getByRole("navigation", { name: "Secciones de lineamientos" }).getByRole("button", { name: "Identidad visual" })).toBeVisible();
+  await page.getByText(/^Referencia: Plan de Marketing/).click();
   await expect(page.getByRole("link", { name: "Editar en el Plan de Marketing", exact: true }).last()).toHaveAttribute("href", /plan-contenidos$/);
 });

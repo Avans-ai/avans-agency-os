@@ -44,7 +44,7 @@ test("tasks: grouped by person by default, by module, list sorted by priority or
   const byModule = page.getByRole("list", { name: "Tareas de EPSA / Line Up por módulo" });
   await expect(byModule.getByRole("listitem", { name: /^Contenidos · / }).locator('[data-task-id="T-144"]')).toHaveCount(1);
   await expect(byModule.getByRole("listitem", { name: /^Publicidad digital · / }).locator('[data-task-id="T-143"]')).toHaveCount(1);
-  await expect(byModule.getByRole("link", { name: "Abrir Kanban de Contenidos" })).toHaveAttribute("href", /\/v2\/clientes\/epsa\/contenido\?seccion=tareas/);
+  await expect(byModule.getByRole("link", { name: "Abrir tareas de Contenidos" })).toHaveAttribute("href", /\/v2\/clientes\/epsa\/contenido\?seccion=tareas/);
   await page.reload();
   await expect(page.getByRole("group", { name: "Ver tareas" }).getByRole("button", { name: "Por módulo" })).toHaveAttribute("aria-pressed", "true");
 
@@ -78,19 +78,19 @@ test("client tasks keep the task list and blockers without the periodic generato
   }
 });
 
-test("Plan de contenidos is a read-only consultation of the Plan with previous notes preserved and proposable", async ({ page }) => {
+test("Lineamientos are editable per client; the Plan de Marketing stays as a labelled reference and previous notes are preserved and proposable", async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto("/v2");
   await expect.poll(async () => Boolean(await workspace(page))).toBe(true);
   const notes = { values: { tono: "Cercano QA y sin tecnicismos", donts: "Prometer descuentos QA", procedures: "Procedimiento QA conservado" }, history: [{ at: "2026-11-01T12:00:00.000Z", actor: "Lucía Benítez", text: "Actualizó los lineamientos editoriales" }] };
   await page.evaluate(({ prefix, notes }) => localStorage.setItem(`${prefix}client:epsa:service-guidelines:contenidos`, JSON.stringify({ version: 1, value: notes, savedAt: "2026-11-01T12:00:00.000Z" })), { prefix: KEY, notes });
   await page.goto("/v2/clientes/epsa/contenido?area=lineamientos");
-  const plan = page.getByRole("region", { name: "Lineamientos de Contenidos" });
+  // Estrategia, identidad verbal, identidad visual, operación y aprendizajes.
+  for (const tab of ["Estrategia", "Identidad verbal", "Identidad visual", "Operación", "Aprendizajes"]) await expect(page.getByRole("navigation", { name: "Secciones de lineamientos" }).getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
+  await page.getByText(/^Referencia: Plan de Marketing/).click();
+  const plan = page.getByRole("region", { name: "Contenidos en el Plan de Marketing" });
   await expect(plan).toContainText("Vista de consulta");
   await expect(plan.getByRole("link", { name: "Editar en el Plan de Marketing" })).toHaveAttribute("href", "/v2/clientes/epsa?view=plan#plan-contenidos");
-  await expect(page.getByRole("button", { name: "Editar lineamientos" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Do's & don'ts de Contenidos" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Glosario de marca" })).toBeVisible();
   const previous = page.getByRole("region", { name: "Notas operativas anteriores" });
   await expect(previous).toContainText("Cercano QA y sin tecnicismos");
   await expect(previous).toContainText("Prometer descuentos QA");
@@ -111,12 +111,13 @@ test("Plan de contenidos is a read-only consultation of the Plan with previous n
   // ACA no ve las notas de EPSA: muestra su referencia de demostración rotulada.
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos");
   await expect(page.getByText("Cercano QA y sin tecnicismos")).toHaveCount(0);
+  await page.getByText(/^Referencia: Plan de Marketing/).click();
   await expect(page.getByRole("region", { name: "Lineamientos de demostración anteriores" })).toBeVisible();
   await noOverflow(page);
   expect(errors).toEqual([]);
 });
 
-test("glossary check warns citing the source before saving a draft and before sending to PM review; override is recorded", async ({ page }) => {
+test("Ficha glossary feeds the smart review: an avoided word is a critical finding that blocks sending until fixed or excepted, citing its source", async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto("/v2/clientes/epsa?view=ficha&ficha=glosario");
   await page.getByRole("button", { name: "Editar glosario", exact: true }).click();
@@ -126,72 +127,56 @@ test("glossary check warns citing the source before saving a draft and before se
   await glossary.getByRole("button", { name: "Guardar glosario" }).click();
   await expect(glossary).toHaveCount(0);
 
-  await page.goto("/v2/clientes/epsa/contenido?seccion=piezas");
-  await page.getByRole("button", { name: "Nuevo contenido", exact: true }).click();
-  const modal = page.getByRole("dialog", { name: "Nuevo contenido", exact: true });
-  await modal.getByLabel("Título", { exact: false }).fill("QA Lineamientos glosario");
-  await modal.getByLabel("Copy preliminar").fill("Un servicio Barato y rápido para tu planta.");
-  await modal.getByRole("button", { name: "Guardar borrador", exact: true }).click();
-  const review = modal.getByRole("region", { name: "Revisión de lineamientos" });
-  await expect(review).toContainText("Estás usando «barato», que el cliente pidió evitar · Glosario de la Ficha");
-  await expect(review).toContainText("«confianza»");
-  await expect(review.getByRole("button", { name: "Ajustar con IA" })).toBeDisabled();
-  await expect(review).toContainText("pendiente de conexión");
-  await review.getByRole("button", { name: "Ajustar a mano" }).click();
-  await expect(review).toHaveCount(0);
-  await expect(modal.getByLabel("Copy preliminar")).toBeFocused();
-  await modal.getByRole("button", { name: "Guardar borrador", exact: true }).click();
-  await modal.getByRole("region", { name: "Revisión de lineamientos" }).getByRole("button", { name: "Guardar igual" }).click();
-  const detail = page.getByRole("dialog", { name: "Contenido: QA Lineamientos glosario", exact: true });
-  await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "Historial", exact: true }).click();
-  await expect(detail.getByText("Advertencias de lineamientos · Enviado igual")).toBeVisible();
-  const draft = await page.evaluate((prefix) => JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!).value.find((item: { values: { titulo: string } }) => item.values.titulo === "QA Lineamientos glosario"), KEY);
-  expect(draft.values.__guidelineOverride).toBeUndefined();
-  expect(JSON.parse(draft.values.guidelineChecks)).toMatchObject([{ stage: "Guardar borrador", decision: "Enviado igual", warnings: [{ term: "barato", source: "glossary" }] }]);
-
-  // Envío a revisión del PM: un borrador completo con la palabra a evitar.
   const at = "2026-11-20T12:00:00.000Z";
   const epsa = osClients.find((client) => client.slug === "epsa")!;
-  const record: ModuleRecord = { id: "QA-GUIDE-SUBMIT", client: "epsa", module: "contenidos", collection: "piezas", source: "manual", user: "QA", createdAt: at, updatedAt: at, history: [], values: { titulo: "QA Envío con glosario", estado: "Borrador", eje: "QA-EJE", idea: "Explicar el servicio", bajada: "Cómo funciona", copy: "La opción más barata del mercado", canal: "LinkedIn", formato: "Carrusel", fecha: "2099-12-03", responsable: "Lucía Benítez", revisor: "Valentina Ríos" } };
-  const task = buildContentTask(epsa, record, [], "QA", at);
-  await page.evaluate(({ prefix, record, task }) => {
+  const record: ModuleRecord = { id: "QA-GUIDE-SUBMIT", client: "epsa", module: "contenidos", collection: "piezas", source: "manual", user: "QA", createdAt: at, updatedAt: at, history: [], values: { titulo: "QA Envío con glosario", estado: "Borrador", eje: "EJE-EPSA-01", idea: "Explicar el servicio", copy: "La opción más barata del mercado", canal: "LinkedIn", formato: "Carrusel", fecha: "2099-12-03", responsable: "Lucía Benítez", revisor: "Valentina Ríos" } };
+  const second: ModuleRecord = { ...record, id: "QA-GUIDE-SUBMIT-2", values: { ...record.values, titulo: "QA Envío barato", copy: "Precio barato garantizado" } };
+  const tasks = [record, second].map((item) => buildContentTask(epsa, item, [], "QA", at));
+  await page.evaluate(({ prefix, records, tasks }) => {
     const pieces = JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!);
-    pieces.value = [record, ...pieces.value];
+    pieces.value = [...records, ...pieces.value];
     localStorage.setItem(`${prefix}client:epsa:module:contenidos:piezas`, JSON.stringify(pieces));
     const store = JSON.parse(localStorage.getItem(`${prefix}workspace`)!);
-    store.value.tasks = [...store.value.tasks, task];
+    store.value.tasks = [...store.value.tasks, ...tasks];
     localStorage.setItem(`${prefix}workspace`, JSON.stringify(store));
-  }, { prefix: KEY, record, task });
-  // «barata» no es «barato»: la comparación es por término exacto. Se agrega un don't con frase citada.
-  await page.goto("/v2/clientes/epsa/contenido?seccion=piezas&registro=QA-GUIDE-SUBMIT");
-  const submitDetail = page.getByRole("dialog", { name: "Contenido: QA Envío con glosario", exact: true });
-  await submitDetail.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
-  await expect.poll(() => page.evaluate((prefix) => JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!).value.find((item: { id: string }) => item.id === "QA-GUIDE-SUBMIT").values.estado, KEY)).toBe("Revisión interna de producción");
+  }, { prefix: KEY, records: [record, second], tasks });
+  const stored = (id: string) => page.evaluate(({ prefix, id }) => JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!).value.find((item: { id: string }) => item.id === id), { prefix: KEY, id });
+  const timeline = page.getByRole("complementary", { name: "Validación" });
+  const review = page.getByRole("region", { name: "Revisión inteligente" });
 
-  await page.evaluate(({ prefix, record }) => {
-    const pieces = JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!);
-    pieces.value = [{ ...record, id: "QA-GUIDE-SUBMIT-2", values: { ...record.values, titulo: "QA Envío barato", copy: "Precio barato garantizado" } }, ...pieces.value];
-    localStorage.setItem(`${prefix}client:epsa:module:contenidos:piezas`, JSON.stringify(pieces));
-  }, { prefix: KEY, record });
-  await page.goto("/v2/clientes/epsa/contenido?seccion=piezas&registro=QA-GUIDE-SUBMIT-2");
-  const second = page.getByRole("dialog", { name: "Contenido: QA Envío barato", exact: true });
-  await second.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
-  const submitReview = second.getByRole("region", { name: "Revisión de lineamientos" });
-  await expect(submitReview).toContainText("Estás usando «barato», que el cliente pidió evitar · Glosario de la Ficha");
-  await expect(submitReview).toContainText("En título");
-  await submitReview.getByRole("button", { name: "Enviar igual" }).click();
-  await expect.poll(() => page.evaluate((prefix) => JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!).value.find((item: { id: string }) => item.id === "QA-GUIDE-SUBMIT-2").values.estado, KEY)).toBe("Revisión interna de producción");
-  const sent = await page.evaluate((prefix) => JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!).value.find((item: { id: string }) => item.id === "QA-GUIDE-SUBMIT-2"), KEY);
-  const checks = JSON.parse(sent.values.guidelineChecks);
-  expect(checks).toHaveLength(1);
-  expect(checks[0].stage).toContain("Enviar a revisión");
-  expect(checks[0].warnings.map((item: { field: string }) => item.field).sort()).toEqual(["Copy", "Título"]);
-  expect(sent.history[0].text).toContain("con advertencias de lineamientos");
+  // «barata» no es «barato»: la comparación es por término exacto, así que se envía.
+  await page.goto("/v2/clientes/epsa/contenido?pieza=QA-GUIDE-SUBMIT");
+  await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
+  await expect.poll(async () => (await stored("QA-GUIDE-SUBMIT")).values.estado).toBe("Revisión interna de producción");
+  await expect(review).toContainText("«confianza»");
+
+  // «barato» en título y copy: crítico, con su fuente; el envío queda bloqueado.
+  await page.goto("/v2/clientes/epsa/contenido?pieza=QA-GUIDE-SUBMIT-2");
+  await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
+  const critical = review.locator('li[data-severity="critical"]');
+  await expect(critical).toHaveCount(2);
+  await expect(critical.first()).toContainText("Glosario de la Ficha");
+  await expect(review.getByRole("button", { name: "Resolver con IA" }).first()).toBeDisabled();
+  expect((await stored("QA-GUIDE-SUBMIT-2")).values.estado).toBe("Borrador");
+
+  // Corrección manual del copy y del título: la nueva revisión ya no bloquea por el copy.
+  await page.getByLabel("Copy del contenido").fill("Precio conveniente con la confianza de siempre");
+  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Editar datos" }).click();
+  const edit = page.getByRole("dialog", { name: "Editar contenido" });
+  await edit.getByLabel("Título *").fill("QA Envío conveniente");
+  await edit.getByRole("button", { name: "Guardar cambios" }).click();
+  await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
+  await expect.poll(async () => (await stored("QA-GUIDE-SUBMIT-2")).values.estado).toBe("Revisión interna de producción");
+  const sent = await stored("QA-GUIDE-SUBMIT-2");
+  const runs = JSON.parse(sent.values.auditRuns);
+  expect(runs).toHaveLength(2);
+  expect(runs[0].counts.critical).toBe(2);
+  expect(runs[1].counts.critical).toBe(0);
 
   // Aislamiento: el glosario de EPSA no se aplica en ACA.
-  await page.goto("/v2/clientes/aca/contenido?area=lineamientos");
-  await expect(page.getByRole("region", { name: "Glosario de marca" })).not.toContainText("barato");
+  await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=verbal");
+  await expect(page.getByRole("region", { name: "Glosario de la Ficha del cliente" })).not.toContainText("barato");
   expect(errors).toEqual([]);
 });
 

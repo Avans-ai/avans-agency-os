@@ -12,9 +12,10 @@ test("an open draft editor cannot change content after another tab schedules it"
     sessionStorage.setItem("legacy-regression-seeded", "1");
   }, { key });
   await page.goto("/v2/clientes/epsa/contenido?seccion=piezas&registro=STALE");
-  await page.getByRole("button", { name: "Editar propuesta", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Editar propuesta", exact: true });
+  // El copy se edita en la ficha; queda un cambio sin guardar mientras otra pestaña programa la pieza.
+  const editor = page.getByLabel("Copy del contenido");
   await expect(editor).toBeVisible();
+  await editor.fill("Cambio sin revisión en una etapa cerrada");
   const second = await context.newPage();
   await second.goto("/v2");
   await second.evaluate(({ key }) => {
@@ -26,11 +27,8 @@ test("an open draft editor cannot change content after another tab schedules it"
   }, { key });
   await second.close();
   await expect.poll(() => page.evaluate(({ key }) => JSON.parse(localStorage.getItem(key)!).value[0].values.estado, { key })).toBe("Programado");
-  if (await editor.isVisible()) {
-    await editor.getByLabel("Copy preliminar", { exact: true }).fill("Cambio sin revisión en una etapa cerrada");
-    const save = editor.getByRole("button", { name: "Guardar borrador", exact: true });
-    if (await save.isEnabled()) await save.click();
-  }
+  const save = page.getByRole("button", { name: "Guardar copy", exact: true });
+  if (await save.isVisible() && await save.isEnabled()) await save.click();
   const stored = await page.evaluate(({ key }) => JSON.parse(localStorage.getItem(key)!).value[0], { key });
   expect(stored.values.copy).toBe("Copy aprobado");
   expect(stored.values.estado).toBe("Programado");

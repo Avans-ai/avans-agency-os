@@ -190,18 +190,20 @@ test("content creation stays manual while AI is deferred and saves its linked ta
   page.on("request", (request) => {
     if (request.url().includes("/api/assistant/")) assistantCalls += 1;
   });
-  await page.goto("/v2/clientes/aca/contenido?seccion=piezas");
+  await page.goto("/v2/clientes/aca/contenido");
   await page.getByRole("button", { name: "Nuevo contenido", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Nuevo contenido", exact: true });
   await expect(panel.getByRole("complementary")).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: /Generar ideas|Aplicar sugerencia/ })).toHaveCount(0);
-  await panel.getByLabel("Título", { exact: false }).fill("Contenido manual con trazabilidad");
-  await panel.getByLabel("Copy preliminar").fill("Texto escrito por el equipo sin generación automática.");
-  await panel.getByLabel("Canal", { exact: true }).selectOption("Instagram");
-  await panel.getByLabel("Formato", { exact: true }).selectOption("Carrusel");
-  await panel.getByLabel("Fecha prevista").fill("2026-12-04");
-  await panel.getByRole("button", { name: "Guardar borrador", exact: true }).click();
+  await expect(panel.getByRole("button", { name: /Generar ideas|Aplicar sugerencia|IA/ })).toHaveCount(0);
+  await panel.getByLabel("Título *").fill("Contenido manual con trazabilidad");
+  await panel.getByRole("checkbox", { name: "Instagram" }).check();
+  await panel.locator("#piece-format-Instagram").selectOption("Carrusel");
+  await panel.getByRole("button", { name: "Crear contenido", exact: true }).click();
   await expect(panel).toHaveCount(0);
+  // El copy se escribe en la ficha, también a mano.
+  await page.getByLabel("Copy del contenido").fill("Texto escrito por el equipo sin generación automática.");
+  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await expect(page.getByRole("button", { name: "Guardar copy" })).toBeDisabled();
   const records = await local(page, "client:aca:module:contenidos:piezas");
   const created = records.find((record: { values: Record<string, string> }) => record.values.titulo === "Contenido manual con trazabilidad");
   expect(created.source).toBe("manual");
