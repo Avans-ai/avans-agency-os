@@ -16,7 +16,8 @@ export const contentAiRequestSchema = z.object({
   clientName: text(120),
   piece: z.object({
     id: text(80), clientSlug: slug, title: text(200), axis: text(200), idea: text(1500), copy: text(5000),
-    channels: z.array(text(30)).max(6), formats: z.record(z.string().max(30), text(40)),
+    channels: z.array(text(30)).max(9), formats: z.record(z.string().max(30), text(40)),
+    copies: z.record(z.string().max(30), text(5000)).optional(),
     reference: text(500).optional(), state: text(80), version: text(40),
   }),
   guidelines: z.object({ clientSlug: slug, revision: z.number().int().min(0).max(1_000_000), values: z.record(z.string().max(40), text(4000)) }),
@@ -42,6 +43,9 @@ export function validateContentAiRequest(action: string, body: unknown): { actio
   const parsed = contentAiRequestSchema.safeParse(body);
   if (!parsed.success) throw new ContentAiInputError("INVALID_REQUEST", "El pedido no tiene el formato esperado o excede los tamaños permitidos.");
   const input = parsed.data;
+  if (Object.keys(input.piece.copies || {}).some((channel) => !input.piece.channels.includes(channel))) {
+    throw new ContentAiInputError("INVALID_REQUEST", "Los textos deben corresponder a los canales de la pieza.");
+  }
   const slugs = [input.piece.clientSlug, input.guidelines.clientSlug, ...input.axes.map((item) => item.clientSlug), ...input.learnings.map((item) => item.clientSlug), ...input.peers.map((item) => item.clientSlug), ...input.documents.map((item) => item.clientSlug)];
   if (slugs.some((item) => item !== input.clientSlug)) throw new ContentAiInputError("CLIENT_MISMATCH", "El contexto incluye datos de otro cliente. No se envió nada al proveedor.");
   if (input.peers.some((peer) => peer.id === input.piece.id)) input.peers = input.peers.filter((peer) => peer.id !== input.piece.id);

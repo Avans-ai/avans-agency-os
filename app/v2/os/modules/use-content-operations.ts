@@ -9,11 +9,12 @@ import { projectPortalContent } from "../portal/portal-model";
 import { assignmentNotification, contentOwner, contentStageTasks, isUnassigned, workflowNotification, type LocalWrite, type StageTaskResult, type WorkflowNotification } from "../workflow-tasks";
 import { resetContentDemo } from "./content-demo-tasks";
 import { upsertContentDesignRequest } from "./content-design";
-import { addContentComment, applyContentAction, wireframeSummary, clientRequests, clientRequestValues, contentComments, contentState, contentTransitions, isDesignReview, PREPRODUCTION_FIELDS, recordContentChange, type ContentAction, type ContentRole } from "./content-workflow";
+import { validContentDate, addContentComment, applyContentAction, wireframeSummary, clientRequests, clientRequestValues, contentComments, contentState, contentTransitions, isDesignReview, PREPRODUCTION_FIELDS, recordContentChange, type ContentAction, type ContentRole } from "./content-workflow";
 import { createDesignVersion } from "./design-model";
 import { buildGuidelineOverride, GUIDELINE_OVERRIDE_FIELD, guidelineOverrides, type GuidelineWarning } from "./content-guideline-check";
 import { actionNeedsAudit, auditGate, AUDITS_FIELD, AUDIT_FIELDS_PROTECTED, withAuditException, withAuditResolution, withAuditRun, type AuditResolution, type AuditRun } from "./content-audit";
-import { cleanWireframe, type Wireframe } from "./content-wireframe";
+import { channelProblems, pieceChannels, publicationDraft, publicationFields, type PublicationDraft } from "./content-channels";
+import { cleanWireframe, withWireframe, type Wireframe } from "./content-wireframe";
 import { moduleKey, seedRecords } from "./store";
 import type { ModuleRecord } from "./types";
 
@@ -184,6 +185,13 @@ export function useContentOperations(client: OsClient) {
       for (const [field, collection] of [["eje", "ejes"], ["plan", "planes"]]) {
         if (patch[field] && !read("contenidos", collection).some((item) => item.id === patch[field] && item.client === client.slug)) throw new Error(`La referencia de ${field} no pertenece a este cliente.`);
       }
+      // El formulario de metadatos también permite cambiar los destinos de la pieza.
+      if (previous && patch.canales && previous.values.copysPorCanal) {
+        const draft = publicationDraft({ ...previous.values, ...patch });
+        const fields = publicationFields(draft);
+        patch.copy = fields.copy;
+        patch.copysPorCanal = fields.copysPorCanal;
+      }
       const merged = { ...previous?.values, ...patch, estado: previous ? contentState(previous) : "Borrador" };
       let record: ModuleRecord = { ...previous,
         id: previous?.id || `PZA-${crypto.randomUUID()}`, client: client.slug, module: "contenidos", collection: "piezas", source: previous?.source || "manual", createdAt: previous?.createdAt || at, updatedAt: at, user: actor,
@@ -216,20 +224,31 @@ export function useContentOperations(client: OsClient) {
     const state = contentState(record);
     if (!(state === "Borrador" || (state === "Ajustes" && !isDesignReview(record)))) throw new Error("El copy se edita en Redacción o en Ajustes. En otra etapa, pedí ajustes primero.");
   }
-  /** Guarda el copy (escrito a mano o elegido de una propuesta de IA) con su origen. */
-  function saveCopy(record: ModuleRecord, copy: string, ai?: AiRunEntry) {
+  /** Guardado atómico del editor. La fecha prevista no equivale a programar una publicación. */
+  function savePublication(record: ModuleRecord, draft: PublicationDraft, ai?: AiRunEntry) {
     try {
       editableProposal(record);
       const { records, fresh, tasks } = current(record);
+      const previous = pieceChannels(fresh.values);
+      const problem = channelProblems(draft.channels, draft.formats).find((item) =>
+        item.kind !== "unknown" || !item.channel || !previous.includes(item.channel) || !draft.formats[item.channel]);
+      if (problem) throw new Error(problem.message);
+      if ((draft.date && !validContentDate(draft.date)) || (draft.time && (!draft.date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.time)))) {
+        throw new Error("Completá una fecha válida antes de asignar el horario.");
+      }
+      if (draft.channels.some((name) => draft.copies[name]?.length > 5000)) throw new Error("Cada copy admite hasta 5000 caracteres en Avans.");
+      const fields = publicationFields(draft);
       const at = new Date().toISOString(), actor = previewActor(store.role);
-      const text = copy.trim().slice(0, 5000);
-      let values = recordContentChange(fresh, { ...fresh.values, copy: text, copyOrigen: ai ? `IA · ${ai.provider} · ${ai.model} · revisado por ${actor}` : `Manual · ${actor}` }, actor, at);
+      const changed = fields.copy !== (fresh.values.copy || "") || fields.copysPorCanal !== (fresh.values.copysPorCanal || "");
+      const source = ai ? `IA · ${ai.provider} · ${ai.model} · revisado por ${actor}` : `Manual · ${actor}`;
+      let values = recordContentChange(fresh, { ...fresh.values, ...fields, ...(changed ? { copyOrigen: source } : {}) }, actor, at);
       values = withAiRun(values, ai ? { ...ai, applied: true } : undefined);
-      const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values, history: [{ at, user: actor, text: ai ? `Aplicó una propuesta de IA al copy (${ai.action}) y la revisó` : "Editó el copy" }, ...fresh.history] };
+      const text = ai ? `Aplicó una propuesta de IA al copy (${ai.action}) y la revisó` : changed ? "Editó el copy de la publicación" : "Actualizó la planificación de la publicación";
+      const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values, history: [{ at, user: actor, text }, ...fresh.history] };
       if (!save(next, records, contentStageTasks(client, next, tasks, actor, at))) return null;
-      store.notify("Copy guardado", "success");
+      store.notify("Cambios guardados en Avans", "success");
       return next;
-    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar el copy.", "error"); return null; }
+    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar la publicación.", "error"); return null; }
   }
   /** Guarda el wireframe (base, de IA o editado). Se edita en Redacción, Ajustes y Coordinación de producción. */
   function saveWireframe(record: ModuleRecord, wireframe: Wireframe, ai?: AiRunEntry) {
@@ -240,7 +259,7 @@ export function useContentOperations(client: OsClient) {
       if (!(["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !isDesignReview(fresh)))) throw new Error("El wireframe se edita en Redacción, Ajustes o Coordinación de producción.");
       const at = new Date().toISOString(), actor = previewActor(store.role);
       const clean = cleanWireframe(wireframe);
-      let values: Record<string, string> = { ...fresh.values, wireframe: JSON.stringify(clean) };
+      let values: Record<string, string> = withWireframe(fresh.values, clean);
       if (state === "Preproducción") values.preWireframe = wireframeSummary(values.wireframe);
       values = withAiRun(recordContentChange(fresh, values, actor, at), ai ? { ...ai, applied: true } : undefined);
       const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values, history: [{ at, user: actor, text: clean.source === "ia" ? "Guardó un wireframe propuesto por IA" : clean.source === "base" ? "Generó la estructura base del wireframe" : "Editó el wireframe" }, ...fresh.history] };
@@ -298,5 +317,5 @@ export function useContentOperations(client: OsClient) {
       return ok;
     } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo reiniciar la demostración.", "error"); return false; }
   }
-  return { transition, sync, comment, saveDraft, savePreproduction, resetDemo, saveCopy, saveWireframe, logAiRun, recordAudit, registerException, recordResolution };
+  return { transition, sync, comment, saveDraft, savePreproduction, resetDemo, savePublication, saveWireframe, logAiRun, recordAudit, registerException, recordResolution };
 }

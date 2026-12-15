@@ -1,0 +1,102 @@
+.mock {
+  width: 100%;
+  min-width: 0;
+  max-width: 340px;
+  justify-self: center;
+  align-self: start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 10px;
+  background: var(--av-bg-raised);
+  color: var(--av-text);
+  border: 1px solid var(--av-border);
+  border-radius: var(--av-radius-card);
+  font-size: 13px;
+  line-height: 1.35;
+  container-type: inline-size;
+}
+.mock > header, .mock a, .mock button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.mock > header { padding: 1px 4px; }
+.mock > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mock > header small { flex-shrink: 0; margin-left: auto; color: var(--av-text-muted); font-size: 12px; }
+.mock a { color: var(--av-link); font-size: 12px; }
+.mock button {
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: var(--av-radius-control);
+  min-height: 32px;
+  min-width: 0;
+  font: inherit;
+  font-weight: 500;
+  padding: 4px;
+}
+.mock button:enabled:hover { background: var(--av-accent-soft); }
+.mock button:disabled { opacity: .45; cursor: default; }
+
+.canvas {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background: var(--av-bg);
+  border-radius: var(--av-radius-control);
+  overflow: hidden;
+}
+.canvas[data-aspect="9:16"] { aspect-ratio: 9 / 16; max-width: 220px; margin: auto; }
+.canvas img, .canvas video, .strip img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.canvas > img, .canvas > video, .wire { position: absolute; inset: 0; }
+.canvas > video { background: #121212; }
+.wire {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4%;
+  padding: 7%;
+  background: var(--av-bg);
+  overflow-wrap: anywhere;
+}
+.visual {
+  position: relative;
+  min-height: 32%;
+  flex: 1;
+  background: repeating-linear-gradient(-45deg, transparent, transparent 8px, var(--av-border) 9px, transparent 10px) var(--av-bg-sunken);
+  border: 1px dashed var(--av-border-strong);
+  border-radius: var(--av-radius-control);
+  color: var(--av-text-muted);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.visual img { position: absolute; inset: 0; object-fit: cover; }
+.visual span { position: absolute; bottom: 8px; padding: 2px 7px; background: var(--av-bg-raised); font-size: 11px; }
+.wire strong, .wire > span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.wire strong { font-size: clamp(15px, 7.5cqi, 22px); line-height: 1.12; letter-spacing: -.025em; -webkit-line-clamp: 3; }
+.wire > span { color: var(--av-text-muted); font-size: clamp(12px, 5.3cqi, 15px); -webkit-line-clamp: 4; }
+.wire > span:empty { display: none; }
+.counter { pointer-events: none; position: absolute; top: 8px; right: 8px; padding: 4px 9px; background: rgb(20 20 24 / 76%); color: white; border-radius: var(--av-radius-pill); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.nav, .tools { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 6px; }
+.strip { display: flex; gap: 5px; position: relative; overflow-x: auto; scrollbar-width: thin; }
+.strip button { flex: 0 0 34px; padding: 2px; height: 40px; border-color: var(--av-border); font-size: 12px; }
+.strip button[aria-pressed="true"] { border-color: var(--av-accent); box-shadow: inset 0 0 0 1px var(--av-accent); }
+.strip button:focus-visible { outline-offset: -3px; }
+.strip img { object-fit: cover; }
+.strip span { display: grid; place-items: center; width: 100%; height: 100%; background: var(--av-bg-sunken); }
+
+.tools { display: flex; }
+.switch { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2px; flex: 1; padding: 2px; background: var(--av-bg-sunken); border-radius: var(--av-radius-control); }
+.switch button { font-size: 12px; min-height: 29px; padding: 4px 1px; }
+.switch button[aria-pressed="true"] { background: var(--av-bg-raised); box-shadow: var(--av-shadow-card); font-weight: 600; }
+.tools > button { width: 33px; }
+.mock .upload, .tools > button { border-color: var(--av-border); }
+.mock .upload { min-height: 36px; }
+.note, .error { color: var(--av-text-muted); text-align: center; font-size: 12px; }
+.error { color: var(--av-error); }

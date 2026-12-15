@@ -1,4 +1,5 @@
 import type { ModuleRecord } from "../modules/types";
+import { channelCopy, pieceChannels, pieceFormats } from "../modules/content-channels";
 import { clientRequests, CLIENT_REQUEST_TYPES } from "../modules/content-workflow";
 
 export type PortalComment = {
@@ -25,6 +26,7 @@ export type PortalContent = {
   requestedMaterial: string;
   requests: PortalRequest[];
   copy: string;
+  variants?: { channel: string; format: string; copy: string }[];
   cta: string;
   demo: boolean;
   channel: string;
@@ -83,6 +85,9 @@ export function projectPortalContent(record: ModuleRecord, clientSlug: string, a
   if (!visibleStates.has(v.estado) && !sharedBefore && !v.clientSnapshot) return null;
   const final = ["Aprobación final del cliente", "Aprobado", "Programado", "Programada", "Publicada", "En aprobación"].includes(v.estado);
   const publicValues = portalSharedValues(record);
+  // Solo las redes de la versión compartida, nunca textos de trabajo de otras redes.
+  const channels = pieceChannels(publicValues);
+  const formats = pieceFormats(publicValues);
   const review = v.estado === "Revisión preliminar del cliente" ? "preliminary"
     : ["Aprobación final del cliente", "En aprobación"].includes(v.estado) ? "final"
     : v.estado === "Información del cliente" ? "information" : null;
@@ -100,7 +105,8 @@ export function projectPortalContent(record: ModuleRecord, clientSlug: string, a
   return {
     id: record.id, scheduleNote, title: publicValues.titulo || "Contenido sin título", axis,
     idea: publicValues.idea || "", description: publicValues.bajada || "", objective: publicValues.objetivo || "",
-    requestedMaterial: publicValues.necesitaCliente || "", requests, copy: publicValues.copy || "", cta: publicValues.cta || "", demo: record.source === "demo", channel: publicValues.canal || "",
+    requestedMaterial: publicValues.necesitaCliente || "", requests, copy: channelCopy(publicValues, channels[0] || ""), cta: publicValues.cta || "", demo: record.source === "demo", channel: publicValues.canal || "",
+    ...(channels.length > 1 ? { variants: channels.map((channel) => ({ channel, format: formats[channel] || "", copy: channelCopy(publicValues, channel) })) } : {}),
     format: publicValues.formato || "", date: final ? v.fecha || publicValues.fecha || "" : publicValues.fecha || "", time: final ? v.hora || publicValues.hora || "" : publicValues.hora || "",
     reference: portalSafeUrl(publicValues.referencia), artwork: final || v.clientSnapshot ? portalSafeUrl(publicValues.archivoDiseno) : undefined,
     version: final || v.clientSnapshot ? publicValues.version || "" : "", status, pending: review !== null, review,

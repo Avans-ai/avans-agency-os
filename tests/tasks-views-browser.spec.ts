@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 /* Tareas: tres niveles de visualización sobre el mismo store (módulo, cliente e Inicio),
  * cadena por etapa sin duplicados, agrupación por responsable con filtros, creación manual,
  * permisos de solo lectura, aislamiento ACA/EPSA, persistencia y sin desborde horizontal. */
@@ -55,8 +56,11 @@ async function setRole(page: Page, label: string) {
 /** Ficha del contenido: la línea de validación con las acciones de la etapa vigente. */
 const detailOf = (page: Page) => page.getByRole("complementary", { name: "Validación" });
 async function act(detail: Locator, action: string, next: string, note?: string) {
+  await openCurrentStage(detail);
   if (note) await detail.getByLabel("Nota o comentario").fill(note);
   await detail.getByRole("button", { name: action, exact: true }).click();
+  await expect(detail.locator('li[aria-current="step"]')).toContainText(next);
+  await openCurrentStage(detail);
   await expect(detail.getByText(next, { exact: true }).first()).toBeVisible();
 }
 async function noOverflow(page: Page, name: string) {

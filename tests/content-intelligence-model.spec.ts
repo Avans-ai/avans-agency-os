@@ -5,6 +5,8 @@ import { decideLearning, EMPTY_GUIDELINES, effectiveGuidelines, stageAssignments
 import { baseWireframe, cleanWireframe } from "../app/v2/os/modules/content-wireframe";
 import { contentTaskOwner, stageIdForState, stageOwnersOf } from "../app/v2/os/modules/content-workflow";
 import { validateContentAiRequest } from "../lib/content-ai/request";
+import { buildContentPrompt } from "../lib/content-ai/prompts";
+import { projectPortalContent } from "../app/v2/os/portal/portal-model";
 import type { ModuleRecord } from "../app/v2/os/modules/types";
 
 const GUIDE: AuditGuidelines = { forbiddenWords: ["gratis"], avoidExpressions: ["lo mejor del mercado"], allowedWords: ["socios"], writingRules: [], fichaAvoid: [], fichaUse: [], donts: [] };
@@ -15,7 +17,7 @@ test("canales: formatos dinámicos, multicanal, incompatibles y nombres anterior
   expect(compatibleFormats("Facebook")).toEqual(["Publicación", "Carrusel", "Reel"]);
   expect(compatibleFormats("LinkedIn")).toEqual(["Publicación", "Carrusel", "Video"]);
   expect(compatibleFormats("TikTok")).toEqual(["Video"]);
-  expect(compatibleFormats("YouTube")).toEqual([]);
+  expect(compatibleFormats("YouTube")).toEqual(["Video", "Video corto"]);
   expect(channelProblems([], {})[0].kind).toBe("none");
   expect(channelProblems(["TikTok"], { TikTok: "Carrusel" })[0].kind).toBe("incompatible");
   expect(channelProblems(["Instagram", "LinkedIn"], { Instagram: "Reel" })).toEqual([expect.objectContaining({ channel: "LinkedIn", kind: "missing" })]);
@@ -54,6 +56,39 @@ test("revisión: crítico bloquea, excepción solo PM/admin con contenido vigent
   expect(actionNeedsAudit("submit", false)).toBe(true);
   expect(actionNeedsAudit("approve-preliminary", false)).toBe(false);
   expect(actionNeedsAudit("resubmit", true)).toBe(false);
+});
+
+test("copy por red: revisa variantes activas, deduplica observaciones y conserva revisiones anteriores", () => {
+  const values = piece({ ...channelValues(["Facebook", "Instagram", "LinkedIn"], { Facebook: "Publicación", Instagram: "Carrusel", LinkedIn: "Video" }), copy: "socios ".repeat(340) });
+  const same = { ...values, copysPorCanal: JSON.stringify({ Instagram: values.copy, TikTok: "gratis" }) };
+  expect(contentHash(same)).toBe(contentHash(values));
+  const variant = { ...values, copysPorCanal: JSON.stringify({ Instagram: "Todo gratis", LinkedIn: "Todo gratis" }) };
+  expect(contentHash(variant)).not.toBe(contentHash(values));
+  const result = runRuleAudit({ values: variant, guidelines: GUIDE, peers: [] });
+  const critical = result.findings.filter((item) => item.severity === "critical");
+  // Solo Instagram y LinkedIn usan el término. Facebook admite el texto largo.
+  expect(critical).toHaveLength(1);
+  expect(critical[0].element).toMatch(/gratis.*Instagram.*LinkedIn/);
+  expect(result.compliances).not.toContain("No usa palabras prohibidas.");
+  const missing = runRuleAudit({ values: { ...variant, idea: "", copysPorCanal: JSON.stringify({ Instagram: "", LinkedIn: "socios" }) }, guidelines: GUIDE, peers: [] });
+  expect(missing.findings.filter((item) => item.field === "idea")).toHaveLength(1);
+  expect(missing.findings.some((item) => item.field === "copy" && item.severity === "critical" && item.element.includes("Instagram"))).toBe(true);
+  expect(new Set(missing.findings.map((item) => item.id)).size).toBe(missing.findings.length);
+});
+
+test("portal: el cliente solo ve textos y formatos por red de la propuesta compartida", () => {
+  const shared = piece({ ...channelValues(["Instagram", "Facebook"], { Instagram: "Carrusel", Facebook: "Reel" }), copysPorCanal: JSON.stringify({ Facebook: "Texto compartido", TikTok: "Oculto" }) });
+  const record: ModuleRecord = {
+    id: "P", client: "aca", module: "contenidos", collection: "piezas", source: "manual", user: "x", createdAt: "t", updatedAt: "t", history: [],
+    values: { ...shared, estado: "Ajustes", clientSnapshot: JSON.stringify(shared), copysPorCanal: JSON.stringify({ Facebook: "Borrador interno" }) },
+  };
+  const portal = projectPortalContent(record, "aca");
+  expect(portal?.variants).toEqual([
+    { channel: "Instagram", format: "Carrusel", copy: shared.copy },
+    { channel: "Facebook", format: "Reel", copy: "Texto compartido" },
+  ]);
+  expect(JSON.stringify(portal)).not.toMatch(/Borrador interno|Oculto/);
+  expect(projectPortalContent(record, "epsa")).toBeNull();
 });
 
 test("revisión: detecta repetición con otro contenido y canal o formato incompatible", () => {
@@ -115,6 +150,10 @@ test("IA: el pedido se valida y no admite contexto de otro cliente", () => {
     peers: [{ clientSlug: "epsa", id: "P1", title: "Mismo", copy: "Copy" }, { clientSlug: "epsa", id: "P2", title: "Otro", copy: "Otro copy" }],
   };
   const ok = validateContentAiRequest("improve", body);
+  const variants = { ...body.piece, channels: Object.keys(CHANNEL_FORMATS), copies: { Facebook: "Versión para Facebook" } };
+  const audit = validateContentAiRequest("audit", { ...body, piece: variants });
+  expect(buildContentPrompt("audit", audit.input).user).toContain("Versión para Facebook");
+  expect(() => validateContentAiRequest("audit", { ...body, piece: { ...body.piece, copies: variants.copies } })).toThrow();
   expect(ok.input.peers.map((item) => item.id)).toEqual(["P2"]);
   expect(() => validateContentAiRequest("improve", { ...body, peers: [{ clientSlug: "aca", id: "X", title: "Ajeno", copy: "Ajeno" }] })).toThrow(/otro cliente|cliente/i);
   expect(() => validateContentAiRequest("improve", { ...body, guidelines: { ...body.guidelines, clientSlug: "aca" } })).toThrow();

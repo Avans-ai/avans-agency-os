@@ -9,8 +9,8 @@ import { previewActor } from "../preview-roles";
 import { useUnsavedChanges } from "../navigation/back";
 import { buttonClass } from "../ui";
 import s from "../os.module.css";
-import { SHAPE_LABEL, formatShape } from "./content-channels";
-import { baseWireframe, readWireframe, type Wireframe, type WireframeFrame } from "./content-wireframe";
+import { SHAPE_LABEL, channelCopy, formatShape } from "./content-channels";
+import { baseWireframe, wireframeFor, type Wireframe, type WireframeFrame } from "./content-wireframe";
 import type { ModuleRecord } from "./types";
 import type { AiRunEntry } from "./use-content-operations";
 import type { ContentGuidelinesApi } from "./use-content-guidelines";
@@ -19,28 +19,30 @@ import o from "./content-ops.module.css";
 
 const KIND_LABEL: Record<WireframeFrame["kind"], string> = { imagen: "Imagen", lamina: "Lámina", pantalla: "Pantalla", escena: "Escena" };
 
-export function WireframeEditor({ record, channels, formats, editable, guidelines, ai, onSave, onLog }: {
-  record: ModuleRecord; channels: string[]; formats: Record<string, string>; editable: boolean; guidelines: ContentGuidelinesApi;
+export function WireframeEditor({ record, preferred, channels, formats, editable, guidelines, ai, onSave, onLog }: {
+  record: ModuleRecord; preferred: string; channels: string[]; formats: Record<string, string>; editable: boolean; guidelines: ContentGuidelinesApi;
   ai: ReturnType<typeof useContentAi>; onSave: (wireframe: Wireframe, entry?: AiRunEntry) => unknown; onLog: (entry: AiRunEntry) => unknown;
 }) {
   const { role } = useOsStore();
-  const saved = readWireframe(record.values.wireframe);
   const withFormat = channels.filter((channel) => formats[channel]);
-  const [channel, setChannel] = useState(saved && withFormat.includes(saved.channel) ? saved.channel : withFormat[0] || "");
+  const [selection, setChannel] = useState<{ parent: string; name: string } | null>(null);
+  const target = selection?.parent === preferred ? selection.name : preferred;
   const [draft, setDraft] = useState<Wireframe | null>(null);
   const [aiEntry, setAiEntry] = useState<AiRunEntry | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useUnsavedChanges(`content-wireframe:${record.id}`, Boolean(draft));
-  const shown = draft || saved;
+  const channel = draft?.channel || (withFormat.includes(target) ? target : withFormat[0] || "");
   const format = formats[channel] || "";
+  const saved = wireframeFor(record.values, channel, format);
+  const shown = draft || saved;
   const aiReady = Boolean(ai.status?.configured);
 
   function generateBase() {
     if (!channel || !format) { setError("Elegí un canal con formato."); return; }
     setError("");
     setAiEntry(undefined);
-    setDraft(baseWireframe({ values: record.values, channel, format, visual: { photoStyle: guidelines.values.photoStyle, designCriteria: guidelines.values.designCriteria }, at: new Date().toISOString(), by: previewActor(role) }));
+    setDraft(baseWireframe({ values: { ...record.values, copy: channelCopy(record.values, channel) }, channel, format, visual: { photoStyle: guidelines.values.photoStyle, designCriteria: guidelines.values.designCriteria }, at: new Date().toISOString(), by: previewActor(role) }));
   }
   async function generateAi() {
     if (!channel || !format) { setError("Elegí un canal con formato."); return; }
@@ -65,6 +67,7 @@ export function WireframeEditor({ record, channels, formats, editable, guideline
   }
   function save() {
     if (!draft) return;
+    if (formats[draft.channel] !== draft.format || !channels.includes(draft.channel)) { setError("Se modificó el formato. Restauralo o descartá esta estructura."); return; }
     // Un wireframe de IA editado a mano conserva el registro de la IA que lo originó.
     if (onSave(draft, aiEntry)) { setDraft(null); setAiEntry(undefined); }
   }
@@ -72,7 +75,7 @@ export function WireframeEditor({ record, channels, formats, editable, guideline
   return <section className={o.card} aria-labelledby={`wireframe-${record.id}`}>
     <header className={o.cardHead}>
       <div><h3 id={`wireframe-${record.id}`}>Wireframe preliminar</h3><p className={o.muted}>Estructura para Diseño, no es el diseño final. Usa la identidad visual de Lineamientos.</p></div>
-      {withFormat.length > 1 ? <label className={o.inlineField}><span>Canal</span><select className={s.input} value={channel} onChange={(event) => { setChannel(event.target.value); setDraft(null); }}>{withFormat.map((item) => <option key={item} value={item}>{item} · {formats[item]}</option>)}</select></label> : null}
+      {withFormat.length > 1 ? <label className={o.inlineField}><span>Canal</span><select className={s.input} value={channel} disabled={Boolean(draft) || busy} onChange={(event) => setChannel({ parent: preferred, name: event.target.value })}>{withFormat.map((item) => <option key={item} value={item}>{item} · {formats[item]}</option>)}</select></label> : null}
     </header>
     {error ? <p role="alert" className={s.fieldError}>{error}</p> : null}
     {shown ? <>

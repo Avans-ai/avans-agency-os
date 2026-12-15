@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useKnowledge } from "../knowledge/use-knowledge";
 import type { OsClient } from "../os-data";
 import { buildAuditRun, runRuleAudit, type AuditAiInfo, type AuditFinding, type AuditRun } from "./content-audit";
-import { pieceChannels, pieceFormats } from "./content-channels";
+import { channelCopy, pieceChannels, pieceFormats } from "./content-channels";
 import { contentState, contentVersionLabel } from "./content-workflow";
 import type { ModuleRecord } from "./types";
 import type { ContentGuidelinesApi } from "./use-content-guidelines";
@@ -48,12 +48,23 @@ export function useContentAi(client: OsClient, guidelines: ContentGuidelinesApi,
 
   const request = useCallback((record: ModuleRecord, options: AiOptions = {}) => {
     const v = record.values;
+    // En el editor, trabajar sobre la red elegida. La auditoría recibe todas las variantes activas.
+    const channels = options.channel ? [options.channel] : pieceChannels(v);
+    const formats = pieceFormats(v);
+    const copy = options.channel ? channelCopy(v, options.channel) : (v.copy || "");
+    const copies = !options.channel && v.copysPorCanal
+      ? Object.fromEntries(channels.map((channel) => [channel, channelCopy(v, channel)])) : undefined;
     const axis = refs.axes.find((item) => item.id === v.eje);
     const documents = (k.sources || []).filter((source) => source.clientSlug === client.slug && !source.demo && source.status !== "failed")
       .slice(0, 12).map((source) => ({ clientSlug: client.slug, title: source.title.slice(0, 200), summary: (source.notes || source.rawText || "").replace(/\s+/g, " ").slice(0, 600) }));
     return {
       clientSlug: client.slug, clientName: client.name,
-      piece: { id: record.id, clientSlug: record.client, title: v.titulo || "", axis: axis?.values.nombre || "", idea: (v.idea || "").slice(0, 1500), copy: (v.copy || "").slice(0, 5000), channels: pieceChannels(v), formats: pieceFormats(v), reference: v.referencia || "", state: contentState(record), version: contentVersionLabel(record) },
+      piece: {
+        id: record.id, clientSlug: record.client, title: v.titulo || "", axis: axis?.values.nombre || "",
+        idea: (v.idea || "").slice(0, 1500), copy, copies, channels,
+        formats: options.channel ? { [options.channel]: options.format || formats[options.channel] || "" } : formats,
+        reference: v.referencia || "", state: contentState(record), version: contentVersionLabel(record),
+      },
       guidelines: { clientSlug: client.slug, revision: guidelines.doc.revision, values: Object.fromEntries(Object.entries(guidelines.values).filter(([, value]) => value).map(([key, value]) => [key, value.slice(0, 4000)])) },
       glossary: { use: guidelines.glossary.use.slice(0, 80), avoid: guidelines.glossary.avoid.slice(0, 80) },
       donts: guidelines.audit.donts.slice(0, 40).map((item) => ({ text: item.text.slice(0, 400), examples: (item.examples || "").slice(0, 400) })),

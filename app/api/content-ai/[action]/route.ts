@@ -37,7 +37,7 @@ async function clientScope(ctx: AuthContext, slug: string) {
 
 function ruleValues(input: ContentAiRequest) {
   const piece = input.piece;
-  return { titulo: piece.title, eje: piece.axis, idea: piece.idea, copy: piece.copy, canales: JSON.stringify(piece.channels), formatos: JSON.stringify(piece.formats), canal: piece.channels[0] || "", formato: piece.formats[piece.channels[0] || ""] || "", referencia: piece.reference || "" };
+  return { titulo: piece.title, eje: piece.axis, idea: piece.idea, copy: piece.copy, copysPorCanal: piece.copies ? JSON.stringify(piece.copies) : "", canales: JSON.stringify(piece.channels), formatos: JSON.stringify(piece.formats), canal: piece.channels[0] || "", formato: piece.formats[piece.channels[0] || ""] || "", referencia: piece.reference || "" };
 }
 function ruleAudit(input: ContentAiRequest) {
   const values = input.guidelines.values;

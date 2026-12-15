@@ -191,7 +191,7 @@ export function addContentComment(record: ModuleRecord, input: Omit<ContentComme
 }
 
 export const CONTENT_FIELD_LABELS: Record<string, string> = {
-  titulo: "título", eje: "eje", plan: "plan", idea: "idea", bajada: "bajada", objetivo: "objetivo", mensaje: "mensaje", cta: "CTA", copy: "copy", canal: "canal", formato: "formato", canales: "canales", formatos: "formatos", wireframe: "wireframe", fecha: "fecha", hora: "horario", referencia: "referencia", referencias: "referencias", materialNecesario: "material necesario", necesitaCliente: "pedidos al cliente", clientRequests: "pedidos al cliente", responsable: "responsable",
+  titulo: "título", eje: "eje", plan: "plan", idea: "idea", bajada: "bajada", objetivo: "objetivo", mensaje: "mensaje", cta: "CTA", copy: "copy", copysPorCanal: "copy por canal", canal: "canal", formato: "formato", canales: "canales", formatos: "formatos", wireframe: "wireframe", fecha: "fecha", hora: "horario", referencia: "referencia", referencias: "referencias", materialNecesario: "material necesario", necesitaCliente: "pedidos al cliente", clientRequests: "pedidos al cliente", responsable: "responsable",
   preCopyFinal: "copy definitivo", preIndicaciones: "indicaciones de diseño", preDimensiones: "dimensiones", preWireframe: "wireframe", preGuion: "guion", preReferencias: "referencias visuales", preMaterial: "material fotográfico", preRecursos: "recursos", fechaEntregaDiseno: "entrega del diseño",
 };
 /** Registra qué cambió entre dos versiones y, si el contenido estaba en ajustes, quién lo pidió. */
@@ -205,7 +205,7 @@ export function recordContentChange(before: ModuleRecord, values: Record<string,
 }
 
 export type ContentActionContext = { actor: string; role: ContentRole; comment?: string; at?: string; taskId?: string; responsible?: string; patch?: Record<string, string> };
-const PUBLIC_FIELDS = ["titulo", "eje", "idea", "bajada", "objetivo", "necesitaCliente", "clientRequests", "copy", "cta", "canal", "formato", "canales", "formatos", "wireframe", "fecha", "hora", "referencia"];
+const PUBLIC_FIELDS = ["titulo", "eje", "idea", "bajada", "objetivo", "necesitaCliente", "clientRequests", "copy", "copysPorCanal", "cta", "canal", "formato", "canales", "formatos", "wireframe", "fecha", "hora", "referencia"];
 export function applyContentAction(record: ModuleRecord, action: ContentAction, context: ContentActionContext): ModuleRecord {
   if (record.module !== "contenidos" || record.collection !== "piezas") throw new Error("El registro no es un contenido.");
   if (!getContentActions(record, context.role).some((option) => option.id === action)) throw new Error("La acción no está disponible para este estado y rol.");

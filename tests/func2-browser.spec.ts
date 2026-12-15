@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { osClients } from "../app/v2/os/os-data";
@@ -146,12 +147,14 @@ test("Ficha glossary feeds the smart review: an avoided word is a critical findi
 
   // «barata» no es «barato»: la comparación es por término exacto, así que se envía.
   await page.goto("/v2/clientes/epsa/contenido?pieza=QA-GUIDE-SUBMIT");
+  await openCurrentStage(timeline);
   await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect.poll(async () => (await stored("QA-GUIDE-SUBMIT")).values.estado).toBe("Revisión interna de producción");
   await expect(review).toContainText("«confianza»");
 
   // «barato» en título y copy: crítico, con su fuente; el envío queda bloqueado.
   await page.goto("/v2/clientes/epsa/contenido?pieza=QA-GUIDE-SUBMIT-2");
+  await openCurrentStage(timeline);
   await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   const critical = review.locator('li[data-severity="critical"]');
   await expect(critical).toHaveCount(2);
@@ -161,11 +164,12 @@ test("Ficha glossary feeds the smart review: an avoided word is a critical findi
 
   // Corrección manual del copy y del título: la nueva revisión ya no bloquea por el copy.
   await page.getByLabel("Copy del contenido").fill("Precio conveniente con la confianza de siempre");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
   await page.getByRole("button", { name: "Editar datos" }).click();
   const edit = page.getByRole("dialog", { name: "Editar contenido" });
   await edit.getByLabel("Título *").fill("QA Envío conveniente");
   await edit.getByRole("button", { name: "Guardar cambios" }).click();
+  await openCurrentStage(timeline);
   await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect.poll(async () => (await stored("QA-GUIDE-SUBMIT-2")).values.estado).toBe("Revisión interna de producción");
   const sent = await stored("QA-GUIDE-SUBMIT-2");

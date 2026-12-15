@@ -9,6 +9,8 @@ import { AvansWordmark } from "../brand";
 import { getProfileFile, putProfileFile, removeProfileFile } from "../knowledge/profile-files";
 import { useLocalStorageState } from "../local-persistence";
 import { AvPortalSection } from "../modules/av-portal";
+import { CONTENT_CHANNELS } from "../modules/content-channels";
+import { ChannelLogo } from "../modules/channel-logo";
 import { CONTENT_DEMO_LABEL } from "../modules/content-demo";
 import { contentThumbnail } from "../modules/content-design";
 import { getContentActions, type ContentAction } from "../modules/content-workflow";
@@ -24,12 +26,16 @@ import s from "./portal.module.css";
 import { PortalAdsSection } from "../modules/paid-portal";
 
 const collections = ["piezas", "ejes"];
-const channels = ["Instagram", "Facebook", "LinkedIn", "TikTok", "YouTube", "Newsletter", "Blog"];
 const weekday = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 type Item = PortalContent & { thumb: string };
 function dateKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; }
 function Mini({ item, large = false }: { item: Item; large?: boolean }) {
-  return <span className={s.thumb} data-large={large || undefined} aria-hidden="true">{item.thumb ? <img src={item.thumb} alt="" /> : <b>{(item.channel || item.title).slice(0, 2).toUpperCase()}</b>}</span>;
+  return <span className={s.thumb} data-large={large || undefined} aria-hidden="true">{item.thumb ? <img src={item.thumb} alt="" /> : <ChannelLogo channel={item.channel} size={large ? 28 : 18} decorative />}</span>;
+}
+
+function ChannelSummary({ item }: { item: Item }) {
+  if (!item.variants) return <>{item.channel || "Canal a definir"} · {item.format || "Propuesta"}</>;
+  return <>{item.variants.map((variant) => <ChannelLogo key={variant.channel} channel={variant.channel} size={16} />)} · {item.variants.length} canales</>;
 }
 
 function PortalCalendar({ items, onOpen }: { items: Item[]; onOpen: (id: string) => void }) {
@@ -37,7 +43,7 @@ function PortalCalendar({ items, onOpen }: { items: Item[]; onOpen: (id: string)
   const [mode, setMode] = useState<"month" | "week" | "day">("month");
   const [channel, setChannel] = useState("");
   const days = portalCalendarDays(anchor, mode);
-  const filtered = items.filter((item) => !channel || item.channel === channel);
+  const filtered = items.filter((item) => !channel || item.channel === channel || item.variants?.some((variant) => variant.channel === channel));
   const title = new Date(`${anchor}T12:00:00`).toLocaleDateString("es-AR", mode === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" });
   function move(direction: number) {
     const date = new Date(`${anchor}T12:00:00`);
@@ -48,7 +54,7 @@ function PortalCalendar({ items, onOpen }: { items: Item[]; onOpen: (id: string)
   return <section className={s.calendarSection} aria-label="Calendario de publicaciones">
     <div className={s.tools}>
       <div className={s.range}><button type="button" aria-label="Período anterior" onClick={() => move(-1)}>‹</button><h2>{title}</h2><button type="button" aria-label="Período siguiente" onClick={() => move(1)}>›</button></div>
-      <label>Canal<select aria-label="Canal" value={channel} onChange={(event) => setChannel(event.target.value)}><option value="">Todos los canales</option>{Array.from(new Set([...channels, ...items.map((item) => item.channel).filter(Boolean)])).map((name) => <option key={name}>{name}</option>)}</select></label>
+      <label>Canal<select aria-label="Canal" value={channel} onChange={(event) => setChannel(event.target.value)}><option value="">Todos los canales</option>{Array.from(new Set([...CONTENT_CHANNELS, ...items.flatMap((item) => item.variants?.map((variant) => variant.channel) ?? [item.channel]).filter(Boolean)])).map((name) => <option key={name}>{name}</option>)}</select></label>
       <div className={s.segmented} role="group" aria-label="Vista del calendario">{([['month', 'Mes'], ['week', 'Semana'], ['day', 'Día']] as const).map(([value, label]) => <button type="button" aria-pressed={mode === value} key={value} onClick={() => setMode(value)}>{label}</button>)}</div>
     </div>
     <div className={s.calendarScroll}>
@@ -56,7 +62,7 @@ function PortalCalendar({ items, onOpen }: { items: Item[]; onOpen: (id: string)
         {mode !== "day" && weekday.map((name) => <div className={s.dayName} key={name}>{name}</div>)}
         {days.map((day) => { const list = filtered.filter((item) => item.date === day).sort((a, b) => a.time.localeCompare(b.time)); return <section className={s.day} key={day} data-outside={mode === "month" && day.slice(0, 7) !== anchor.slice(0, 7)} data-empty={!list.length} aria-label={portalDate(day)}>
           <h3>{mode === "day" ? portalDate(day) : Number(day.slice(-2))}<span className={s.mobileDay}> · {portalDate(day)}</span></h3>
-          {list.map((item) => <button type="button" className={s.calendarItem} key={item.id} onClick={() => onOpen(item.id)} data-pending={item.pending}><Mini item={item} large={mode === "day"} /><span><small>{item.time || "Horario a confirmar"} · {item.channel}</small><strong>{item.title}</strong><span>{item.status}{item.axis ? ` · ${item.axis}` : ""}</span></span></button>)}
+          {list.map((item) => <button type="button" className={s.calendarItem} key={item.id} onClick={() => onOpen(item.id)} data-pending={item.pending}><Mini item={item} large={mode === "day"} /><span><small>{item.time || "Horario a confirmar"} · {item.variants?.map((variant) => <ChannelLogo key={variant.channel} channel={variant.channel} size={16} />) ?? <>{item.thumb && <ChannelLogo channel={item.channel} size={16} decorative />} {item.channel}</>}</small><strong>{item.title}</strong><span>{item.status}{item.axis ? ` · ${item.axis}` : ""}</span></span></button>)}
           {mode === "day" && !list.length && <p>Sin publicaciones para este día.</p>}
         </section>; })}
       </div>
@@ -68,7 +74,7 @@ function PortalCalendar({ items, onOpen }: { items: Item[]; onOpen: (id: string)
 function ContentCard({ item, onOpen }: { item: Item; onOpen: (id: string) => void }) {
   const pendingRequests = item.requests.filter((request) => request.status === "Pendiente").length;
   return <article className={s.card} data-pending={item.pending}>
-    <div className={s.cardTop}><span>{item.channel || "Canal a definir"} · {item.format || "Propuesta"}</span><span className={s.status}>{item.status}</span></div>
+    <div className={s.cardTop}><span><ChannelSummary item={item} /></span><span className={s.status}>{item.status}</span></div>
     <div className={s.cardBody}>{item.thumb ? <Mini item={item} /> : null}<div><h2>{item.title}</h2><p>{item.description || item.idea || item.copy || "Abrí el contenido para revisar la propuesta."}</p></div></div>
     {pendingRequests ? <p className={s.requestHint}>{pendingRequests} {pendingRequests === 1 ? "pedido" : "pedidos"} de material o información</p> : null}
     <div className={s.cardBottom}><span>{portalDate(item.date)}{item.time ? ` · ${item.time}` : ""}{item.axis ? ` · ${item.axis}` : ""}</span><button type="button" className={buttonClass(item.pending ? "primary" : "secondary", true)} onClick={() => onOpen(item.id)}>{item.pending ? "Revisar" : "Ver contenido"}<span className={s.srOnly}> {item.title}</span></button></div>
@@ -129,14 +135,18 @@ function ReviewPanel({ client, record, item, onClose }: { client: OsClient; reco
   const artworkImage = item.artwork && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(item.artwork) ? item.artwork : item.artwork ? item.thumb : "";
   return <OSSidePanel label={`Revisar ${item.title}`} heading={<h2>{item.title}</h2>} wide onClose={onClose} persistentFooter footer={<div className={s.actions}>{actions.map((action) => <button type="button" key={action.id} className={buttonClass(action.id === "request-changes" ? "secondary" : "primary")} disabled={busy} onClick={() => act(action.id)}>{action.label}</button>)}<button type="button" className={buttonClass("ghost")} onClick={onClose}>Cerrar</button></div>}>
     <div className={s.review}>
-      <div className={s.reviewMeta}><span className={s.status}>{item.status}</span><span>{item.channel} · {item.format}</span><span title={item.scheduleNote}>{portalDate(item.date)}{item.time && ` · ${item.time}`}</span>{item.demo ? <span className={s.demoTag}>Demo</span> : null}</div>
+      <div className={s.reviewMeta}><span className={s.status}>{item.status}</span><span><ChannelSummary item={item} /></span><span title={item.scheduleNote}>{portalDate(item.date)}{item.time && ` · ${item.time}`}</span>{item.demo ? <span className={s.demoTag}>Demo</span> : null}</div>
       {item.date ? <p className={s.note}>{item.scheduleNote}</p> : null}
       {item.review === "preliminary" && <p className={s.callout}>Revisá todo junto en una sola instancia: idea, título, bajada, copy, formato y lo que necesitamos de vos. Esta aprobación permite avanzar con el diseño.</p>}
       {item.review === "final" && <p className={s.callout}>Revisá el diseño y el copy final. Cuando los apruebes, podremos programar la publicación.</p>}
       {item.review === "information" && <p className={s.callout}>Completá la información solicitada para que podamos seguir con este contenido.</p>}
       {item.artwork && <div className={s.artwork}>{artworkImage && <img src={artworkImage} alt={`Diseño de ${item.title}`} />}<a href={item.artwork} target="_blank" rel="noreferrer">Abrir pieza final {item.version}</a></div>}
       <dl className={s.fields}>
-        {([['Eje temático', item.axis], ['Idea', item.idea], ['Bajada', item.description], ['Objetivo', item.objective], ['Copy', item.copy], ['CTA', item.cta]] as const).filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        {([['Eje temático', item.axis], ['Idea', item.idea], ['Bajada', item.description], ['Objetivo', item.objective], ['Copy', item.variants ? "" : item.copy], ['CTA', item.cta]] as const).filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        {item.variants?.map((variant) => <div key={variant.channel}>
+          <dt><ChannelLogo channel={variant.channel} size={16} decorative /> {variant.channel} · {variant.format || "Formato a definir"}</dt>
+          <dd>{variant.copy || "Sin copy"}</dd>
+        </div>)}
         {item.reference && <div><dt>Referencia</dt><dd><a href={item.reference} target="_blank" rel="noreferrer">Abrir referencia</a></dd></div>}
       </dl>
       {item.requests.length ? <section className={s.requests} aria-label="Qué necesitamos de vos"><h3>Qué necesitamos de vos</h3><ul>{item.requests.map((request) => <li key={request.id} data-status={request.status}><b>{request.type}</b><span>{request.detail}</span><em>{request.status === "Recibido" ? `Recibido${request.attachmentName ? ` · ${request.attachmentName}` : ""}` : "Pendiente"}</em></li>)}</ul></section> : null}

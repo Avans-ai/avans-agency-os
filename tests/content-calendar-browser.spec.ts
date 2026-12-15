@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 
 /* Calendario de contenidos como pantalla principal y ficha a ancho completo: aprobaciones atadas
@@ -15,6 +16,7 @@ const timeline = (page: Page) => page.getByRole("complementary", { name: "Valida
 const current = (page: Page) => timeline(page).locator('li[aria-current="step"]');
 /** Ejecuta una acción de la etapa vigente y espera el estado siguiente. */
 async function act(page: Page, action: string, next: string, note?: string) {
+  await openCurrentStage(timeline(page));
   if (note) await current(page).getByLabel("Nota o comentario").fill(note);
   await current(page).getByRole("button", { name: action, exact: true }).click();
   // Programado cierra todas las etapas: el estado se lee en el encabezado de la ficha.
@@ -47,14 +49,17 @@ test("una pieza recorre el proceso desde el calendario: ajustes, aprobaciones po
   const created = pieces.find((item: { values: { titulo: string } }) => item.values.titulo === title);
   expect(created.values).toMatchObject({ fecha: "2026-12-09", hora: "10:00", estado: "Borrador" });
   const id = created.id;
+  const progress = timeline(page).getByRole("progressbar", { name: "Etapas completadas" });
+  await expect(progress).toHaveAttribute("max", "8");
+  await expect(progress).toHaveAttribute("value", "0");
 
   await page.getByLabel("Copy del contenido").fill("Así trabajamos con vos, paso a paso.");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
   await act(page, "Enviar a revisión interna", "Revisión interna de producción");
   await act(page, "Enviar al cliente", "Revisión preliminar del cliente");
   await act(page, "Solicitar ajustes", "Ajustes", "Sumá el beneficio principal");
   await page.getByLabel("Copy del contenido").fill("Así trabajamos con vos, paso a paso. Con asesoramiento incluido.");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
   await act(page, "Reenviar a revisión", "Revisión interna de producción");
   await expect(head(page)).toContainText("Propuesta v2");
   await act(page, "Enviar al cliente", "Revisión preliminar del cliente");
@@ -63,6 +68,7 @@ test("una pieza recorre el proceso desde el calendario: ajustes, aprobaciones po
   await page.getByRole("button", { name: "Guardar preproducción" }).click();
   await expect(page.getByText(/listo para diseño/)).toBeVisible();
   await act(page, "Enviar a diseño", "Producción de diseño");
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Enlace a la pieza").fill("https://example.com/qa-calendario-v1.png");
   await act(page, "Marcar listo para revisión", "Revisión interna del diseño");
   await act(page, "Solicitar aprobación final", "Aprobación final del cliente");
@@ -75,9 +81,11 @@ test("una pieza recorre el proceso desde el calendario: ajustes, aprobaciones po
   await expect(head(page)).toContainText("Diseño v2");
   await act(page, "Solicitar aprobación final", "Aprobación final del cliente");
   await act(page, "Aprobar pieza final", "Aprobado");
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Fecha").fill("2026-12-09");
   await current(page).getByLabel("Hora").fill("10:00");
   await act(page, "Marcar programado", "Programado");
+  await expect(progress).toHaveAttribute("value", "8");
   await expect(head(page).getByText("Programación local", { exact: true })).toBeVisible();
 
   const stored = (await local(page, "client:epsa:module:contenidos:piezas")).find((item: { id: string }) => item.id === id);
@@ -115,7 +123,21 @@ test("«Volver» desde una pieza restaura mes, vista, filtros y búsqueda; cambi
   const back = page.getByRole("button", { name: "← Volver al calendario" });
 
   // Cambios sin guardar: «Volver» pide confirmación; si se cancela, la ficha queda abierta.
-  await current(page).getByLabel("Nota o comentario").fill("Borrador sin guardar");
+  const validation = timeline(page);
+  const trigger = validation.locator('button[data-current-stage="true"]');
+  const another = validation.locator('li:not([aria-current]) > button[aria-controls]').first();
+  const note = current(page).getByLabel("Nota o comentario");
+  await expect(validation.locator('button[aria-expanded="false"]')).toHaveCount(8);
+  await expect(note).toBeHidden();
+  await trigger.press("Enter");
+  await note.fill("Borrador sin guardar");
+  await another.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await trigger.press("Space");
+  await expect(note).toBeHidden();
+  await expect(another).toHaveAttribute("aria-expanded", "true");
+  await trigger.click();
+  await expect(note).toHaveValue("Borrador sin guardar");
   page.once("dialog", (dialog) => dialog.dismiss());
   await back.click();
   await expect(title).toBeVisible();

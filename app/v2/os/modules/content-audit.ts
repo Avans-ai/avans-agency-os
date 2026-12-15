@@ -8,7 +8,7 @@
  * Cada observación indica el elemento, la regla, por qué es un problema y qué cambiar.
  * Lo crítico bloquea el envío a una etapa de aprobación hasta que se corrija (nueva revisión sobre
  * el contenido cambiado) o una persona autorizada registre una excepción. Nunca se aprueba solo. */
-import { CHANNEL_COPY_LIMIT, channelProblems, INSTAGRAM_MAX_HASHTAGS, pieceChannels, pieceFormats } from "./content-channels";
+import { CHANNEL_COPY_LIMIT, channelCopy, channelProblems, channelValues, INSTAGRAM_MAX_HASHTAGS, pieceChannels, pieceFormats } from "./content-channels";
 import { checkContentGuidelines, normalizeText, type GuidelineDont } from "./content-guideline-check";
 import { readArray } from "./content-workflow";
 
@@ -54,7 +54,12 @@ export type AuditInput = { values: Record<string, string>; guidelines: AuditGuid
 const AUDITED_FIELDS = ["titulo", "eje", "idea", "copy", "canales", "formatos", "canal", "formato", "referencia"] as const;
 /** Huella del contenido revisado: si cambia el texto o los canales, la revisión anterior deja de valer. */
 export function contentHash(values: Record<string, string | undefined>) {
-  const text = AUDITED_FIELDS.map((key) => `${key}=${(values[key] || "").trim()}`).join("\u001f");
+  let text = AUDITED_FIELDS.map((key) => `${key}=${(values[key] || "").trim()}`).join("\u001f");
+  // Conservá las revisiones existentes si no hay variantes. Una red descartada no participa.
+  if (values.copysPorCanal) {
+    const copies = pieceChannels(values).map((channel) => channelCopy(values, channel).trim());
+    if (copies.some((copy) => copy !== (values.copy || "").trim())) text += "\u001fcopysPorCanal=" + JSON.stringify(copies);
+  }
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index++) { hash ^= text.charCodeAt(index); hash = Math.imul(hash, 0x01000193) >>> 0; }
   return hash.toString(16).padStart(8, "0");
@@ -74,7 +79,40 @@ export function similarity(a: string, b: string) {
 const finding = (input: Omit<AuditFinding, "id" | "engine">, index: number): AuditFinding => ({ ...input, engine: "reglas", id: `R${String(index + 1).padStart(2, "0")}-${input.category}-${input.field || "pieza"}` });
 
 /** Comprobaciones automáticas sin IA. Devuelve observaciones y los cumplimientos verificados. */
-export function runRuleAudit({ values, guidelines, peers }: AuditInput): { findings: AuditFinding[]; compliances: string[] } {
+export function runRuleAudit(input: AuditInput): { findings: AuditFinding[]; compliances: string[] } {
+  const { values } = input;
+  if (!values.copysPorCanal) return auditText(input);
+  const formats = pieceFormats(values);
+  const groups = new Map<string, string[]>();
+  for (const channel of pieceChannels(values)) {
+    const copy = channelCopy(values, channel).trim();
+    groups.set(copy, [...(groups.get(copy) || []), channel]);
+  }
+  if (!groups.size) return auditText(input);
+  // Cada texto se revisa una sola vez, únicamente con los límites de las redes que lo usarán.
+  const results = Array.from(groups, ([copy, channels]) => ({
+    channels,
+    ...auditText({ ...input, values: { ...values, ...channelValues(channels, formats), copy } }),
+  }));
+  if (results.length === 1) return { findings: results[0].findings, compliances: results[0].compliances };
+  const findings: AuditFinding[] = [];
+  const seen = new Set<string>();
+  for (const { channels, findings: items } of results) {
+    for (const item of items) {
+      const element = item.field === "copy" && !item.element.startsWith("Copy en ")
+        ? `${item.element} · ${channels.join(", ")}` : item.element;
+      const key = JSON.stringify([item.category, item.field, item.rule, element]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      findings.push(finding({ ...item, element }, findings.length));
+    }
+  }
+  // Las afirmaciones generales requieren que todas las versiones coincidan.
+  const compliances = results[0].compliances.filter((note) => results.every((result) => result.compliances.includes(note)));
+  return { findings, compliances };
+}
+
+function auditText({ values, guidelines, peers }: AuditInput) {
   const raw: Omit<AuditFinding, "id" | "engine">[] = [];
   const compliances: string[] = [];
   const channels = pieceChannels(values), formats = pieceFormats(values);

@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 import { expectChain, openOf, type ChainTask } from "./task-chain-helpers";
 import { test, expect, type Page } from "@playwright/test";
 
@@ -16,6 +17,7 @@ async function noOverflow(page: Page) {
 const timeline = (page: Page) => page.getByRole("complementary", { name: "Validación" });
 const current = (page: Page) => timeline(page).locator('li[aria-current="step"]');
 async function act(page: Page, action: string, next: string, note?: string) {
+  await openCurrentStage(timeline(page));
   if (note) await current(page).getByLabel("Nota o comentario").fill(note);
   await current(page).getByRole("button", { name: action, exact: true }).click();
   // Programado cierra todas las etapas: el estado se lee en el encabezado de la ficha.
@@ -60,7 +62,7 @@ test("QA Contenidos ACA: eje, propuesta, validación del cliente, preproducción
   await editor.getByRole("button", { name: "Crear contenido", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await page.getByLabel("Copy del contenido").fill("Volver también se planifica.");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
   const created = await contentFor(page);
   expect(created).toMatchObject({ source: "manual", values: { estado: "Borrador", fecha: "2027-01-15" } });
 
@@ -79,7 +81,7 @@ test("QA Contenidos ACA: eje, propuesta, validación del cliente, preproducción
   await page.goto(`/v2/clientes/aca/contenido?pieza=${created.id}`);
   await expect(timeline(page)).toContainText("Sumemos el beneficio de auxilio en el copy");
   await page.getByLabel("Copy del contenido").fill("Volver también se planifica. Y con auxilio incluido.");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
   await act(page, "Reenviar a revisión", "Revisión interna de producción");
   await act(page, "Enviar al cliente", "Revisión preliminar del cliente");
 
@@ -110,12 +112,14 @@ test("QA Contenidos ACA: eje, propuesta, validación del cliente, preproducción
   expect(tasks.filter((task: ChainTask) => task.status === "Hecho").length).toBeGreaterThan(0);
 
   // Entrega, devolución interna (vuelve una etapa) y segunda versión: sin pedidos ni tareas duplicadas.
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Enlace a la pieza").fill("https://example.com/qa-enero-v1.png");
   await current(page).getByLabel("Versión").fill("v1");
   await act(page, "Marcar listo para revisión", "Revisión interna del diseño");
   await act(page, "Solicitar ajustes", "Ajustes", "Subir el contraste del titular");
   expect(await linkedRequests(page, created.id)).toHaveLength(1);
   expect(expectChain(await linkedTasks(page, created.id))).toMatchObject({ status: "Por hacer", workflow: { stage: "Ajustes" } });
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Enlace a la pieza").fill("https://example.com/qa-enero-v2.png");
   await current(page).getByLabel("Versión").fill("v2");
   await act(page, "Reenviar a revisión", "Revisión interna del diseño");
@@ -127,6 +131,7 @@ test("QA Contenidos ACA: eje, propuesta, validación del cliente, preproducción
   await expect(portal).toContainText("Aprobado para programar");
 
   await page.goto(`/v2/clientes/aca/contenido?pieza=${created.id}`);
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Fecha").fill("2027-01-15");
   await current(page).getByLabel("Hora").fill("10:00");
   await act(page, "Marcar programado", "Programado");
@@ -163,7 +168,7 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
   await page.goto("/v2/clientes/aca/contenido?seccion=calendario&vista=mes&fecha=2026-12-01");
   await expect(page.getByRole("grid", { name: /diciembre de 2026/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Agenda de beneficios de verano/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Agenda de beneficios de verano/ }).getByRole("img")).toHaveCount(0); // miniatura decorativa
+  await expect(page.getByRole("button", { name: /Agenda de beneficios de verano/ }).locator("img[alt]:not([alt=''])")).toHaveCount(0); // miniatura decorativa
   await expect(page.getByRole("grid").locator("img").first()).toBeVisible();
   const channels = page.getByRole("group", { name: "Canal", exact: true });
   for (const channel of ["Instagram", "Facebook", "LinkedIn", "TikTok", "YouTube", "Blog", "Newsletter"]) await expect(channels.getByRole("button", { name: new RegExp(channel) })).toBeVisible();
@@ -179,7 +184,9 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
   await expect(page.getByRole("heading", { level: 2, name: "Agenda de beneficios de verano" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2 }).locator("xpath=..")).toContainText("Programado");
   await expect(timeline(page).locator('li[data-status="done"]')).toHaveCount(8);
-  await expect(page.getByRole("article", { name: /Vista previa en/ }).getByRole("img")).toBeVisible();
+  const mock = page.getByRole("article", { name: /Vista previa en/ });
+  await mock.getByRole("button", { name: "Ejemplo" }).click();
+  await expect(mock.getByRole("img", { name: /Pieza de/ })).toBeVisible();
   await page.getByRole("button", { name: "← Volver al calendario" }).click();
 
   // Aislamiento: otro cliente no ve contenidos, pedidos ni portal de ACA.

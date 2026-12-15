@@ -73,3 +73,27 @@ export function cleanWireframe(input: Wireframe): Wireframe {
   if (!frames.length) throw new Error("El wireframe necesita al menos un cuadro.");
   return { ...input, shape: formatShape(input.format), aspect: formatAspect(input.format), frames, notes: input.notes?.slice(0, 600) };
 }
+
+/** Conserva la última estructura por red y formato además del campo histórico de Diseño. */
+export function wireframeFor(values: Record<string, string>, channel: string, format: string) {
+  const last = readWireframe(values.wireframe);
+  if (last?.channel === channel && last.format === format) return last;
+  try {
+    const map = JSON.parse(values.wireframesPorCanal || "{}");
+    const wire = readWireframe(map?.[JSON.stringify([channel, format])]);
+    return wire?.channel === channel && wire.format === format ? wire : null;
+  } catch { return null; }
+}
+export function withWireframe(values: Record<string, string>, wire: Wireframe) {
+  const map = new Map<string, string>();
+  try {
+    for (const [key, value] of Object.entries(JSON.parse(values.wireframesPorCanal || "{}"))) {
+      if (typeof value === "string") map.set(key, value);
+    }
+  } catch { /* Los registros anteriores tienen solo wireframe. */ }
+  const last = readWireframe(values.wireframe);
+  if (last) map.set(JSON.stringify([last.channel, last.format]), values.wireframe);
+  const wireframe = JSON.stringify(wire);
+  map.set(JSON.stringify([wire.channel, wire.format]), wireframe);
+  return { ...values, wireframe, wireframesPorCanal: JSON.stringify(Object.fromEntries(map)) };
+}

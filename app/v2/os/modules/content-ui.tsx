@@ -4,6 +4,8 @@
 /* Las miniaturas son data URI o URLs de imagen ya validadas; no pasan por el optimizador. */
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useMemo } from "react";
+import { Image as ImageIcon } from "lucide-react";
+import { ChannelLogo } from "./channel-logo";
 import type { OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
 import { buttonClass } from "../ui";
@@ -17,10 +19,12 @@ import type { ModuleRecord } from "./types";
 import { useContentOperations } from "./use-content-operations";
 import c from "./content.module.css";
 
-const CHANNEL_CODE: Record<string, string> = { Instagram: "IG", Facebook: "FB", LinkedIn: "IN", TikTok: "TT", YouTube: "YT", Blog: "BL", Newsletter: "NL" };
 export function ChannelChip({ channel, label = false }: { channel?: string; label?: boolean }) {
   const name = channelGroup(channel || "");
-  return <span className={c.channel} data-channel={name || "none"} title={name || "Canal a definir"}><b aria-hidden="true">{CHANNEL_CODE[name] || "··"}</b>{label ? <span>{name || "Canal a definir"}</span> : <span className={c.srOnly}>{name || "Canal a definir"}</span>}</span>;
+  return <span className={c.channel} data-channel={name || "none"} title={name || "Canal a definir"}>
+    <ChannelLogo channel={name} size={label ? 18 : 16} decorative={label} />
+    {label ? <span>{name || "Canal a definir"}</span> : null}
+  </span>;
 }
 /** Color estable por eje (posición en la lista de ejes del cliente). */
 export function axisTone(axes: ModuleRecord[], id?: string) {
@@ -47,7 +51,12 @@ export function StageStepper({ state }: { state: ContentState }) {
   return <ol className={c.stepper} aria-label="Etapas del contenido">{CONTENT_FLOW.map((item) => <li key={item.step} data-done={item.step < step} data-current={item.step === step} aria-current={item.step === step ? "step" : undefined} title={`${item.label} · Monday: ${item.monday}`}><i>{item.step < step ? "✓" : item.step}</i><span>{STEP_SHORT[item.step - 1]}</span></li>)}<li className={c.mondayNote}>Monday · {MONDAY_STATE[state]}</li></ol>;
 }
 export function Thumb({ src, title, channel, size = "md", decorative = false }: { src?: string; title: string; channel?: string; size?: "xs" | "sm" | "md" | "lg"; decorative?: boolean }) {
-  return <span className={c.thumb} data-size={size}>{src ? <img src={src} alt={decorative ? "" : `Miniatura de ${title}`} /> : <span className={c.thumbEmpty} aria-hidden="true">{(CHANNEL_CODE[channelGroup(channel || "")] || title.slice(0, 2)).toUpperCase()}</span>}</span>;
+  const iconSize = { xs: 14, sm: 18, md: 22, lg: 32 }[size];
+  return <span className={c.thumb} data-size={size}>{src ? <img src={src} alt={decorative ? "" : `Miniatura de ${title}`} /> :
+    <span className={c.thumbEmpty} aria-hidden="true">
+      {channel && !decorative ? <ChannelLogo channel={channelGroup(channel)} size={iconSize} decorative /> : <ImageIcon size={iconSize} />}
+    </span>}
+  </span>;
 }
 /** Miniaturas por contenido desde la biblioteca de Diseño (última versión con imagen). */
 export function useContentThumbs(client: OsClient) {

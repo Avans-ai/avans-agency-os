@@ -14,7 +14,7 @@ import { buttonClass } from "../ui";
 import s from "../os.module.css";
 import { channelGroup } from "./content-collections";
 import { CALENDAR_VIEW_LABEL, CALENDAR_VIEWS, calendarDays, calendarHref, isoDay, readCalendarState, shiftDate, type CalendarState, type CalendarView } from "./content-calendar-state";
-import { CONTENT_CHANNELS, pieceChannels, pieceFormats } from "./content-channels";
+import { CONTENT_CHANNELS, channelCopy, pieceChannels, pieceFormats } from "./content-channels";
 import { ContentPieceForm } from "./content-piece-form";
 import { ContentPieceView } from "./content-piece-view";
 import { AxisTag, ChannelChip, CONTENT_PLANNERS, ContentDemoBanner, ScheduleTag, StageDots, StagePill, Thumb, axisTone, monthLabel, shortDate, useContentDemoTasks, useContentThumbs } from "./content-ui";
@@ -25,6 +25,7 @@ import { useContentGuidelinesDoc } from "./use-content-guidelines";
 import { useContentOperations } from "./use-content-operations";
 import c from "./content.module.css";
 import o from "./content-ops.module.css";
+import logos from "./calendar-channels.module.css";
 
 const SERVICE = "contenidos" as const;
 const REFS = ["piezas", "ejes", "ideas"];
@@ -74,7 +75,7 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
     && (state.axis === "todos" || record.values.eje === state.axis)
     && (state.owner === "todos" || record.values.responsable === state.owner)
     && (state.plan === "todos" || record.values.plan === state.plan)
-    && (!needle || `${record.values.titulo} ${record.values.idea} ${record.values.copy}`.toLocaleLowerCase("es").includes(needle)));
+    && (!needle || `${record.values.titulo} ${record.values.idea} ${pieceChannels(record.values).map((name) => channelCopy(record.values, name)).join(" ")} ${record.values.copy}`.toLocaleLowerCase("es").includes(needle)));
   const byDate = new Map<string, ModuleRecord[]>();
   for (const record of filtered) { const key = record.values.fecha?.slice(0, 10); if (key) byDate.set(key, [...(byDate.get(key) || []), record].sort((a, b) => (a.values.hora || "99").localeCompare(b.values.hora || "99"))); }
   const calendarView = ["mes", "semana", "dia"].includes(state.view);
@@ -115,8 +116,16 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
   function item(record: ModuleRecord, large = false) {
     const st = contentState(record);
     return <button type="button" className={c.calendarItem} data-large={large || undefined} key={record.id} data-piece={record.id} data-step={contentFlowStep(st)} data-state={st} onClick={() => openPiece(record)} title={`${record.values.titulo} · ${st}`}>
+      {!large ? <span className={logos.heading}>
+        <Channels record={record} />
+        {record.values.hora ? <time>{record.values.hora}</time> : null}
+      </span> : null}
       <Thumb src={thumbs(record.id)} title={record.values.titulo} channel={channelsOf(record)[0]} size={large ? "md" : "xs"} decorative />
-      <span className={c.calText}><strong>{record.values.hora ? `${record.values.hora} · ` : ""}{record.values.titulo}</strong><span><Channels record={record} />{st}<ScheduleTag record={record} compact /></span>{large ? <><small className={c.muted}>{formatsText(record) || "Formato a definir"}</small><AxisTag axes={axisList} id={record.values.eje} /></> : <i className={c.axisDot} data-tone={axisTone(axisList, record.values.eje)} title={axisList.find((axis) => axis.id === record.values.eje)?.values.nombre || "Sin eje"} />}</span>
+      <span className={`${c.calText} ${logos.summary}`}>
+        <strong>{large && record.values.hora ? `${record.values.hora} · ` : ""}{record.values.titulo}</strong>
+        <span>{large ? <Channels record={record} /> : null}{st}<ScheduleTag record={record} compact /></span>
+        {large ? <><small className={c.muted}>{formatsText(record) || "Formato a definir"}</small><AxisTag axes={axisList} id={record.values.eje} /></> : <i className={c.axisDot} data-tone={axisTone(axisList, record.values.eje)} title={axisList.find((axis) => axis.id === record.values.eje)?.values.nombre || "Sin eje"} />}
+      </span>
     </button>;
   }
 
@@ -134,7 +143,7 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
         <div className={s.segmented} role="group" aria-label="Vista del calendario">{CALENDAR_VIEWS.map((id) => <button key={id} type="button" aria-pressed={state.view === id} onClick={() => replace({ view: id })}>{CALENDAR_VIEW_LABEL[id]}</button>)}</div>
       </div>
       <div className={o.calFilters}>
-        <div className={c.channelFilter} role="group" aria-label="Canal">{["todos", ...CONTENT_CHANNELS, ...legacyChannels].map((name) => <button key={name} type="button" aria-pressed={state.channel === name} onClick={() => replace({ channel: name })}>{name === "todos" ? <span>Todos</span> : <ChannelChip channel={name} label />}<em>{counts(name)}</em></button>)}</div>
+        <div className={`${c.channelFilter} ${logos.filters}`} role="group" aria-label="Canal">{["todos", ...CONTENT_CHANNELS, ...legacyChannels].map((name) => <button key={name} type="button" aria-pressed={state.channel === name} onClick={() => replace({ channel: name })}>{name === "todos" ? <span>Todos</span> : <ChannelChip channel={name} label />}<em>{counts(name)}</em></button>)}</div>
         <label className={o.inlineField}><span>Estado</span><select className={s.input} value={state.stage} onChange={(event) => replace({ stage: event.target.value })}><option value="todos">Todos</option><optgroup label="Etapas">{CONTENT_FLOW.map((step) => <option key={step.step} value={String(step.step)}>{step.step}. {step.label}</option>)}</optgroup><optgroup label="Estados">{CONTENT_STATES.map((name) => <option key={name}>{name}</option>)}</optgroup></select></label>
         <label className={o.inlineField}><span>Buscar</span><input className={s.input} type="search" aria-label="Buscar contenido" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Título, idea o copy" /></label>
         {filtersOn ? <button type="button" className={buttonClass("ghost", true)} onClick={() => { setQuery(""); replace({ stage: "todos", axis: "todos", owner: "todos", plan: "todos", channel: "todos", query: "" }); }}>Limpiar filtros</button> : null}

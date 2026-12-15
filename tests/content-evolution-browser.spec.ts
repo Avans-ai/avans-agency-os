@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 
 /* QA de la evolución de Contenidos (diciembre 2026): alta simplificada, multicanal, formatos por
@@ -44,8 +45,8 @@ async function createPiece(page: Page, slug: string, input: { title: string; day
 }
 async function saveCopy(page: Page, text: string) {
   await page.getByLabel("Copy del contenido").fill(text);
-  await page.getByRole("button", { name: "Guardar copy" }).click();
-  await expect(page.getByRole("button", { name: "Guardar copy" })).toBeDisabled();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Guardar cambios", exact: true })).toBeDisabled();
 }
 const timeline = (page: Page) => page.getByRole("complementary", { name: "Validación" });
 const currentStage = (page: Page) => timeline(page).locator('li[aria-current="step"]');
@@ -110,8 +111,8 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
   await expect(page).toHaveURL(/pieza=PZA-/);
   const id = pieceId(page);
   await expect(page.getByRole("heading", { level: 2, name: "QA Evolución multicanal" })).toBeVisible();
-  await expect(page.getByRole("tablist", { name: "Canal de la vista previa" }).getByRole("tab")).toHaveCount(3);
-  await page.getByRole("tab", { name: /LinkedIn/ }).click();
+  await expect(page.getByRole("group", { name: "Canales de publicación" }).getByRole("button", { pressed: true })).toHaveCount(3);
+  await page.getByRole("group", { name: "Canales de publicación" }).getByRole("button", { name: /LinkedIn/ }).click();
   await expect(page.getByRole("article", { name: "Vista previa en LinkedIn" })).toContainText("Video");
   let stored = await pieceById(page, "aca", id);
   expect(stored).toMatchObject({ source: "manual", values: { estado: "Borrador", fecha: "2026-12-09", referencia: "https://example.com/referencia" } });
@@ -119,9 +120,13 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
   expect(JSON.parse(stored.values.formatos)).toEqual({ Instagram: "Carrusel", Facebook: "Reel", LinkedIn: "Video" });
   // Los responsables salen de Lineamientos > Operación, no del formulario.
   expect(JSON.parse(stored.values.stageOwners)).toMatchObject({ redaccion: "Lucía Benítez", cliente: "Cliente · Contacto de marketing" });
-  await expect(page.getByRole("complementary", { name: "Validación" })).toContainText("valida: Gerencia de ACA");
+  await timeline(page).getByRole("button", { name: /^Aprobación del cliente/ }).click();
+  await expect(timeline(page).getByText(/valida: Gerencia de ACA/)).toBeVisible();
 
   // Edición y persistencia tras recargar.
+  await page.getByLabel("Copy del contenido").fill("Versión específica para LinkedIn.");
+  await page.getByRole("group", { name: "Canales de publicación" }).getByRole("button", { name: /Instagram/ }).click();
+  await page.getByLabel("Hora de la publicación").fill("16:30");
   await saveCopy(page, "Viajá tranquilo: revisá el auto, cargá la app y llevá la credencial.");
   await page.getByRole("button", { name: "Editar datos" }).click();
   const edit = page.getByRole("dialog", { name: "Editar contenido" });
@@ -132,9 +137,13 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
   await page.reload();
   await expect(page.getByRole("heading", { level: 2, name: "QA Evolución multicanal editado" })).toBeVisible();
   await expect(page.getByLabel("Copy del contenido")).toHaveValue("Viajá tranquilo: revisá el auto, cargá la app y llevá la credencial.");
-  await expect(page.getByRole("tablist", { name: "Canal de la vista previa" }).getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Canales de publicación" }).getByRole("button", { pressed: true })).toHaveCount(2);
   stored = await pieceById(page, "aca", id);
   expect(JSON.parse(stored.values.formatos)).toEqual({ Instagram: "Carrusel", LinkedIn: "Video" });
+  expect(JSON.parse(stored.values.copysPorCanal)).toEqual({ Instagram: stored.values.copy, LinkedIn: "Versión específica para LinkedIn." });
+  expect(stored.values.hora).toBe("16:30");
+  await page.getByRole("group", { name: "Canales de publicación" }).getByRole("button", { name: /LinkedIn/ }).click();
+  await expect(page.getByLabel("Copy del contenido")).toHaveValue("Versión específica para LinkedIn.");
   // Cambiar este contenido no toca a los demás.
   const others = (await local(page, "client:aca:module:contenidos:piezas")).filter((item: { id: string; values: { titulo: string } }) => item.id !== id && item.values.titulo.startsWith("QA Evolución"));
   expect(others).toHaveLength(0);
@@ -144,10 +153,12 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
 test("wireframe por formato: se genera, se edita, se guarda, se regenera y la IA no se simula", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   const id = await createPiece(page, "aca", { title: "QA Wireframe carrusel", axis: true, idea: "Checklist en láminas", formats: { Instagram: "Carrusel", TikTok: "Video" } });
+  await page.getByRole("button", { name: "Editar wireframe" }).click();
   const card = page.getByRole("region", { name: "Wireframe preliminar" });
   await expect(card).toContainText("no es el diseño final");
   // Sin proveedor configurado, la IA queda deshabilitada y dice por qué.
   await expect(card.getByRole("button", { name: "Proponer con IA" })).toBeDisabled();
+  await page.locator('details[data-tool="ai"] > summary').click();
   await expect(page.getByLabel("Mejorar con IA")).toContainText("No disponible:");
   await card.getByRole("button", { name: "Generar estructura base" }).click();
   const frames = card.getByRole("list", { name: "Cuadros del wireframe" }).getByRole("listitem");
@@ -155,6 +166,7 @@ test("wireframe por formato: se genera, se edita, se guarda, se regenera y la IA
   await frames.first().getByLabel("Título").fill("Portada QA: tu checklist de viaje");
   await card.getByRole("button", { name: "Guardar wireframe" }).click();
   await page.reload();
+  await page.getByRole("button", { name: "Editar wireframe" }).click();
   await expect(card.getByRole("list", { name: "Cuadros del wireframe" }).getByRole("listitem").first().getByLabel("Título")).toHaveValue("Portada QA: tu checklist de viaje");
   // Otro canal: el video es vertical y por escenas.
   await card.getByLabel("Canal").selectOption("TikTok");
@@ -179,6 +191,7 @@ test("revisión inteligente: crítico bloquea, excepción solo de PM/admin con r
 
   const id = await createPiece(page, "aca", { title: "QA Revisión con palabra prohibida", axis: true, idea: "Promoción de verano", formats: { Instagram: "Post" } });
   await saveCopy(page, "Este verano el auxilio es gratis para todos los socios.");
+  await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Enviar a revisión interna" }).click();
   const review = page.getByRole("region", { name: "Revisión inteligente" });
   await expect(review.getByRole("status")).not.toHaveText("Sin incumplimientos críticos.");
@@ -212,6 +225,7 @@ test("revisión inteligente: crítico bloquea, excepción solo de PM/admin con r
   await review.getByLabel(/Excepción autorizada/).fill("Lo pidió el cliente por escrito para la campaña de verano.");
   await review.getByRole("button", { name: "Registrar excepción" }).click();
   await expect(review.getByRole("status")).toContainText("Habilitado por excepción");
+  await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Enviar a revisión interna" }).click();
   await expect(currentStage(page)).toContainText("Revisión interna de producción");
   stored = await pieceById(page, "aca", id);
@@ -240,14 +254,17 @@ test("flujo por roles: Content Manager → PM → Cliente → Content Manager �
   // Etapas pendientes en gris y solo la vigente con acciones.
   await expect(timeline(page).locator('li[data-status="pending"]')).toHaveCount(7);
   await saveCopy(page, "Mantenimiento preventivo: tres señales para anticipar una parada de planta.");
+  await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Enviar a revisión interna" }).click();
   await expect(currentStage(page)).toContainText("Revisión interna de producción");
   // Quien redacta no aprueba su propia propuesta: la etapa es de Project Manager.
+  await openCurrentStage(timeline(page));
   await expect(timeline(page).getByRole("button", { name: "Enviar al cliente" })).toHaveCount(0);
   await expect(currentStage(page)).toContainText("Esta etapa la ejecuta project manager");
   await expect(page.getByLabel("Copy del contenido")).toHaveCount(0); // no se edita fuera de Redacción/Ajustes
 
   await setRole(page, "Project Manager · Valentina Ríos");
+  await openCurrentStage(timeline(page));
   await currentStage(page).getByLabel("Nota o comentario").fill("Sumar un dato concreto de horas ahorradas");
   await currentStage(page).getByRole("button", { name: "Comentar" }).click();
   await expect(currentStage(page)).toContainText("Sumar un dato concreto de horas ahorradas");
@@ -257,12 +274,15 @@ test("flujo por roles: Content Manager → PM → Cliente → Content Manager �
 
   await setRole(page, "Content Manager");
   await saveCopy(page, "Mantenimiento preventivo: tres señales para anticipar una parada y ahorrar 40 horas.");
+  await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Reenviar a revisión" }).click();
   await expect(currentStage(page)).toContainText("Revisión interna de producción");
   await setRole(page, "Project Manager · Valentina Ríos");
+  await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Enviar al cliente" }).click();
   await expect(currentStage(page)).toContainText("Revisión preliminar del cliente");
   // El equipo no aprueba por el cliente.
+  await openCurrentStage(timeline(page));
   await expect(timeline(page).getByRole("button", { name: "Aprobar propuesta" })).toHaveCount(0);
 
   // Cliente: aprueba en su portal.
@@ -278,15 +298,19 @@ test("flujo por roles: Content Manager → PM → Cliente → Content Manager �
   await expect(currentStage(page)).toContainText("Preproducción");
   await page.getByLabel("Indicaciones de diseño *").fill("Tres láminas con iconos técnicos");
   await page.getByRole("button", { name: "Guardar preproducción" }).click();
+  await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Enviar a diseño" }).click();
   await expect(currentStage(page)).toContainText("Producción de diseño");
+  await openCurrentStage(timeline(page));
   await expect(timeline(page).getByRole("button", { name: "Marcar listo para revisión" })).toHaveCount(0);
 
   await setRole(page, "Diseñador");
+  await openCurrentStage(timeline(page));
   await currentStage(page).getByLabel("Enlace a la pieza").fill("https://example.com/qa-roles-v1.png");
   await timeline(page).getByRole("button", { name: "Marcar listo para revisión" }).click();
   await expect(currentStage(page)).toContainText("Revisión interna del diseño");
   await setRole(page, "Content Manager");
+  await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Solicitar aprobación final" }).click();
   await expect(currentStage(page)).toContainText("Aprobación final del cliente");
 
@@ -295,6 +319,7 @@ test("flujo por roles: Content Manager → PM → Cliente → Content Manager �
   await expect(page.getByRole("dialog", { name: `Revisar ${title}` })).toContainText("Aprobado para programar");
 
   await page.goto(`${CAL("epsa")}&pieza=${id}`);
+  await openCurrentStage(timeline(page));
   await currentStage(page).getByLabel("Fecha").fill("2026-12-15");
   await currentStage(page).getByLabel("Hora").fill("10:30");
   await timeline(page).getByRole("button", { name: "Marcar programado" }).click();

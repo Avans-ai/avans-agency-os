@@ -34,7 +34,10 @@ function contextText(input: ContentAiRequest) {
 function pieceText(input: ContentAiRequest) {
   const piece = input.piece;
   const channels = piece.channels.map((channel) => `${channel} · ${piece.formats[channel] || "formato a definir"}`).join(", ") || "sin canal";
-  return [`CONTENIDO ${piece.id} (${piece.version}, estado ${piece.state})`, `Título: ${piece.title || "—"}`, `Eje: ${piece.axis || "—"}`, `Idea o concepto: ${piece.idea || "—"}`, `Canales: ${channels}`, piece.reference ? `Referencia: ${piece.reference}` : "", `Copy actual:\n${piece.copy || "(vacío)"}`].filter(Boolean).join("\n");
+  const copy = piece.copies
+    ? ["Revisá cada versión e identificá su canal en las observaciones.", ...piece.channels.map((channel) => `Copy de ${channel}:\n${(piece.copies?.[channel] ?? piece.copy) || "(vacío)"}`)].join("\n")
+    : `Copy actual:\n${piece.copy || "(vacío)"}`;
+  return [`CONTENIDO ${piece.id} (${piece.version}, estado ${piece.state})`, `Título: ${piece.title || "—"}`, `Eje: ${piece.axis || "—"}`, `Idea o concepto: ${piece.idea || "—"}`, `Canales: ${channels}`, piece.reference ? `Referencia: ${piece.reference}` : "", copy].filter(Boolean).join("\n");
 }
 
 const TASK: Record<ContentAiAction, (input: ContentAiRequest) => string> = {

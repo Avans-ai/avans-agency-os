@@ -33,12 +33,12 @@
 .calFilters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--av-space-2) var(--av-space-3); }
 
 /* ───────── Ficha en dos columnas ───────── */
-.view { display: grid; gap: var(--av-space-4); }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--av-space-4); }
 .viewHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--av-space-3); }
 .viewTitle { flex: 1 1 320px; display: grid; gap: 8px; min-width: 0; }
 .viewTitle h2 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.15; overflow-wrap: anywhere; }
-.detailGrid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: var(--av-space-4); align-items: start; }
-.mainCol { display: grid; gap: var(--av-space-4); min-width: 0; }
+.detailGrid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(305px, 26vw, 390px); gap: var(--av-space-4); align-items: start; }
+.mainCol { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--av-space-4); min-width: 0; }
 .sideCol { position: sticky; top: var(--av-space-4); min-width: 0; }
 .card, .timelineCard { background: var(--av-bg-raised); border-radius: var(--av-radius-card); box-shadow: var(--av-shadow-card); padding: var(--av-space-4); display: grid; gap: var(--av-space-3); min-width: 0; }
 .cardHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--av-space-2); }

@@ -6,7 +6,7 @@
  * y, por compatibilidad con las vistas y datos anteriores, `canal` y `formato` repiten el
  * primer canal y su formato. Los registros viejos (un solo canal) se leen sin reescribirse. */
 
-export const CONTENT_CHANNELS = ["Instagram", "Facebook", "LinkedIn", "TikTok"] as const;
+export const CONTENT_CHANNELS = ["Instagram", "Facebook", "LinkedIn", "TikTok", "YouTube", "X", "Pinterest", "Blog", "Newsletter"] as const;
 export type ContentChannel = typeof CONTENT_CHANNELS[number];
 
 export const CHANNEL_FORMATS: Record<ContentChannel, readonly string[]> = {
@@ -14,6 +14,11 @@ export const CHANNEL_FORMATS: Record<ContentChannel, readonly string[]> = {
   Facebook: ["Publicación", "Carrusel", "Reel"],
   LinkedIn: ["Publicación", "Carrusel", "Video"],
   TikTok: ["Video"],
+  YouTube: ["Video", "Video corto"],
+  X: ["Publicación", "Video"],
+  Pinterest: ["Pin", "Video"],
+  Blog: ["Artículo"],
+  Newsletter: ["Newsletter"],
 };
 
 /** Límite de caracteres del texto de la publicación por canal (documentación pública de cada red). */
@@ -34,6 +39,8 @@ export const SHAPE_LABEL: Record<FormatShape, string> = { single: "Imagen, títu
 
 export function formatDimensions(channel: string, format?: string) {
   const shape = formatShape(format);
+  if (channel === "Blog" || channel === "Newsletter") return "Según plantilla";
+  if (channel === "YouTube" && format === "Video") return "1920 × 1080 px · 16:9";
   if (shape === "story" || shape === "video") return channel === "LinkedIn" && shape === "video" ? "1080 × 1920 px · 9:16 (o 1920 × 1080 px)" : "1080 × 1920 px · 9:16";
   if (shape === "carousel") return channel === "LinkedIn" ? "PDF 1080 × 1350 px · hasta 20 láminas" : "1080 × 1350 px · hasta 10 láminas";
   if (channel === "LinkedIn") return "1200 × 1200 px";
@@ -115,4 +122,40 @@ export function channelProblems(channels: string[], formats: Record<string, stri
 export function channelSummary(values: Record<string, string | undefined>) {
   const formats = pieceFormats(values);
   return pieceChannels(values).map((channel) => `${channel}${formats[channel] ? ` · ${formats[channel]}` : ""}`).join(" + ");
+}
+
+/** Las versiones anteriores comparten copy. El primer canal conserva el campo histórico. */
+export function channelCopy(values: Record<string, string | undefined>, channel: string): string {
+  const variants = parse(values.copysPorCanal);
+  if (variants && typeof variants === "object" && !Array.isArray(variants) && Object.hasOwn(variants, channel)) {
+    const variant = (variants as Record<string, unknown>)[channel];
+    if (typeof variant === "string") return variant;
+  }
+  return values.copy || "";
+}
+
+export type PublicationDraft = {
+  channels: string[];
+  formats: Record<string, string>;
+  copies: Record<string, string>;
+  date: string;
+  time: string;
+};
+export function publicationDraft(values: Record<string, string | undefined>): PublicationDraft {
+  const channels = pieceChannels(values);
+  return {
+    channels, formats: pieceFormats(values),
+    copies: Object.fromEntries(channels.map((name) => [name, channelCopy(values, name)])),
+    date: values.fecha || "", time: values.hora || "",
+  };
+}
+
+/** Un solo evento en el calendario por pieza. Solo se conservan los textos de los canales elegidos. */
+export function publicationFields({ channels, formats, copies, date, time }: PublicationDraft) {
+  const texts = Object.fromEntries(channels.map((name) => [name, (copies[name] || "").trim()]));
+  const copy = texts[channels[0]] || "";
+  return {
+    ...channelValues(channels, formats), fecha: date, hora: time, copy,
+    copysPorCanal: channels.some((name) => texts[name] !== copy) ? JSON.stringify(texts) : "",
+  };
 }

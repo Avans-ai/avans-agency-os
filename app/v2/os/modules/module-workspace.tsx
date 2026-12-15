@@ -291,8 +291,13 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
       </header>
 
       <nav className={m.areaNav} aria-label={`Áreas de ${service.label}`}>
-        <Link className={m.sectionTab} aria-current={guidelines ? "page" : undefined} href={areaHref("area=lineamientos")} scroll={false}>Lineamientos</Link>
-        <Link className={m.sectionTab} aria-current={!guidelines ? "page" : undefined} href={areaHref(`seccion=${current}`)} scroll={false}>Operación mensual</Link>
+        {(serviceId === "contenidos" ? [false, true] : [true, false]).map((isGuide) => (
+          <Link key={isGuide ? "guide" : "operation"} className={m.sectionTab}
+            aria-current={guidelines === isGuide ? "page" : undefined}
+            href={areaHref(isGuide ? "area=lineamientos" : `seccion=${current}`)} scroll={false}>
+            {isGuide ? "Lineamientos" : "Operación mensual"}
+          </Link>
+        ))}
       </nav>
 
       {!guidelines ? <nav className={m.sectionNav} aria-label={`Secciones de ${service.label}`}>

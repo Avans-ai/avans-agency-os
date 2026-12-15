@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { expectChain, openOf, type ChainTask } from "./task-chain-helpers";
 
@@ -8,6 +9,7 @@ test.use({ actionTimeout: 15000 });
 const timeline = (page: Page) => page.getByRole("complementary", { name: "Validación" });
 const current = (page: Page) => timeline(page).locator('li[aria-current="step"]');
 async function transition(page: Page, action: string, next: string, note?: string) {
+  await openCurrentStage(timeline(page));
   if (note) await current(page).getByLabel("Nota o comentario").fill(note);
   await current(page).getByRole("button", { name: action, exact: true }).click();
   // Programado cierra todas las etapas: el estado se lee en el encabezado de la ficha.
@@ -43,33 +45,37 @@ test("reusable axis from Lineamientos and full content cycle, both adjustment lo
   await modal.getByRole("button", { name: "Crear contenido", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "QA Proceso completo" })).toBeVisible();
   await page.getByLabel("Copy del contenido").fill("Conocé cómo trabajamos para mejorar los resultados.");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
 
   await transition(page, "Enviar a revisión interna", "Revisión interna de producción");
   await transition(page, "Enviar al cliente", "Revisión preliminar del cliente");
   await transition(page, "Solicitar ajustes", "Ajustes", "Aclarar el diferencial");
   await page.getByLabel("Copy del contenido").fill("Nuestro diferencial es acompañarte en cada paso.");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
   await transition(page, "Reenviar a revisión", "Revisión interna de producción");
   await transition(page, "Enviar al cliente", "Revisión preliminar del cliente");
   await transition(page, "Aprobar propuesta", "Preproducción");
   // Sin indicaciones de diseño no se envía a Diseño.
+  await openCurrentStage(timeline(page));
   await current(page).getByRole("button", { name: "Enviar a diseño", exact: true }).click();
   await expect(page.getByText(/Completá indicaciones de diseño/)).toBeVisible();
   await page.getByLabel("Indicaciones de diseño *").fill("Tres láminas con iconos y titular grande");
   await page.getByRole("button", { name: "Guardar preproducción", exact: true }).click();
   await expect(page.getByText(/listo para diseño/)).toBeVisible();
   await transition(page, "Enviar a diseño", "Producción de diseño");
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Enlace a la pieza").fill("https://example.com/qa-design-v1.pdf");
   await current(page).getByLabel("Versión").fill("v1");
   await transition(page, "Marcar listo para revisión", "Revisión interna del diseño");
   await transition(page, "Solicitar aprobación final", "Aprobación final del cliente");
   await transition(page, "Solicitar ajustes", "Ajustes", "Aumentar el título de la placa");
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Enlace a la pieza").fill("https://example.com/qa-design-v2.pdf");
   await current(page).getByLabel("Versión").fill("v2");
   await transition(page, "Reenviar a revisión", "Revisión interna del diseño");
   await transition(page, "Solicitar aprobación final", "Aprobación final del cliente");
   await transition(page, "Aprobar pieza final", "Aprobado");
+  await openCurrentStage(timeline(page));
   await current(page).getByLabel("Fecha").fill("2026-11-26");
   await current(page).getByLabel("Hora").fill("10:30");
   await transition(page, "Marcar programado", "Programado");
