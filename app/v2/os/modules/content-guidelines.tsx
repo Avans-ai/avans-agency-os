@@ -1,4 +1,5 @@
 "use client";
+import { sharedOpen } from "../shared-cache";
 
 /* «Lineamientos de Contenidos»: configuración permanente de cada cliente, editable por pestañas.
  *   Estrategia (objetivos, público, pilares y ejes temáticos) · Identidad verbal (tono, reglas,
@@ -91,7 +92,7 @@ export function ContentGuidelines({ client }: { client: OsClient }) {
   return <div className={o.guidelines}>
     <header className={o.guideHead}>
       <div><h2>Lineamientos de Contenidos</h2><p className={o.muted}>Configuración permanente de {client.name}. La IA, la revisión inteligente y cada contenido usan estos datos. {guidelines.doc.revision ? `Revisión ${guidelines.doc.revision} · ${guidelines.doc.updatedBy} · ${formatDateTime(guidelines.doc.updatedAt)}` : "Todavía sin cambios guardados: se muestran los datos de otras fuentes con su origen."}</p></div>
-      <span className={o.tag}>Guardado en este navegador</span>
+      <span className={o.tag}>{sharedOpen() ? "Lineamientos compartidos" : "Guardado en este navegador"}</span>
     </header>
     <nav className={o.guideTabs} aria-label="Secciones de lineamientos">{TABS.map((item) => <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => go(item.id)}>{item.label}{item.id === "aprendizajes" && pending ? <em>{pending}</em> : null}</button>)}</nav>
     {section ? <SectionForm key={`${section}-${guidelines.doc.revision}-${guidelines.hydrated}`} section={section} guidelines={guidelines} /> : null}

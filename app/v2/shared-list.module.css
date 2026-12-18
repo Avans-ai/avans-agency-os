@@ -1,13 +1,73 @@
-.page{max-width:970px;margin:0 auto;padding:clamp(20px,5vw,62px) 5%;color:#1b2529}
-.page h1{font-size:clamp(26px,4vw,38px);font-weight:600;letter-spacing:-.04em;margin:8px 0 26px}
-.page p{font-size:15px;color:#526469}
-.page ul{padding:0;list-style:none;border-top:1px solid #dae3e5}
-.page a,.page form{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.page a{padding:18px 0;border-bottom:1px solid #dae3e5;font-size:17px;overflow-wrap:anywhere}
-.page span,.page label{font-size:14px;font-weight:500}
-.page span{color:#065aa0}
-.page a:hover span{text-decoration:underline}
-.page form{margin-top:36px;background:#fff;padding:22px;border:1px solid #dae3e5;border-radius:14px;align-items:end}
-.page label{display:grid;gap:8px;flex:1 1 230px}
-.page input,.page button{border:1px solid #c5d0d3;border-radius:8px;padding:12px 16px;font:inherit}
-.page button{font-size:14px;cursor:pointer;background:#152e36;color:#fff;border-color:#152e36}
+.page {
+  max-width: 970px;
+  margin: 0 auto;
+  padding: clamp(20px, 5vw, 62px) 5%;
+  color: #1b2529;
+}
+.page h1 {
+  font-size: clamp(26px, 4vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  margin: 8px 0 26px;
+}
+.page p {
+  font-size: 15px;
+  color: #526469;
+}
+.page ul {
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid #dae3e5;
+}
+.page a,
+.page form {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.page a {
+  padding: 18px 0;
+  border-bottom: 1px solid #dae3e5;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.page span,
+.page label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.page span {
+  color: #065aa0;
+}
+.page a:hover span {
+  text-decoration: underline;
+}
+.page form {
+  margin-top: 36px;
+  background: #fff;
+  padding: 22px;
+  border: 1px solid #dae3e5;
+  border-radius: 14px;
+  align-items: end;
+}
+.page label {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 230px;
+}
+.page input,
+.page button {
+  border: 1px solid #c5d0d3;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font: inherit;
+}
+.page button {
+  font-size: 14px;
+  cursor: pointer;
+  background: #152e36;
+  color: #fff;
+  border-color: #152e36;
+}

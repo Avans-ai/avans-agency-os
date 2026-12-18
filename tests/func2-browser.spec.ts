@@ -150,6 +150,7 @@ test("Ficha glossary feeds the smart review: an avoided word is a critical findi
   await openCurrentStage(timeline);
   await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect.poll(async () => (await stored("QA-GUIDE-SUBMIT")).values.estado).toBe("Revisión interna de producción");
+  await page.locator('details[data-tool="review"]:not([open]) > summary').click();
   await expect(review).toContainText("«confianza»");
 
   // «barato» en título y copy: crítico, con su fuente; el envío queda bloqueado.

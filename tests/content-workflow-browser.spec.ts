@@ -96,6 +96,7 @@ test("reusable axis from Lineamientos and full content cycle, both adjustment lo
   await expect(page.getByRole("region", { name: "Historial del contenido" })).toContainText("a pedido de");
   await page.reload();
   await expect(page.getByRole("heading", { level: 2 }).locator("xpath=..")).toContainText("Programado");
+  await page.locator("summary").filter({hasText:"Datos de la propuesta"}).click();
   await expect(page.getByText("QA Procesos y diferenciales", { exact: true }).first()).toBeVisible();
 
   await page.goto("/v2/clientes/epsa/contenido?vista=mes&fecha=2026-11-01");

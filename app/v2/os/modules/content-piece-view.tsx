@@ -174,7 +174,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
     if (actionNeedsAudit(action, isDesignReview(record))) {
       // Si la última revisión corresponde al contenido vigente, se usa; si no, se corre una nueva.
       const gate = auditGate(record.values);
-      if (gate.status === "missing" || gate.status === "stale") {
+      if (gate.status === "missing" || gate.status === "stale" || gate.run.guidelinesRevision !== guidelines.doc.revision) {
         setAuditing(true);
         try { audit = await ai.audit(record, actor); } finally { setAuditing(false); }
         const next = auditGate(withAuditRun(record.values, audit));

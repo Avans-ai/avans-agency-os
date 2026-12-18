@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 test.use({ actionTimeout: 15000 });
 
@@ -209,7 +210,7 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   await page.goto("/v2/clientes/epsa/contenido");
   const contentNav = sectionNav(page, "Contenidos");
   await expect(contentNav.getByRole("link")).toHaveText([/^Calendario/, /^Ideas/, /^Tareas/, /^Resultados/]);
-  await expect(page.getByRole("navigation", { name: "Áreas de Contenidos" }).getByRole("link")).toHaveText(["Lineamientos", "Operación mensual"]);
+  await expect(page.getByRole("navigation", { name: "Áreas de Contenidos" }).getByRole("link")).toHaveText(["Operación mensual", "Lineamientos"]);
   await expect(page.getByRole("grid", { name: /Calendario editorial · /i })).toBeVisible();
   // La validación vive en la ficha: un enlace anterior a «Validaciones» lleva al calendario.
   await page.goto("/v2/clientes/epsa/contenido?seccion=aprobaciones");
@@ -220,19 +221,24 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   // A legacy approval stays an approval, never an implicit scheduled publication.
   await expect(stage).toContainText("Aprobación final del cliente");
   await expect(page.getByText("Algo nuevo llega a la línea técnica.").first()).toBeVisible();
+  await openCurrentStage(timeline);
   await stage.getByRole("button", { name: "Aprobar pieza final", exact: true }).click();
   await expect(page.getByText("La pieza necesita un enlace al diseño final.", { exact: true })).toBeVisible();
   await stage.getByLabel("Nota o comentario").fill("Adjuntar la versión final del diseño");
   await stage.getByRole("button", { name: "Solicitar ajustes", exact: true }).click();
   await expect(stage).toContainText("Ajustes");
+  await openCurrentStage(timeline);
   await stage.getByLabel("Enlace a la pieza").fill("https://example.com/line-up-v3.pdf");
   await stage.getByLabel("Versión").fill("v3");
   await stage.getByRole("button", { name: "Reenviar a revisión", exact: true }).click();
   await expect(stage).toContainText("Revisión interna del diseño");
+  await openCurrentStage(timeline);
   await stage.getByRole("button", { name: "Solicitar aprobación final", exact: true }).click();
+  await openCurrentStage(timeline);
   await stage.getByRole("button", { name: "Aprobar pieza final", exact: true }).click();
   await expect(stage).toContainText("Aprobado");
   await expect(stage).not.toContainText("Programado");
+  await openCurrentStage(timeline);
   await stage.getByLabel("Fecha").fill("2026-11-26");
   await stage.getByLabel("Hora").fill("10:30");
   await stage.getByRole("button", { name: "Marcar programado", exact: true }).click();

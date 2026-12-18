@@ -1,3 +1,4 @@
+import { openCurrentStage } from "./content-validation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { osClients } from "../app/v2/os/os-data";
 import type { ModuleRecord } from "../app/v2/os/modules/types";
@@ -56,6 +57,7 @@ test("sending to review completes the draft task and assigns the PM review task 
   page.on("pageerror", (error) => errors.push(error.message));
   const tasks = await prepare(page);
   const before = await readWorkflow(page);
+  await openCurrentStage(piece(page));
   await piece(page).getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect.poll(async () => (await readWorkflow(page)).epsa[0].values.estado).toBe("Revisión interna de producción");
   let saved = await readWorkflow(page);
@@ -79,6 +81,7 @@ test("sending to review completes the draft task and assigns the PM review task 
   await page.getByRole("dialog", { name: "Notificaciones", exact: true }).getByRole("link", { name: /Revisar propuesta · QA trazabilidad/ }).click();
   await expect(piece(page)).toBeVisible();
   await expect.poll(async () => Boolean((await readWorkflow(page)).workspace.notifications[0].readAt)).toBe(true);
+  await openCurrentStage(piece(page));
   await piece(page).getByRole("button", { name: "Enviar al cliente", exact: true }).click();
   await expect.poll(async () => (await readWorkflow(page)).epsa[0].values.estado).toBe("Revisión preliminar del cliente");
   saved = await readWorkflow(page);
@@ -120,11 +123,13 @@ test("failed batch never advances the content without its central task or notifi
     };
   });
   const detail = piece(page);
+  await openCurrentStage(detail);
   await detail.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect(page.getByText("No se pudo guardar el cambio. Revisá el espacio disponible del navegador y reintentá.", { exact: true })).toBeVisible();
   const after = await readWorkflow(page);
   expect(after).toEqual(before);
   await expect(detail.getByRole("button", { name: "Enviar a revisión interna", exact: true })).toBeVisible();
+  await openCurrentStage(detail);
   await detail.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   await expect.poll(async () => (await readWorkflow(page)).epsa[0].values.estado).toBe("Revisión interna de producción");
   expect((await readWorkflow(page)).workspace.notifications).toHaveLength(1);
@@ -142,7 +147,10 @@ test("cross-tab state updates settle without repeatedly echoing identical worksp
       window.addEventListener("storage", (event) => { if (event.key === "avans-os:preview:v1:workspace") events.push(event.newValue || ""); });
     });
   }
+  await openCurrentStage(piece(page));
   await piece(page).getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
+  await expect(piece(second).locator('li[aria-current="step"]')).toContainText("Revisión interna de producción");
+  await openCurrentStage(piece(second));
   await expect(piece(second).getByRole("button", { name: "Enviar al cliente", exact: true })).toBeVisible();
   // The observation interval catches an effect -> storage -> effect loop; it is not UI readiness polling.
   await page.waitForTimeout(600);
@@ -171,6 +179,7 @@ test("a workflow transition in another tab invalidates an older task undo withou
   const manual = before.workspace.tasks.find((task: { title: string }) => task.title === manualTitle);
   expect(manual).toBeDefined();
 
+  await openCurrentStage(detail);
   await detail.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
   // This must disappear on hydration, well before the normal six-second toast expiry.
   await expect(undo).toBeHidden({ timeout: 1000 });

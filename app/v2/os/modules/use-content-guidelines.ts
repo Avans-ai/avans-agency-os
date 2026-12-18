@@ -96,7 +96,7 @@ export function useContentGuidelinesDoc(client: OsClient) {
       const next = updateGuidelines(safeDoc, update, previewActor(role), new Date().toISOString(), note);
       if (next === safeDoc) { notify("No hubo cambios para guardar."); return true; }
       setDoc(next);
-      notify(`Lineamientos guardados · revisión ${next.revision}`, "success");
+      notify(sharedOpen() ? "Sincronizando lineamientos…" : `Lineamientos guardados · revisión ${next.revision}`, "success");
       return true;
     } catch (error) { notify(error instanceof Error ? error.message : "No se pudieron guardar los lineamientos.", "error"); return false; }
   }
