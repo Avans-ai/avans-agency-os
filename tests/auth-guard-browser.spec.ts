@@ -161,7 +161,7 @@ test("login and logout only accept same-origin posts; provider errors map to saf
   const html = await page.text();
   expect(html).toContain("Solo pueden ingresar cuentas @avans.agency o personas invitadas por el equipo.");
   // El destino externo se descarta: los formularios vuelven a /v2.
-  expect(html.match(/name="volver" value="([^"]*)"/g)).toEqual(['name="volver" value="/v2"', 'name="volver" value="/v2"']);
+  expect(html.match(/name="volver" value="([^"]*)"/g)).toEqual(Array(3).fill('name="volver" value="/v2"'));
 });
 
 test("if authentication is required but not configured, access fails closed", async ({ page, request }) => {

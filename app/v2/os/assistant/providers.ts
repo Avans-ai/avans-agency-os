@@ -97,7 +97,7 @@ export function createProvider(env: Env = process.env, fetcher: typeof fetch = f
         max_tokens: maxTokens ?? 4000,
         system,
         messages: [{ role: "user", content: user }],
-        tools: [{ name: toolName, description: "Entrega la respuesta estructurada.", input_schema: schema }],
+        tools: [{ name: toolName, ...(toolName.startsWith("content_") ? { strict: true } : {}), description: "Entrega la respuesta estructurada.", input_schema: schema }],
         tool_choice: { type: "tool", name: toolName },
       }),
     });

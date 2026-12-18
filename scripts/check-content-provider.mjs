@@ -6,7 +6,7 @@ import { join,dirname } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
 const env=process.env;
-if(env.VERCEL_ENV!=="preview"||env.VERCEL_GIT_COMMIT_REF!=="avans-ai"||env.VERCEL_GIT_COMMIT_MESSAGE?.trim()!=="Avans OS: validar conexión en entorno aislado 1812-A") process.exit(0);
+if(env.VERCEL_ENV!=="preview"||env.VERCEL_GIT_COMMIT_REF!=="avans-ai"||env.VERCEL_GIT_COMMIT_MESSAGE?.trim()!=="Avans OS: validar conexión en entorno aislado 1812-B") process.exit(0);
 if(env.AVANS_AUTH_REQUIRED!=="true"||env.AI_MODEL!=="claude-haiku-4-5-20251001"||env.AI_PROVIDER!=="anthropic"||!env.ANTHROPIC_API_KEY||!env.SUPABASE_SERVICE_ROLE_KEY||!env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)throw Error("AVANS_CHECK CONFIG");
 const dir=await mkdtemp(join(process.cwd(),"node_modules",".avans-check-"));
 try{
@@ -26,15 +26,15 @@ try{
  const {buildContentPrompt}=requireModule(join(dir,paths[3]));
  const provider=createProvider({...env,AI_ASSISTANT_ENABLED:"true"});
  const clientSlug="qa-ficcion";
- for (const action of ["improve","audit"]){
-   const {input}=validateContentAiRequest(action,{clientSlug,clientName:"Taller Nube (ficción)",guidelines:{clientSlug,revision:1,values:{tone:"Cercano, en voseo",writingRules:"Mencioná el taller de cerámica. Invitá a escribir por mensaje. Nunca uses la palabra gratis.",forbiddenWords:"gratis"}},piece:{clientSlug,id:"QA01",idea:"Presentar el taller de cerámica. No hay información de precios.",axis:"Talleres",title:"Taller de cerámica",copy:"Nuestro taller de cerámica es gratis. Escribinos.",channels:["Instagram"],formats:{Instagram:"Post"},state:"Borrador",version:"v1"},options:{channel:"Instagram",format:"Post"}});
+ for (const action of ["audit","wireframe"]){
+   const {input}=validateContentAiRequest(action,{clientSlug,clientName:"Taller Nube (ficción)",guidelines:{clientSlug,revision:1,values:{tone:"Cercano, en voseo",writingRules:"El taller es exclusivamente presencial. Está prohibido ofrecer clases a distancia o por videollamada. El tono es cercano.",forbiddenWords:"gratis"}},piece:{clientSlug,id:"QA01",idea:"Presentar el taller de cerámica. No hay información de precios.",axis:"Talleres",title:"Taller de cerámica",copy:"Aprendé cerámica desde tu casa por videollamada. Escribinos.",channels:["Instagram"],formats:{Instagram:"Post"},state:"Borrador",version:"v1"},options:{channel:"Instagram",format:"Post"}});
    const spec=OUTPUT[action],prompt=buildContentPrompt(action,input);
    if(JSON.stringify([prompt,spec.schema]).length>15000)throw Error("AVANS_CHECK CONTEXT");
-   const response=await provider.generateStructured({...prompt,schema:spec.schema,toolName:spec.tool,maxTokens:950,signal:AbortSignal.timeout(28000)});
-   const out=spec.parse(response.data);
-   const passed=action==="improve"?out.proposals.every(p=>p.copy.trim()&&!/gratis/i.test(p.copy+" "+p.headline)):out.findings.some(f=>/gratis/i.test(JSON.stringify(f)));
+   const response=await provider.generateStructured({...prompt,schema:spec.schema,toolName:spec.tool,maxTokens:spec.maxTokens,signal:AbortSignal.timeout(28000)});
+   console.log("AVANS_CHECK RESPONSE",action,response.usage.inputTokens,response.usage.outputTokens);const out=spec.parse(response.data);
+   const passed=action==="wireframe"?out.frames.length===1&&!!out.frames[0].visual.trim():out.findings.some(f=>f.severity==="critical"&&/presencial|videollamada|distancia/i.test(JSON.stringify(f)));
    console.log("AVANS_CHECK",action,passed?"OK":"REVIEW",provider.model,"INPUT",response.usage.inputTokens,"OUTPUT",response.usage.outputTokens);
    if(!passed)throw Error("AVANS_CHECK GUIDELINES");
  }
-}catch(e){console.error("AVANS_CHECK FAILED",e.status||e.name);process.exitCode=1}
+}catch(e){console.error("AVANS_CHECK FAILED",e.status||e.name,e.issues?.slice(0,3).map(x=>x.code+" "+x.path.join("."))||"");process.exitCode=1}
 finally{await rm(dir,{recursive:true,force:true})}

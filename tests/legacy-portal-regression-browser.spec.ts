@@ -27,7 +27,7 @@ test("an open draft editor cannot change content after another tab schedules it"
   }, { key });
   await second.close();
   await expect.poll(() => page.evaluate(({ key }) => JSON.parse(localStorage.getItem(key)!).value[0].values.estado, { key })).toBe("Programado");
-  const save = page.getByRole("button", { name: "Guardar copy", exact: true });
+  const save = page.getByRole("button", { name: "Guardar cambios", exact: true });
   if (await save.isVisible() && await save.isEnabled()) await save.click();
   const stored = await page.evaluate(({ key }) => JSON.parse(localStorage.getItem(key)!).value[0], { key });
   expect(stored.values.copy).toBe("Copy aprobado");

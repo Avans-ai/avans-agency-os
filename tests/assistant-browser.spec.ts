@@ -202,8 +202,8 @@ test("content creation stays manual while AI is deferred and saves its linked ta
   await expect(panel).toHaveCount(0);
   // El copy se escribe en la ficha, también a mano.
   await page.getByLabel("Copy del contenido").fill("Texto escrito por el equipo sin generación automática.");
-  await page.getByRole("button", { name: "Guardar copy" }).click();
-  await expect(page.getByRole("button", { name: "Guardar copy" })).toBeDisabled();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
   const records = await local(page, "client:aca:module:contenidos:piezas");
   const created = records.find((record: { values: Record<string, string> }) => record.values.titulo === "Contenido manual con trazabilidad");
   expect(created.source).toBe("manual");
