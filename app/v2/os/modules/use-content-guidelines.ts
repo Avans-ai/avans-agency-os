@@ -1,4 +1,5 @@
 "use client";
+import { sharedOpen } from "../shared-cache";
 
 /* Lineamientos de Contenidos del cliente abierto: documento editable, valores vigentes con su
  * origen, responsables por etapa y aprendizajes. Todo queda en este navegador (persistencia de la
@@ -27,7 +28,7 @@ export const EDITORIAL_FIELDS = [
 export function useContentGuidelines(client: OsClient) {
   const [saved] = useLocalStorageState<LegacyNotes>(legacyKey(client.slug), LEGACY_EMPTY);
   const own = EDITORIAL_FIELDS.some(([id]) => saved.values?.[id]);
-  const demo = CONTENT_DEMO_GUIDELINES[client.slug];
+  const demo = sharedOpen()?undefined:CONTENT_DEMO_GUIDELINES[client.slug];
   return { values: own ? saved.values : demo || saved.values || {}, demo: !own && Boolean(demo), own, saved };
 }
 

@@ -1,0 +1,87 @@
+import {isDeepStrictEqual as same} from "node:util";
+import { z } from "zod";
+import { actionNeedsAudit, auditGate, runRuleAudit } from "../../app/v2/os/modules/content-audit";
+import { applyContentAction, contentState, contentTransitions, isDesignReview, type ContentRole } from "../../app/v2/os/modules/content-workflow";
+import { lines } from "../../app/v2/os/modules/content-guidelines-model";
+import type { ModuleRecord } from "../../app/v2/os/modules/types";
+import type { ContentAiRequest } from "../content-ai/request";
+
+export const documentLimit = 2500000;
+export const guideKey = "content-guidelines:v2";
+export const piecesKey = "module:contenidos:piezas";
+export const scopePattern = /^(?:module:contenidos:[a-z0-9-]{1,60}|workflow|content-guidelines:(?:v2|learnings)|service-guidelines:contenidos)$/;
+const values = z.record(z.string().max(100), z.string().max(800000));
+const entry = z.object({
+  id: z.string().min(1).max(100), client:z.string(), module:z.literal("contenidos"), collection:z.string(),
+  source:z.enum(["manual","integration"]), user:z.string(), createdAt:z.string(),updatedAt:z.string(),
+  values,history:z.array(z.object({at:z.string(),user:z.string(),text:z.string()})),
+});
+const guide = z.object({revision:z.number().int().min(0),values:z.record(z.string().max(64),z.string().max(16000)), stages:z.record(z.string(),z.object({owner:z.string(),validators:z.string()}))});
+const envelope = z.object({revision:z.number().int().nonnegative(),changes:z.record(z.string().regex(scopePattern),z.unknown())});
+export type SharedDoc = Record<string,unknown>;
+export const activeGuide=(doc:SharedDoc)=>guide.parse(doc[guideKey] || {revision:0,values:{},stages:{}});
+const records=(doc:SharedDoc,key:string):ModuleRecord[]=>entry.array().max(3000).parse(doc[key]??[]);
+function validTransition(prev:ModuleRecord,next:ModuleRecord,role:ContentRole,actor:string,doc:SharedDoc) {
+  const old=contentTransitions(prev), events=contentTransitions(next);
+  if (contentState(prev)===contentState(next)) {
+    if (!same(old,events)) throw Error("HISTORY");
+    return;
+  }
+  const t=events.at(-1);
+  if(!t||t.actor!==actor||events.length!==old.length+1||!same(events.slice(0,-1),old)||t.from!==contentState(prev)||t.to!==contentState(next))throw Error("HISTORY");
+  const expected=applyContentAction(prev,t.action,{actor,role,comment:t.comment,at:t.at,taskId:t.taskId,responsible:t.responsible,patch:next.values});
+  if(contentState(expected)!==contentState(next))throw Error("STATE");
+  if(actionNeedsAudit(t.action,isDesignReview(prev))){
+    const g=activeGuide(doc), gate=auditGate(next.values);
+    if(gate.status!=="ok" || gate.run.guidelinesRevision!==g.revision)throw Error("AUDIT");
+    const v=g.values;
+    const checked=runRuleAudit({values:next.values, guidelines:{ forbiddenWords:lines(v.forbiddenWords),avoidExpressions:lines(v.avoidExpressions),
+      writingRules:lines(v.writingRules),allowedWords:lines(v.allowedWords),fichaAvoid:[],fichaUse:[],donts:[] },peers:[]});
+    if(checked.findings.some(f=>f.severity==="critical") && (!gate.exception||!["admin","pm"].includes(role)))throw Error("CRITICAL");
+  }
+}
+export function changeDocument(previous:SharedDoc, body:unknown,slug:string,role:ContentRole,actor:string){
+  const {revision,changes}=envelope.parse(body);
+  const next={...previous,...changes};
+  if(!Object.keys(changes).length||role==="client")throw Error("SCOPE");
+  if (guideKey in changes){
+    const prior=activeGuide(previous), now=activeGuide(next);
+    if (!["content","pm","admin"].includes(role) || now.revision<=prior.revision ||
+      (!["pm","admin"].includes(role)&&!same(now.stages,prior.stages)))throw Error("GUIDE");
+  }
+  if("workflow" in changes) {
+    const workflow=z.object({ tasks:z.array(z.object({ id:z.string(),clientSlug:z.literal(slug) })).max(3000), seq:z.number().int(), ideas:z.array(z.unknown()).max(0),services:z.record(z.string(),z.array(z.string())) }).parse(next.workflow);
+    if(new Set(workflow.tasks.map(t=>t.id)).size!==workflow.tasks.length)throw Error("TASKS");
+  }
+  if("content-guidelines:learnings" in changes&&!Array.isArray(changes["content-guidelines:learnings"]))throw Error("LEARNINGS");
+  for(const key of Object.keys(changes)){
+    if (!key.startsWith("module:"))continue;
+    const items=records(next,key), existing=records(previous,key);
+    const map=new Map(items.map(item=>[item.id,item]));
+    if(map.size!==items.length || items.some(item=>item.client!==slug||item.collection!==key.slice(18)))throw Error("SCOPE");
+    if(role==="designer"&&key!==piecesKey)throw Error("FORBIDDEN");
+    if(key!==piecesKey)continue;
+    const old=new Map(existing.map(r=>[r.id,r]));
+    for(const x of existing)if(!map.has(x.id))throw Error("DELETION");
+    for(const item of items){
+      const earlier=old.get(item.id);
+      if (role==="designer" && (!earlier||["copy","copysPorCanal","titulo","idea","eje","canales","formatos"].some(k=>earlier.values[k]!==item.values[k])))throw Error("FORBIDDEN");
+      if(earlier)validTransition(earlier,item,role,actor,next);
+      else if(contentState(item)!=="Borrador"||contentTransitions(item).length)throw Error("NEW_STATE");
+    }
+  }
+  if(Buffer.byteLength(JSON.stringify(next))>documentLimit)throw Error("SIZE");
+  return {document:next,revision};
+}
+
+// En cuentas compartidas las reglas, ejes y ejemplos se leen de la cuenta autorizada.
+export function withVerifiedContext(input:ContentAiRequest,doc:SharedDoc,name:string):ContentAiRequest {
+  const saved=activeGuide(doc), clientSlug=input.clientSlug;
+  if (saved.revision!==input.guidelines.revision)throw Error("STALE");
+  const values=Object.fromEntries(Object.entries(saved.values).map(([k,v])=>[k,v.slice(0,4000)]));
+  const axes=records(doc,"module:contenidos:ejes").slice(0,30).map(a=>({clientSlug,id:a.id,name:(a.values.nombre||"").slice(0,160),description:(a.values.descripcion||a.values.objetivo||"").slice(0,600)}));
+  const peers=records(doc,piecesKey).filter(p=>p.id!==input.piece.id).slice(0,40).map(p=>({clientSlug,id:p.id,title:(p.values.titulo||"").slice(0,200),copy:(p.values.copy||"").slice(0,1200)}));
+  const learns=z.array(z.object({status:z.string(),kind:z.string(),text:z.string()})).safeParse(doc["content-guidelines:learnings"]);
+  const learnings=(learns.data||[]).filter(l=>l.status==="aprobado"||l.status==="aplicado").slice(0,30).map(l=>({clientSlug,kind:l.kind.slice(0,40),text:l.text.slice(0,600)}));
+  return {...input,clientName:name.slice(0,120),guidelines:{clientSlug,revision:saved.revision,values},axes,peers,learnings,glossary:{use:[],avoid:[]},documents:[],donts:[]};
+}

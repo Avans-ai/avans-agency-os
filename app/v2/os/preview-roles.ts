@@ -1,3 +1,4 @@
+import { sharedActor } from "./shared-cache";
 import { CURRENT_USER, type OsClient } from "./os-data";
 
 export type PreviewRole = "admin" | "operativo" | "pm" | "content" | "designer" | "technical" | "provider" | "client";
@@ -12,7 +13,7 @@ export const PREVIEW_ROLES: { id: PreviewRole; label: string; actor: string }[] 
   { id: "client", label: "Cliente", actor: "Cliente" },
 ];
 export function previewActor(role: PreviewRole) {
-  return PREVIEW_ROLES.find((item) => item.id === role)?.actor ?? CURRENT_USER.name;
+  return sharedActor() ?? PREVIEW_ROLES.find((item) => item.id === role)?.actor ?? CURRENT_USER.name;
 }
 export function assignedToRole(client: OsClient, role: PreviewRole) {
   if (role === "admin") return true;

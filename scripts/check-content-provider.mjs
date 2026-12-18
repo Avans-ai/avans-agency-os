@@ -1,0 +1,40 @@
+// Prueba manual de dos solicitudes. No consulta textos de clientes, no imprime la respuesta ni las credenciales.
+import ts from "typescript";
+import { createRequire } from "node:module";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join,dirname } from "node:path";
+import { createClient } from "@supabase/supabase-js";
+
+const env=process.env;
+if(env.VERCEL_ENV!=="preview"||env.VERCEL_GIT_COMMIT_REF!=="avans-ai"||env.VERCEL_GIT_COMMIT_MESSAGE?.trim()!=="Avans OS: validar conexión en entorno aislado 1812-A") process.exit(0);
+if(env.AVANS_AUTH_REQUIRED!=="true"||env.AI_MODEL!=="claude-haiku-4-5-20251001"||env.AI_PROVIDER!=="anthropic"||!env.ANTHROPIC_API_KEY||!env.SUPABASE_SERVICE_ROLE_KEY||!env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)throw Error("AVANS_CHECK CONFIG");
+const dir=await mkdtemp(join(process.cwd(),"node_modules",".avans-check-"));
+try{
+ const db=createClient(env.NEXT_PUBLIC_SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{autoRefreshToken:false,persistSession:false}});
+ const {error}=await db.from("content_workspaces").select("revision",{head:true}).limit(1);
+ if(error)throw Error("AVANS_CHECK STORAGE");
+ console.log("AVANS_CHECK STORAGE OK");
+ const paths=["app/v2/os/assistant/providers","app/v2/os/assistant/types","lib/content-ai/request","lib/content-ai/prompts",...["content-audit","content-guideline-check","content-workflow","content-channels","content-guidelines-model"].map(file=>"app/v2/os/modules/"+file)];
+ const requireModule=createRequire(import.meta.url);
+ for(const path of paths){
+  const code=ts.transpileModule(await readFile(path+".ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  await mkdir(dirname(join(dir,path)),{recursive:true});
+  await writeFile(join(dir,path+".js"),code);
+ }
+ const {createProvider}=requireModule(join(dir,paths[0]));
+ const {validateContentAiRequest,OUTPUT}=requireModule(join(dir,paths[2]));
+ const {buildContentPrompt}=requireModule(join(dir,paths[3]));
+ const provider=createProvider({...env,AI_ASSISTANT_ENABLED:"true"});
+ const clientSlug="qa-ficcion";
+ for (const action of ["improve","audit"]){
+   const {input}=validateContentAiRequest(action,{clientSlug,clientName:"Taller Nube (ficción)",guidelines:{clientSlug,revision:1,values:{tone:"Cercano, en voseo",writingRules:"Mencioná el taller de cerámica. Invitá a escribir por mensaje. Nunca uses la palabra gratis.",forbiddenWords:"gratis"}},piece:{clientSlug,id:"QA01",idea:"Presentar el taller de cerámica. No hay información de precios.",axis:"Talleres",title:"Taller de cerámica",copy:"Nuestro taller de cerámica es gratis. Escribinos.",channels:["Instagram"],formats:{Instagram:"Post"},state:"Borrador",version:"v1"},options:{channel:"Instagram",format:"Post"}});
+   const spec=OUTPUT[action],prompt=buildContentPrompt(action,input);
+   if(JSON.stringify([prompt,spec.schema]).length>15000)throw Error("AVANS_CHECK CONTEXT");
+   const response=await provider.generateStructured({...prompt,schema:spec.schema,toolName:spec.tool,maxTokens:950,signal:AbortSignal.timeout(28000)});
+   const out=spec.parse(response.data);
+   const passed=action==="improve"?out.proposals.every(p=>p.copy.trim()&&!/gratis/i.test(p.copy+" "+p.headline)):out.findings.some(f=>/gratis/i.test(JSON.stringify(f)));
+   console.log("AVANS_CHECK",action,passed?"OK":"REVIEW",provider.model,"INPUT",response.usage.inputTokens,"OUTPUT",response.usage.outputTokens);
+   if(!passed)throw Error("AVANS_CHECK GUIDELINES");
+ }
+}catch(e){console.error("AVANS_CHECK FAILED",e.status||e.name);process.exitCode=1}
+finally{await rm(dir,{recursive:true,force:true})}

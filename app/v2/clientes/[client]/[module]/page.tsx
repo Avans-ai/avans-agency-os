@@ -1,3 +1,7 @@
+import {getAuthContext} from "../../../../../lib/auth/session";
+import {getAccount} from "../../../../../lib/content-workspace/access";
+import {SharedContent} from "../../../os/shared-content";
+import type {OsClient} from "../../../os/os-data";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { V2Chrome } from "../../../components/v2-chrome";
@@ -18,6 +22,25 @@ export function generateStaticParams() {
 
 export default async function ClientServicePage({ params }: { params: Promise<{ client: string; module: string }> }) {
   const { client: clientSlug, module: moduleSlug } = await params;
+  const ctx=await getAuthContext();
+  if(ctx&&moduleSlug==="contenido"){
+    const account=await getAccount(ctx,clientSlug);
+    const service=serviceWorkspaceByRoute("contenido");
+    if(!account||!service)notFound();
+    const client:OsClient={
+      slug:account.slug,name:account.name,initials:account.name.slice(0,2).toUpperCase(),since:"",services:["contenidos"],
+      owner:"",bubble:"",status:"al-dia",nextMilestone:{label:"",date:""},feeMonthly:0,contractUntil:"",
+      context:{text:"",updated:"",objective:"",channels:"",nextMeeting:""},team:[],contacts:[],nextSteps:[]
+    };
+    return <V2Chrome active="clientes" title={client.name+" · Contenidos"} legacy={false}
+      crumbs={[{label:"Clientes",href:"/v2/clientes"},{label:client.name}]}>
+      <Suspense fallback={<OSSkeletonRows rows={5} label="Abriendo contenidos…" />}>
+        <SharedContent key={account.id} slug={account.slug} role={account.role} actor={ctx.name||ctx.email}>
+          <ClientServiceWorkspace client={client} service={service} />
+        </SharedContent>
+      </Suspense>
+    </V2Chrome>;
+  }
   const client = getClient(clientSlug);
   if (!client) notFound();
 

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "typecheck": "tsc --noEmit",
-    "prebuild": "node scripts/copy-presentation-template.mjs",
+    "prebuild": "node scripts/copy-presentation-template.mjs && node scripts/check-content-provider.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

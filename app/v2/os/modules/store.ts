@@ -1,4 +1,5 @@
 "use client";
+import { sharedOpen, sharedRaw } from "../shared-cache";
 
 /* Persistencia local de los objetos de cada módulo.
  * Usa el mismo sobre { version: 1, value, savedAt } y el mismo prefijo que
@@ -25,6 +26,7 @@ export function moduleKey(clientSlug: string, serviceId: ServiceId, collection: 
 }
 
 export function seedRecords(clientSlug: string, serviceId: ServiceId, collection: string): ModuleRecord[] {
+  if(sharedOpen())return [];
   return demoSeedsFor(clientSlug, serviceId, collection).map(({ id, ...values }) => ({
     id,
     client: clientSlug,
@@ -41,7 +43,7 @@ export function seedRecords(clientSlug: string, serviceId: ServiceId, collection
 
 function readRaw(key: string) {
   try {
-    return window.localStorage.getItem(`${PREFIX}:${key}`) ?? "";
+    return sharedRaw(key) ?? window.localStorage.getItem(`${PREFIX}:${key}`) ?? "";
   } catch {
     return "";
   }

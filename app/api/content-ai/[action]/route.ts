@@ -8,9 +8,10 @@ import { NextResponse } from "next/server";
 import { createProvider, providerStatus, ProviderError } from "../../../v2/os/assistant/providers";
 import { runRuleAudit, type AuditFinding } from "../../../v2/os/modules/content-audit";
 import { lines } from "../../../v2/os/modules/content-guidelines-model";
-import { canEditService, type AuthContext } from "../../../../lib/auth/authorize";
+import { getAccount, getState } from "../../../../lib/content-workspace/access";
+import { withVerifiedContext } from "../../../../lib/content-workspace/model";
 import { isSameOrigin, requireApiAuth } from "../../../../lib/auth/session";
-import { createSupabaseServerClient } from "../../../../lib/supabase/server";
+
 import { buildContentPrompt } from "../../../../lib/content-ai/prompts";
 import { ContentAiInputError, OUTPUT, validateContentAiRequest, type ContentAiRequest } from "../../../../lib/content-ai/request";
 import { burstLimited, consumeDaily, dailyLimit, dbRunsToday, logContentAiRun } from "../../../../lib/content-ai/usage";
@@ -24,15 +25,6 @@ const TIMEOUT_MS = 45_000;
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: NO_STORE });
-}
-
-async function clientScope(ctx: AuthContext, slug: string) {
-  const organizationIds = ctx.memberships.map((membership) => membership.organizationId);
-  if (!organizationIds.length) return null;
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.from("clients").select("id,organization_id,slug").eq("slug", slug).in("organization_id", organizationIds).limit(2);
-  if (error || !data || data.length !== 1) return null;
-  return { organizationId: String(data[0].organization_id), clientId: String(data[0].id) };
 }
 
 function ruleValues(input: ContentAiRequest) {
@@ -74,16 +66,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     if (error instanceof ContentAiInputError) return json({ error: error.code, message: error.message }, error.code === "UNKNOWN_ACTION" ? 404 : 400);
     throw error;
   }
-  const { input } = validated;
+  let { input } = validated;
 
   // Con autenticación: el usuario debe poder editar Contenidos de ese cliente (no se confía en el rol del navegador).
   let scope: { organizationId: string; clientId: string } | null = null;
   if (auth.ctx) {
-    scope = await clientScope(auth.ctx, input.clientSlug);
-    if (!scope) return json({ error: "CLIENT_NOT_FOUND" }, 404);
-    if (!canEditService(auth.ctx, scope.organizationId, scope.clientId, "contenidos")) return json({ error: "FORBIDDEN_CLIENT", message: "Tu usuario no puede trabajar en Contenidos de este cliente." }, 403);
+    const account = await getAccount(auth.ctx,input.clientSlug);
+    if (!account) return json({ error:"CLIENT_NOT_FOUND" },404);
+    if (!account.edit) return json({ error:"FORBIDDEN_CLIENT", message:"Tu usuario no puede editar este cliente." },403);
+    scope={organizationId:account.org,clientId:account.id};
+    try {
+      const {document}=await getState(account.id,account.org);
+      input=withVerifiedContext(input,document,account.name);
+    } catch {
+      return json({error:"RELOAD",message:"Revisá si se guardaron los últimos lineamientos y actualizá la página."},409);
+    }
   }
-
   const rules = validated.action === "audit" ? ruleAudit(input) : null;
   const provider = createProvider();
   if (!provider) {
@@ -95,6 +93,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   if (burstLimited(auth.ctx ? `user:${auth.ctx.userId}` : `ip:${ip}`)) return json({ error: "RATE_LIMITED", message: "Demasiados pedidos seguidos. Probá en unos minutos." }, 429);
   const limit = dailyLimit();
   const usedToday = await dbRunsToday(auth.ctx, scope?.organizationId ?? null, scope?.clientId ?? null);
+  if (auth.ctx && usedToday===null) return json({error:"LIMIT_UNAVAILABLE",message:"No se pudo verificar el consumo. Probá más tarde."},503);
   if ((usedToday !== null && usedToday >= limit) || !consumeDaily(scope?.clientId ?? input.clientSlug, limit)) {
     if (rules) return json({ action: "audit", rules, ai: { status: "error", message: `Se alcanzó el tope diario de ${limit} pedidos de IA para este cliente.` }, aiFindings: [], aiCompliances: [] });
     return json({ error: "DAILY_LIMIT", message: `Se alcanzó el tope diario de ${limit} pedidos de IA para este cliente.` }, 429);

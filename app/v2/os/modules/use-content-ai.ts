@@ -1,4 +1,5 @@
 "use client";
+import { ensureSharedSaved } from "../shared-cache";
 
 /* IA de Contenidos en el navegador: arma el contexto del cliente abierto (lineamientos, ejes,
  * aprendizajes aprobados, documentos y contenidos anteriores) y llama a /api/content-ai.
@@ -77,6 +78,7 @@ export function useContentAi(client: OsClient, guidelines: ContentGuidelinesApi,
   }, [client.name, client.slug, guidelines, k.sources, refs.axes, refs.pieces]);
 
   const call = useCallback(async (action: ContentAiAction | "audit", record: ModuleRecord, options: AiOptions = {}) => {
+    await ensureSharedSaved();
     const response = await fetch(`/api/content-ai/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request(record, options)) });
     const body = await response.json().catch(() => ({})) as { error?: string; message?: string; reason?: string };
     if (!response.ok) throw new Error(body.error === "AI_NOT_CONFIGURED" ? `${MESSAGES.AI_NOT_CONFIGURED} ${body.reason || ""}`.trim() : body.message || MESSAGES[body.error || ""] || `La IA respondió ${response.status}.`);

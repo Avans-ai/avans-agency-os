@@ -1,4 +1,5 @@
 "use client";
+import { sharedOpen } from "./shared-cache";
 
 /* Preview store for Avans OS.
  * Changes persist in localStorage so the review flow survives reloads on the
@@ -204,6 +205,7 @@ export function OsStoreProvider({ children, identity: serverIdentity = null }: {
 
   useEffect(() => {
     const fallback = seedState();
+    if(sharedOpen()){fallback.tasks=[]; fallback.ideas=[];fallback.services={};}
     const stored = readLocalJson<PersistedState | null>(STORE_KEY, null);
     dispatch({ type: "hydrate", state: validPersistedState(stored, fallback) });
   }, []);
@@ -226,7 +228,7 @@ export function OsStoreProvider({ children, identity: serverIdentity = null }: {
   // Keep other open tabs in this browser coherent. No cross-device sync is implied.
   useEffect(() => {
     function receive(event: StorageEvent) {
-      if (event.key === "avans-os:preview:v1:workspace" && event.newValue) {
+      if (!sharedOpen() && event.key === "avans-os:preview:v1:workspace" && event.newValue) {
         const value = readLocalJson<PersistedState | null>(STORE_KEY, null);
         if (value) dispatch({ type: "hydrate", state: validPersistedState(value, seedState()) });
       }

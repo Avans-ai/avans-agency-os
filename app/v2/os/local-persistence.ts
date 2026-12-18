@@ -1,4 +1,5 @@
 "use client";
+import { sharedOpen, sharedRaw, sharedWrite } from "./shared-cache";
 
 import {
   useCallback,
@@ -23,7 +24,7 @@ function fullKey(key: string) {
 function rawSnapshot(key: string) {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
   try {
-    return window.localStorage.getItem(fullKey(key)) ?? EMPTY_SNAPSHOT;
+    return (sharedRaw(key) ?? window.localStorage.getItem(fullKey(key))) || EMPTY_SNAPSHOT;
   } catch {
     return EMPTY_SNAPSHOT;
   }
@@ -50,6 +51,7 @@ export function readLocalJson<T>(key: string, fallback: T): T {
 export function writeLocalJson<T>(key: string, value: T) {
   if (typeof window === "undefined") return false;
   try {
+    if(sharedOpen()) return sharedWrite([{key,value}]);
     const envelope: Envelope<T> = { version: 1, value, savedAt: new Date().toISOString() };
     window.localStorage.setItem(fullKey(key), JSON.stringify(envelope));
     emitLocalChange(key);
@@ -63,6 +65,7 @@ export function writeLocalJson<T>(key: string, value: T) {
  * Restaura valores previos ante cuota/errores. No reemplaza transacciones servidor. */
 export function writeLocalBatch(writes: { key: string; value: unknown }[]) {
   if (typeof window === "undefined") return false;
+  if(sharedOpen()) return sharedWrite(writes);
   const previous = new Map<string, string | null>();
   try {
     const at = new Date().toISOString();
@@ -85,6 +88,7 @@ export function writeLocalBatch(writes: { key: string; value: unknown }[]) {
 export function removeLocalJson(key: string) {
   if (typeof window === "undefined") return false;
   try {
+    if(sharedOpen())return false;
     window.localStorage.removeItem(fullKey(key));
     emitLocalChange(key);
     return true;
