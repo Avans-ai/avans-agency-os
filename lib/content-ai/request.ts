@@ -62,9 +62,9 @@ const proposal = { type: "object", additionalProperties: false, required: ["labe
 export const PROPOSALS_SCHEMA = { type: "object", additionalProperties: false, required: ["proposals", "notes"], properties: { proposals: { type: "array", items: proposal }, notes: { type: "array", items: { type: "string" } } } } as const;
 export const WIREFRAME_SCHEMA = { type: "object", additionalProperties: false, required: ["frames", "notes"], properties: {
   frames: { type: "array", items: { type: "object", additionalProperties: false, required: ["kind", "title", "text", "visual", "duration"], properties: {
-    kind: { type: "string", enum: ["imagen", "lamina", "pantalla", "escena"] }, title: { type: "string" }, text: { type: "string" }, visual: { type: "string" }, duration: { type: "string" },
+    kind: { type: "string", enum: ["imagen", "lamina", "pantalla", "escena"] }, title: { type: "string", description: "Hasta 70 caracteres" }, text: { type: "string", description: "Hasta 160 caracteres" }, visual: { type: "string", description: "Una frase de hasta 160 caracteres" }, duration: { type: "string" },
   } } },
-  notes: { type: "string" },
+  notes: { type: "string", description: "Una frase de hasta 250 caracteres" },
 } } as const;
 export const AUDIT_SCHEMA = { type: "object", additionalProperties: false, required: ["findings", "compliances", "summary"], properties: {
   findings: { type: "array", items: { type: "object", additionalProperties: false, required: ["severity", "category", "element", "field", "rule", "ruleSource", "reason", "recommendation"], properties: {
