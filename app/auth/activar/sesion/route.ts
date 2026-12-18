@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       Number(request.headers.get("content-length")) > 16_384) return json({ error: "invalid" }, 400);
 
   const body = await request.json().catch(() => null);
-  if (!body || !["start", "resume", "save"].includes(body.action)) return json({ error: "invalid" }, 400);
+  if (!body || !["start", "resume", "save", "code"].includes(body.action)) return json({ error: "invalid" }, 400);
 
   const jar = await cookies();
   const opts = { path: PATH, httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "strict" as const };
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     clear();
     return json({ error: "expired" }, 401);
   }
-  if (body.action === "start") clear();
+  if (body.action === "start" || body.action === "code") clear();
   else if (!values().some(({ value }) => value)) return json({ error: "missing" }, 401);
 
   const { url, publishableKey } = requireSupabasePublicConfig();
@@ -48,6 +48,23 @@ export async function POST(request: NextRequest) {
   });
   const unavailable = () => json({ error: "unavailable" }, 503);
   try {
+    if (body.action === "code") {
+      // Supabase valida y consume el código. El navegador no elige el tipo de desafío.
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const token = typeof body.token === "string" ? body.token.trim() : "";
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email) || !/^[0-9]{6,10}$/.test(token)) {
+        return json({ error: "code" }, 400);
+      }
+      const verified = await db.auth.verifyOtp({ email, token, type: "recovery" });
+      if (verified.error?.status === 429) return json({ error: "limit" }, 429);
+      if (verified.error && (!verified.error.status || verified.error.status >= 500)) return unavailable();
+      if (verified.error || !verified.data.session || !verified.data.user?.email_confirmed_at ||
+          verified.data.user.email?.toLowerCase() !== email) {
+        clear();
+        return json({ error: "code" }, 401);
+      }
+      return json({ verified: true });
+    }
     if (body.action === "start") {
       const { access_token, refresh_token, type } = body;
       if (!["invite", "recovery", "signup"].includes(type) ||

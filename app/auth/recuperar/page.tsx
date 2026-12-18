@@ -16,6 +16,7 @@ export default function Recover() {
     {authMode() === "required"
       ? <RequestLink config={requireSupabasePublicConfig()} />
       : <p className={s.muted}>La recuperación no está disponible en este entorno.</p>}
+    {authMode() === "required" && <Link className={s.secondary} href="/auth/activar/codigo">Ya tengo un código</Link>}
     <Link className={s.back} href="/ingresar">Volver al ingreso</Link>
   </section></main>;
 }

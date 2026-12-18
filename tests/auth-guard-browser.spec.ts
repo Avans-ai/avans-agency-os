@@ -21,6 +21,7 @@ const ACTIVATION = [part({ alg: "HS256" }), part({ sub: USER.id, exp: Math.floor
 const ACTIVATED = { ...USER, email_confirmed_at: "2026-11-02T00:00:00Z" };
 const link = (type: string) => REQUIRED + "/auth/activar#" + new URLSearchParams({ type, access_token: ACTIVATION, refresh_token: "mock-refresh" });
 let savedPassword = "";
+let codeUsed = false;
 
 let stub: Server;
 let stubUrl = "";
@@ -69,6 +70,16 @@ test.beforeAll(async () => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    if (url.pathname === "/auth/v1/verify" && request.method === "POST") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      const input = JSON.parse(body);
+      if (input.type !== "recovery" || input.email !== USER.email || input.token !== "00987654" || codeUsed) {
+        return json(403, { error_code: "otp_expired", msg: "invalid or expired" });
+      }
+      codeUsed = true;
+      return json(200, { access_token: ACTIVATION, refresh_token: "mock-code", token_type: "bearer", expires_in: 3600, user: ACTIVATED });
+    }
     if (url.pathname === "/auth/v1/user" && bearer === ACTIVATION) {
       if (request.method === "PUT") {
         let body = "";
@@ -254,7 +265,7 @@ test("a missing link and the login page both offer recovery without exposing acc
   await page.goto(REQUIRED + "/auth/activar");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("último correo");
   await page.getByRole("link", { name: "Pedir otro enlace" }).click();
-  await expect(page.getByRole("button", { name: "Enviar enlace" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enviar correo" })).toBeVisible();
   await page.getByRole("link", { name: "Volver al ingreso" }).click();
   await page.getByRole("link", { name: "Crear o recuperar mi contraseña" }).click();
   const sent: string[] = [];
@@ -264,7 +275,37 @@ test("a missing link and the login page both offer recovery without exposing acc
     await route.fulfill({ status: 200, headers: { "access-control-allow-origin": REQUIRED, "access-control-allow-headers": "*" }, json: {} });
   });
   await page.getByLabel("Correo electrónico").fill("Persona@example.test");
-  await page.getByRole("button", { name: "Enviar enlace" }).click();
+  await page.getByRole("button", { name: "Enviar correo" }).click();
   await expect(page.getByRole("status")).toContainText("Si tu cuenta está registrada");
   expect(sent).toEqual(["persona@example.test"]);
+});
+
+test("temporary recovery code is verified only on submit, scoped to activation, single use and absent from URLs", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(REQUIRED + "/ingresar");
+  await page.getByRole("link", { name: "Usar contraseña temporal" }).click();
+  await expect(page.getByRole("button", { name: "Verificar código" })).toBeVisible();
+  expect(stubCalls).not.toContain("POST /auth/v1/verify");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const token = page.getByLabel("Código de un solo uso");
+  const submit = page.getByRole("button", { name: "Verificar código" });
+  await page.getByLabel("Correo electrónico").fill(USER.email);
+  await token.fill("00000000");
+  await submit.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Revisá el correo");
+  expect((await context.cookies()).some(c => c.name.startsWith("avans-activacion"))).toBe(false);
+  await token.fill("0098 7654");
+  await submit.click();
+  await expect(page.getByLabel("Nueva contraseña")).toBeVisible();
+  await expect(page).toHaveURL(REQUIRED + "/auth/activar");
+  expect((await page.request.get(REQUIRED + "/v2", { maxRedirects: 0 })).status()).toBe(307);
+  expect((await context.cookies()).find(c => c.name === "avans-activacion")?.httpOnly).toBe(true);
+  await page.getByLabel("Nueva contraseña").fill("nueva-de-prueba-2026");
+  await page.getByLabel("Repetir contraseña").fill("nueva-de-prueba-2026");
+  await page.getByRole("button", { name: "Guardar contraseña" }).click();
+  await expect(page.getByRole("status")).toContainText("Tu contraseña se guardó");
+  expect(savedPassword).toBe("nueva-de-prueba-2026");
+  const replay = await page.request.post(REQUIRED + "/auth/activar/sesion", { headers: { origin: REQUIRED }, data: { action: "code", token: "00987654", email: USER.email } });
+  expect(replay.status()).toBe(401);
+  expect((await context.cookies()).some(c => c.name.startsWith("avans-activacion"))).toBe(false);
 });

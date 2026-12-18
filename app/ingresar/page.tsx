@@ -46,6 +46,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <button type="submit" className={s.primary}>Ingresar</button>
             </form>
             <Link className={s.back} href="/auth/recuperar">Crear o recuperar mi contraseña</Link>
+            <Link className={s.back} href="/auth/activar/codigo">Usar contraseña temporal</Link>
             {process.env.AVANS_GOOGLE_ENABLED !== "false" && <>
             <form method="post" action="/auth/login" className={s.form}>
               <input type="hidden" name="volver" value={volver} />

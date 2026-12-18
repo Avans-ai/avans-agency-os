@@ -7,8 +7,8 @@ import s from "../../ingresar/ingresar.module.css";
 type Account = { id: string; email: string };
 type Result = { error?: string; id?: string; email?: string; saved?: boolean };
 const messages: Record<string, string> = {
-  expired: "El enlace venció o ya se usó. Pedí uno nuevo para crear tu contraseña.",
-  missing: "Abrí el enlace del último correo para crear tu contraseña. Si ya lo usaste, podés pedir otro.",
+  expired: "El enlace venció o ya se usó. Si lo abriste en otro navegador, volvé a esa pestaña para terminar.",
+  missing: "Usá el código o el enlace del último correo. Si ya abriste el enlace, continuá en ese mismo navegador.",
   incomplete: "El enlace está incompleto. Abrilo directamente desde el último correo o pedí uno nuevo.",
   changed: "La cuenta cambió en otra pestaña. Verificá el correo antes de continuar.",
   weak: "Elegí una contraseña más segura de entre 12 y 128 caracteres.",
@@ -95,6 +95,7 @@ export function AcceptInvite() {
       <button className={s.primary} disabled={busy}>{busy ? "Guardando…" : "Guardar contraseña"}</button>
     </form>}
     {!user && error && <Link className={s.primary} href="/auth/recuperar">Pedir otro enlace</Link>}
+    {!user && error && <Link className={s.secondary} href="/auth/activar/codigo">Ya tengo un código</Link>}
     {(user || error) && <Link className={s.back} href="/ingresar">Volver al ingreso</Link>}
   </>;
 }

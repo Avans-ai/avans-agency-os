@@ -24,7 +24,7 @@ export function RequestLink({ config }: { config: SupabasePublicConfig }) {
       });
       const { error } = await db.auth.resetPasswordForEmail(email);
       if (error?.status === 429) {
-        setProblem("Se alcanzó el límite de envíos. Esperá antes de pedir otro enlace.");
+        setProblem("Se alcanzó el límite de envíos. Si ya recibiste un código, podés usarlo abajo.");
       } else if (error && (!error.status || error.status >= 500)) {
         setProblem("No pudimos solicitar el correo. Probá de nuevo en unos minutos.");
       } else {
@@ -35,11 +35,11 @@ export function RequestLink({ config }: { config: SupabasePublicConfig }) {
     } finally { setBusy(false); }
   }
 
-  if (sent) return <p className={s.info} role="status">Si tu cuenta está registrada, recibirás un correo de Supabase. Abrí el enlace del mensaje más reciente una sola vez. Revisá también el correo no deseado.</p>;
+  if (sent) return <p className={s.info} role="status">Si tu cuenta está registrada, recibirás un correo de Supabase. Usá el código o el enlace del mensaje más reciente. Revisá también el correo no deseado.</p>;
   return <form method="post" className={s.credentials} onSubmit={requestLink}>
-    <p className={s.muted}>Ingresá el correo de tu cuenta de Avans OS para recibir un enlace de un solo uso.</p>
+    <p className={s.muted}>Ingresá el correo de tu cuenta de Avans OS para recibir las instrucciones de acceso.</p>
     <label>Correo electrónico<input name="email" type="email" maxLength={254} autoComplete="email" required /></label>
     {problem && <p className={s.error} role="alert">{problem}</p>}
-    <button type="submit" className={s.primary} disabled={busy}>{busy ? "Solicitando…" : "Enviar enlace"}</button>
+    <button type="submit" className={s.primary} disabled={busy}>{busy ? "Solicitando…" : "Enviar correo"}</button>
   </form>;
 }
