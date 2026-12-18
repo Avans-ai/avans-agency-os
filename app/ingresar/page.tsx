@@ -10,7 +10,7 @@ import s from "./ingresar.module.css";
 
 const figtree = Figtree({ subsets: ["latin", "latin-ext"], weight: ["400", "500", "600"], display: "swap", variable: "--font-figtree" });
 
-export const metadata: Metadata = { title: { absolute: "Ingresar · Avans OS" }, robots: { index: false } };
+export const metadata: Metadata = { title: { absolute: "Ingresar · Avans OS" }, referrer: "same-origin", robots: { index: false } };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -45,6 +45,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <label>Contraseña<input name="password" type="password" autoComplete="current-password" required /></label>
               <button type="submit" className={s.primary}>Ingresar</button>
             </form>
+            <Link className={s.back} href="/auth/recuperar">Crear o recuperar mi contraseña</Link>
             {process.env.AVANS_GOOGLE_ENABLED !== "false" && <>
             <form method="post" action="/auth/login" className={s.form}>
               <input type="hidden" name="volver" value={volver} />

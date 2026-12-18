@@ -15,6 +15,13 @@ const MISCONFIGURED = `http://localhost:${MISCONFIGURED_PORT}`;
 const VALID_TOKEN = "token-valido-de-prueba";
 const USER = { id: "11111111-0000-0000-0000-000000000002", aud: "authenticated", role: "authenticated", email: "ana@avans.agency", app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-11-01T00:00:00Z" };
 
+// JWT ficticio aceptado exclusivamente por el servidor de prueba.
+const part = (data: unknown) => Buffer.from(JSON.stringify(data)).toString("base64url");
+const ACTIVATION = [part({ alg: "HS256" }), part({ sub: USER.id, exp: Math.floor(Date.now() / 1000) + 3600 }), part("local")].join(".");
+const ACTIVATED = { ...USER, email_confirmed_at: "2026-11-02T00:00:00Z" };
+const link = (type: string) => REQUIRED + "/auth/activar#" + new URLSearchParams({ type, access_token: ACTIVATION, refresh_token: "mock-refresh" });
+let savedPassword = "";
+
 let stub: Server;
 let stubUrl = "";
 const servers: ChildProcess[] = [];
@@ -54,7 +61,7 @@ async function signIn(context: BrowserContext, token = VALID_TOKEN) {
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
-  stub = createServer((request, response) => {
+  stub = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://stub");
     const bearer = request.headers.authorization?.replace(/^Bearer\s+/i, "");
     stubCalls.push(`${request.method} ${url.pathname}`);
@@ -62,6 +69,22 @@ test.beforeAll(async () => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    if (url.pathname === "/auth/v1/user" && bearer === ACTIVATION) {
+      if (request.method === "PUT") {
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        savedPassword = JSON.parse(body).password;
+      }
+      return json(200, ACTIVATED);
+    }
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      const input = JSON.parse(body);
+      if (savedPassword && input.password === savedPassword && input.email === USER.email) {
+        return json(200, { access_token: VALID_TOKEN, refresh_token: "login-mock", token_type: "bearer", expires_in: 3600, user: ACTIVATED });
+      }
+    }
     if (url.pathname === "/auth/v1/user") return bearer === VALID_TOKEN ? json(200, USER) : json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
     if (url.pathname === "/auth/v1/token") return json(400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
     if (url.pathname === "/auth/v1/logout") { response.writeHead(204); return response.end(); }
@@ -173,4 +196,75 @@ test("if authentication is required but not configured, access fails closed", as
   expect(api.status()).toBe(503);
   const health = await request.get(`${MISCONFIGURED}/api/health/persistence`);
   expect((await health.json()).authMode).toBe("misconfigured");
+});
+
+test("activation survives refresh, stays outside the app, saves only for its owner and allows login", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(link("recovery"));
+  const password = page.getByLabel("Nueva contraseña");
+  await expect(password).toBeVisible();
+  await expect(page).toHaveURL(REQUIRED + "/auth/activar");
+  expect((await context.cookies()).find(c => c.name === "avans-activacion")).toMatchObject({
+    httpOnly: true, sameSite: "Strict", path: "/auth/activar/sesion",
+  });
+  expect((await context.cookies(REQUIRED + "/v2")).length).toBe(0);
+  expect((await page.request.get(REQUIRED + "/v2", { maxRedirects: 0 })).status()).toBe(307);
+  await page.reload();
+  await expect(password).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const endpoint = REQUIRED + "/auth/activar/sesion";
+  const wrong = { action: "save", id: "otra-persona", password: "clave-simulada-de-prueba" };
+  expect((await page.request.post(endpoint, { data: wrong, headers: { origin: REQUIRED } })).status()).toBe(409);
+  expect((await page.request.post(endpoint, { data: wrong, headers: { origin: "https://otro.example" } })).status()).toBe(403);
+  expect((await page.request.post(endpoint, { data: { ...wrong, id: USER.id, password: "corta" }, headers: { origin: REQUIRED } })).status()).toBe(400);
+  await password.fill(wrong.password);
+  await page.getByLabel("Repetir contraseña").fill(wrong.password + "X");
+  await page.getByRole("button", { name: "Guardar contraseña" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("misma contraseña");
+  expect(savedPassword).toBe("");
+  await page.getByLabel("Repetir contraseña").fill(wrong.password);
+  await page.getByRole("button", { name: "Guardar contraseña" }).click();
+  await expect(page.getByRole("status")).toContainText("Tu contraseña se guardó");
+  expect(savedPassword).toBe(wrong.password);
+  expect((await context.cookies()).some(c => c.name.startsWith("avans-activacion"))).toBe(false);
+  await page.getByRole("link", { name: "Ir al ingreso" }).click();
+  await page.getByLabel("Correo electrónico").fill(USER.email);
+  await page.getByLabel("Contraseña", { exact: true }).fill(wrong.password);
+  await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+  await expect(page).toHaveURL(REQUIRED + "/v2");
+  expect((await page.request.get(REQUIRED + "/api/auth/session")).status()).toBe(200);
+});
+
+test("invitation and signup links require a valid verified session and invalid links never reuse it", async ({ page }) => {
+  for (const type of ["invite", "signup"]) {
+    await page.goto("about:blank");
+    await page.goto(link(type));
+    await expect(page.getByLabel("Nueva contraseña")).toBeVisible();
+    await expect(page.getByText(USER.email)).toBeVisible();
+  }
+  await page.goto(REQUIRED + "/auth/activar?error=access_denied&error_code=otp_expired");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("venció");
+  await expect(page.getByLabel("Nueva contraseña")).toHaveCount(0);
+  await page.goto(REQUIRED + "/auth/activar?from=test#type=recovery&access_token=falso");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("incompleto");
+  await expect(page.getByLabel("Nueva contraseña")).toHaveCount(0);
+});
+
+test("a missing link and the login page both offer recovery without exposing account existence", async ({ page }) => {
+  await page.goto(REQUIRED + "/auth/activar");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("último correo");
+  await page.getByRole("link", { name: "Pedir otro enlace" }).click();
+  await expect(page.getByRole("button", { name: "Enviar enlace" })).toBeVisible();
+  await page.getByRole("link", { name: "Volver al ingreso" }).click();
+  await page.getByRole("link", { name: "Crear o recuperar mi contraseña" }).click();
+  const sent: string[] = [];
+  await page.route("**/auth/v1/recover*", async route => {
+    const req = route.request();
+    if (req.method() === "POST") sent.push(req.postDataJSON().email);
+    await route.fulfill({ status: 200, headers: { "access-control-allow-origin": REQUIRED, "access-control-allow-headers": "*" }, json: {} });
+  });
+  await page.getByLabel("Correo electrónico").fill("Persona@example.test");
+  await page.getByRole("button", { name: "Enviar enlace" }).click();
+  await expect(page.getByRole("status")).toContainText("Si tu cuenta está registrada");
+  expect(sent).toEqual(["persona@example.test"]);
 });
