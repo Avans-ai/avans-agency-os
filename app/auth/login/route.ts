@@ -13,7 +13,7 @@ function back(request: NextRequest, error: string) {
 }
 
 export async function POST(request: NextRequest) {
-  if (authMode() !== "required") return back(request, "no-configurado");
+  if (process.env.AVANS_GOOGLE_ENABLED === "false" || authMode() !== "required") return back(request, "no-configurado");
   if (!isSameOrigin(request)) return back(request, "callback");
   const form = await request.formData();
   const next = safeReturnPath(String(form.get("volver") ?? "")) ?? "/v2";

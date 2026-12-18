@@ -62,15 +62,15 @@ export async function getShellIdentity(): Promise<ShellIdentity | null> {
   const ctx = await getAuthContext();
   if (!ctx) return null;
   const role = primaryRole(ctx);
+  if (!role) return null;
   const name = ctx.name?.trim() || ctx.email.split("@")[0];
   const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("") || "?";
   return {
     email: ctx.email,
     name,
     initials,
-    roleLabel: role ? MEMBER_ROLE_LABELS[role] : "Sin organización asignada",
-    // Sin membresía: la vista más restringida (la RLS no le devuelve datos de todos modos).
-    interfaceRole: role ? interfaceRoleFor(role) : "client",
+    roleLabel: MEMBER_ROLE_LABELS[role],
+    interfaceRole: interfaceRoleFor(role),
     internal: isInternalEmail(ctx.email),
     canReadClientFinancials: canReadAvansFinancials(ctx),
   };

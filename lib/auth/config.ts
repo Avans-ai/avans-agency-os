@@ -51,6 +51,7 @@ export function isPublicPath(pathname: string) {
 
 /** Mensajes de la pantalla de ingreso (claves controladas, nunca texto del proveedor). */
 export const LOGIN_MESSAGES: Record<string, string> = {
+  credenciales: "Revisá tu correo, contraseña y la confirmación de la invitación.",
   dominio: "Solo pueden ingresar cuentas @avans.agency o personas invitadas por el equipo.",
   callback: "No pudimos completar el ingreso con Google. Probá de nuevo.",
   "sesion-expirada": "Tu sesión venció. Volvé a ingresar para continuar.",

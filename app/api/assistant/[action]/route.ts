@@ -45,6 +45,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   if (!sameOrigin(request)) return NextResponse.json({ error: "FORBIDDEN_ORIGIN" }, { status: 403, headers: NO_STORE });
   const auth = await requireApiAuth();
   if (!auth.ok) return auth.response;
+  if (process.env.VERCEL === "1" && process.env.AVANS_GENERAL_AI_ENABLED !== "true") return NextResponse.json({error:"GENERAL_AI_DISABLED", message:"La IA está habilitada únicamente en Contenidos."},{status:503,headers:NO_STORE});
   const provider = createProvider();
   if (!provider) return NextResponse.json({ error: "AI_NOT_CONFIGURED", ...providerStatus() }, { status: 503, headers: NO_STORE });
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";

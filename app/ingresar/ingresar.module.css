@@ -13,3 +13,8 @@
 .error{border-color:var(--av-coral-300);background:var(--av-bg-sunken)}
 .info{border-color:var(--av-border-strong);background:var(--av-bg-sunken)}
 @media (max-width:480px){.card{padding:24px 18px}}
+.credentials{display:grid;gap:16px;min-width:0}
+.credentials label{display:grid;gap:6px;font-size:14px;font-weight:500}
+.credentials input{font:inherit;font-size:16px;background:var(--av-bg);color:var(--av-text);padding:12px;width:100%;box-sizing:border-box;min-width:0;border:1px solid var(--av-border-strong)}
+.credentials input:focus-visible{outline:2px solid var(--av-focus,var(--av-coral-300));outline-offset:2px}
+.credentials strong{overflow-wrap:anywhere}

@@ -39,6 +39,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className={s.muted}>{LOGIN_MESSAGES["no-configurado"]} El acceso queda bloqueado hasta que un administrador complete la configuración.</p>
         ) : (
           <>
+            <form method="post" action="/auth/clave" className={s.credentials}>
+              <input type="hidden" name="volver" value={volver} />
+              <label>Correo electrónico<input name="email" type="email" maxLength={254} autoComplete="username" required /></label>
+              <label>Contraseña<input name="password" type="password" autoComplete="current-password" required /></label>
+              <button type="submit" className={s.primary}>Ingresar</button>
+            </form>
+            {process.env.AVANS_GOOGLE_ENABLED !== "false" && <>
             <form method="post" action="/auth/login" className={s.form}>
               <input type="hidden" name="volver" value={volver} />
               <button type="submit" className={s.primary}>Ingresar con Google (@avans.agency)</button>
@@ -48,7 +55,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <input type="hidden" name="tipo" value="invitado" />
               <button type="submit" className={s.secondary}>Soy cliente o proveedor invitado</button>
             </form>
-            <p className={s.muted}>Si perdiste el acceso a tu cuenta de Google, recuperala desde Google o pedile al administrador de Avans que revise tu invitación.</p>
+            <p className={s.muted}>Si perdiste el acceso a tu cuenta de Google, recuperala desde Google o pedile al administrador de Avans que revise tu invitación.</p></>}
           </>
         )}
       </section>

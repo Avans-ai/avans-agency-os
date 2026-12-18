@@ -30,6 +30,8 @@ type Env = Record<string, string | undefined>;
 const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5";
 
 export function providerStatus(env: Env = process.env): AssistantStatus {
+  if (env.VERCEL === "1" && env.AVANS_AUTH_REQUIRED?.trim().toLowerCase() !== "true")
+    return { configured: false, provider: null, model: null, reason: "El asistente requiere un entorno con sesión obligatoria." };
   if (env.AI_ASSISTANT_ENABLED !== "true")
     return { configured: false, provider: null, model: null, reason: "El asistente no está habilitado en este entorno (falta AI_ASSISTANT_ENABLED=true)." };
   const preferred = env.AI_PROVIDER?.trim().toLowerCase();

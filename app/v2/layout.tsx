@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { authMode } from "../../lib/auth/config";
 import type { Metadata } from "next";
 import { Figtree } from "next/font/google";
 import "./os/tokens.css";
@@ -23,6 +25,7 @@ export const metadata: Metadata = {
 export default async function V2Layout({ children }: { children: React.ReactNode }) {
   // En la preview devuelve null sin leer cookies (las páginas siguen siendo estáticas).
   const identity = await getShellIdentity();
+  if (authMode() === "required" && !identity) redirect("/ingresar?error=sin-acceso");
   return (
     <div className={`${figtree.variable} os-root`}>
       <OsStoreProvider identity={identity}>{children}</OsStoreProvider>
