@@ -3,6 +3,8 @@
 /* Alta y edición de un contenido: solo título, eje temático, idea, canales, formato por canal y
  * URL de referencia. La fecha llega desde el calendario; los responsables salen de Lineamientos;
  * el copy y el wireframe se trabajan en la ficha. */
+import {canEditDiscovery} from "../discovery/permissions";
+import {useOsStore as usePlanStore} from "../os-store";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { OsClient } from "../os-data";
@@ -30,6 +32,7 @@ export function ContentPieceForm({ client, initial, axes, title = "Nuevo conteni
   const dirty = JSON.stringify({ ...values, channels, formats }) !== JSON.stringify({ titulo: start.titulo, eje: start.eje, idea: start.idea, referencia: start.referencia, channels: start.channels, formats: start.formats });
   useUnsavedChanges("content-piece-form", dirty);
   const legacy = start.channels.filter((channel) => !isContentChannel(channel));
+  const planAccess=canEditDiscovery(usePlanStore().role,client);
   const activeAxes = axes.filter((axis) => axis.client === client.slug && (axis.values.estado !== "Pausado" || axis.id === start.eje));
   const set = (key: keyof typeof values) => (event: { target: { value: string } }) => setValues((current) => ({ ...current, [key]: event.target.value }));
 
@@ -60,7 +63,7 @@ export function ContentPieceForm({ client, initial, axes, title = "Nuevo conteni
       <div className={o.field}><label htmlFor="piece-titulo">Título *</label><input id="piece-titulo" className={s.input} value={values.titulo} onChange={set("titulo")} maxLength={160} autoFocus /></div>
       <div className={o.field}><label htmlFor="piece-eje">Eje temático</label>
         <select id="piece-eje" className={s.input} value={values.eje} onChange={set("eje")}><option value="">Elegí un eje…</option>{activeAxes.map((axis) => <option key={axis.id} value={axis.id}>{axis.values.nombre || axis.id}</option>)}</select>
-        {!activeAxes.length ? <small className={o.hint}>Todavía no hay ejes. <Link className={s.link} href={`/v2/clientes/${client.slug}/contenido?area=lineamientos&tab=estrategia`}>Cargalos en Lineamientos</Link>.</small> : null}
+        {!activeAxes.length ? <small className={o.hint}>Todavía no hay ejes. {planAccess?<Link className={s.link} href={`/v2/clientes/${client.slug}?view=plan#plan-contenidos`}>Cargalos en el plan de marketing</Link>:"Pedile al gestor que valide un eje en el plan."}</small> : null}
       </div>
       <div className={o.field}><label htmlFor="piece-idea">Idea o concepto</label><textarea id="piece-idea" className={s.input} rows={3} maxLength={1500} value={values.idea} onChange={set("idea")} placeholder="Qué queremos contar y por qué" /></div>
       <fieldset className={o.channels}>

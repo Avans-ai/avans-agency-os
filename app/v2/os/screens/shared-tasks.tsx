@@ -33,10 +33,12 @@ export function SharedTasks({
     setPriority,
     localHydrated,
   } = useOsStore();
+  const params=useSearchParams();
   const active = servicesOf(client.slug);
+  const scoped=service??active.find(id=>id===params.get("modulo"));
   const allowed = active.filter(
     (id) =>
-      (!service || id === service) &&
+      (!scoped || id === scoped) &&
       (id === "contenidos"
         ? sharedAccess(client.slug)
         : sharedManager(client.slug)),
@@ -44,14 +46,14 @@ export function SharedTasks({
   const editable = allowed.length > 0 && localHydrated;
   const [form, show] = useState<OsTask | "new" | null>(null);
   const [filter, select] = useState("Abiertas");
-  const id = useSearchParams().get("task");
+  const id = params.get("task");
   const today = todayIso();
   const list = tasks
     .filter(
       (t) =>
         t.clientSlug === client.slug &&
         active.includes(t.serviceId ?? "contenidos") &&
-        (!service || (t.serviceId ?? "contenidos") === service) &&
+        (!scoped || (t.serviceId ?? "contenidos") === scoped) &&
         (t.id === id ||
           filter === "Todas" ||
           (filter === "Abiertas" ? t.status !== "Hecho" : t.status === filter)),
@@ -71,6 +73,7 @@ export function SharedTasks({
           <div>
             <span className={s.rotulo}>{client.name}</span>
             <h1>Tareas</h1>
+            {!embedded&&scoped&&<Link href={root+"/tareas"}>{serviceLabel(scoped)} · Ver todos los módulos</Link>}
           </div>
           <div className={s.actions}>
             <select
@@ -231,7 +234,7 @@ export function SharedTasks({
                     title,
                     clientSlug: client.slug,
                     serviceId:
-                      service ??
+                      scoped ??
                       allowed.find((id) => id === read("service")) ??
                       allowed[0],
                     projectSlug: client.slug,
@@ -241,7 +244,7 @@ export function SharedTasks({
                 select("Abiertas");
               }}
             >
-              {!service && !current && allowed.length > 1 && (
+              {!scoped && !current && allowed.length > 1 && (
                 <label>
                   Servicio
                   <select

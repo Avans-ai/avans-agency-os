@@ -28,7 +28,7 @@ export function ContentReview({ record, editable, running, aiReady, aiReason, gu
   const { role } = useOsStore();
   const runs = auditRuns(record.values);
   const run = runs.at(-1);
-  const gate = auditGate(record.values);
+  const gate = auditGate(record.values,guidelines.reviewRevision);
   const exceptions = auditExceptions(record.values);
   const resolutions = auditResolutions(record.values);
   const [resolving, setResolving] = useState<string | null>(null);
@@ -37,11 +37,11 @@ export function ContentReview({ record, editable, running, aiReady, aiReason, gu
   const [note, setNote] = useState("");
   const [justification, setJustification] = useState("");
   const canException = editable && canRegisterException(role);
-  const gateText = gate.status === "ok" ? gate.exception ? `Habilitado por excepción de ${gate.exception.actor} (${formatDateTime(gate.exception.at)}).` : gate.warnings.length ? `Sin incumplimientos críticos · ${gate.warnings.length} advertencia(s) para revisar.` : "Sin incumplimientos críticos." : gate.message;
+  const gateText = gate.status==="missing"?"La revisión se ejecuta automáticamente al enviar. También podés anticiparla.": gate.status === "ok" ? gate.exception ? `Habilitado por excepción de ${gate.exception.actor} (${formatDateTime(gate.exception.at)}).` : gate.warnings.length ? `Sin incumplimientos críticos · ${gate.warnings.length} advertencia(s) para revisar.` : "Sin incumplimientos críticos." : gate.message;
 
   return <section className={o.card} aria-labelledby={`review-${record.id}`} id={`review-${record.id}`}>
     <header className={o.cardHead}>
-      <div><h3 id={`review-${record.id}`}>Revisión inteligente</h3><p className={o.muted}>Lineamientos revisión {guidelines.doc.revision || "sin guardar"} · se exige antes de cada etapa de aprobación.</p></div>
+      <div><h3 id={`review-${record.id}`}>Revisión inteligente</h3><p className={o.muted}>Al enviar a revisión interna se controlan el copy de cada canal y los textos del boceto con las pautas del plan.</p></div>
       {editable ? <button type="button" className={buttonClass(run ? "secondary" : "primary", true)} onClick={onRun} disabled={running}>{running ? "Revisando…" : run ? "Volver a revisar" : "Revisar contenido"}</button> : null}
     </header>
     <p className={o.gate} data-status={gate.status} role="status">{gateText}</p>

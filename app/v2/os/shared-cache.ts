@@ -4,7 +4,9 @@ import type {ServiceModuleState} from "./service-modules";
 import type {OsTask,ServiceId} from "./os-data";
 type Change = { key: string; value: unknown };
 type Status = "saved" | "saving" | "conflict" | "error" | "invalid" | "expired";
+import type {EditorialPlan} from "./modules/editorial-plan";
 type Data = {
+  editorial?:EditorialPlan;
   revision: number;
   document: Record<string, unknown>;
   editable: boolean;
@@ -15,6 +17,7 @@ type Data = {
   profile?: { revision: number; document: Record<string, unknown> } | null;
 };
 type Cache = {
+  editorial?:EditorialPlan;
   slug: string;
   actor: string;
   edit: boolean;
@@ -38,6 +41,7 @@ const stored = (v: unknown) => JSON.stringify({ version: 1, value: v });
 const sharedKey =
   /^(?:module:contenidos:[a-z0-9-]{1,60}|content-guidelines:(?:v2|learnings)|service-guidelines:contenidos)$/;
 const privateKey = /^(?:knowledge:v1|channels|reports:v1|report-reviews|service-modules|module:(?!contenidos:)[a-z0-9-]+:[a-z0-9-]+)$/;
+export const sharedEditorial=(slug:string)=>current?.slug===slug ?current.editorial:undefined;
 export const sharedManager = (slug: string) =>
   current ? current.slug === slug && current.manage : undefined;
 export const sharedAttempts = () => current?.attempts ?? 0;
@@ -93,6 +97,7 @@ export async function openShared(
     slug,
     actor,
     entries,
+    editorial:data.editorial,
     edit: data.editable,
     manage: !!data.manage && !!data.profile,
     profileAi: !!data.profileAi,

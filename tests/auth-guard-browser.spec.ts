@@ -1,3 +1,4 @@
+import {openCurrentStage} from "./content-validation-helpers";
 import { fixture as exampleSuggestions } from "./profile-response";
 import { test, expect, type BrowserContext } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -119,6 +120,11 @@ test.beforeAll(async () => {
         return !criterion||criterion==="eq."+row[key]||(criterion.startsWith("in.(")&&criterion.slice(4,-1).split(",").includes(String(row[key])));
       });
       if(request.method==="GET"&&table==="client_discoveries"&&url.searchParams.get("select")?.includes("active:payload")&&bearer==="private-stub")return json(200,records.filter(match).map(row=>({organization_id:row.organization_id,client_id:row.client_id,active:(row.payload as {workspaceV1:{"service-modules"?:{modules:{contenidos:{active:boolean}}}}}).workspaceV1?.["service-modules"]?.modules.contenidos.active})));
+      if(request.method==="GET"&&table==="client_discoveries"&&url.searchParams.get("select")?.includes("strategy:payload")&&bearer==="private-stub"){
+        expect(url.searchParams.get("client_id")).toBe("eq."+account.id);
+        expect(url.searchParams.get("organization_id")).toBe("eq."+account.organization_id);
+        return json(200,[{clientSlug:account.slug,strategy:[{section:"voice",status:"Validado",values:{sound:"Frase editorial",internal:"nota privada"}}],contents:[{id:"draft",section:"contentRules",status:"Borrador",values:{rule:"no compartir"}}]}]);
+      }
       if(request.method==="GET"&&authorized)return json(200,records.filter(match).map(row=>{
         if(table==="client_discoveries"&&url.searchParams.get("select")?.includes("private_tasks:")){
           const data=(row.payload as {workspaceV1:{"service-modules"?:{modules:unknown},"service-tasks"?:unknown}}).workspaceV1;
@@ -462,7 +468,11 @@ test("shared clients · asignación de solo lectura no recibe la ficha ni accede
   const api=REQUIRED+"/api/content-workspace/";
   const doc=await page.request.get(api+account.slug);
   expect(doc.status()).toBe(200);
-  expect(await doc.json()).toMatchObject({profile:null,manage:false,editable:false});
+  expect(await doc.json()).toMatchObject({profile:null,manage:false,editable:false,editorial:{values:{tone:"Frase editorial"}}});
+  expect(await doc.text()).not.toMatch(/nota privada|no compartir/);
+  await page.goto(REQUIRED+"/v2/clientes/"+account.slug+"/contenido?area=lineamientos&tab=verbal");
+  await expect(page.getByText("Frase editorial",{exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Editar en el plan de marketing"})).toHaveCount(0);
   expect((await page.request.get(api+another.slug)).status()).toBe(403);
   for(const scope of ["profile","content"])expect((await page.request.put(api+account.slug,{headers:{origin:REQUIRED},data:{scope,changes:{},revision:0}})).status()).toBe(403);
   await page.goto(REQUIRED+"/v2/clientes/"+account.slug+"?view=ficha");
@@ -478,6 +488,8 @@ test("shared clients · contenido nuevo mantiene su tarea, el glosario y el cont
  const api=REQUIRED+"/api/content-workspace/"+account.slug;
  const saved=()=>expect(page.getByText("Sincronizado",{exact:false}).first()).toBeVisible();
  await page.goto(root+"/contenido?area=lineamientos&tab=estrategia");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
  await page.getByRole("button",{name:"Nuevo eje temático",exact:true}).click();
  const axis=page.getByRole("dialog",{name:"Nuevo eje temático",exact:true});
  await axis.getByLabel(/^Eje/).fill("Producción artesanal");
@@ -509,6 +521,27 @@ test("shared clients · contenido nuevo mantiene su tarea, el glosario y el cont
  expect(ai.status()).toBe(503);
  await page.goto(root+"/tareas");
  await expect(page.getByText(/Un telar por dentro/).first()).toBeVisible();
+ // Con auth y persistencia compartida. El envío guarda el último texto, incluso si el
+ // redactor no pulsó previamente Guardar, y no adjudica tarea al PM hasta revisar.
+ const record=body.document["module:contenidos:piezas"][0];
+ await page.goto(root+"/contenido?pieza="+record.id);
+ const timeline=page.getByRole("complementary",{name:"Validación"});
+ await page.getByLabel("Copy del contenido").fill("El proceso artesanal del telar y cada una de sus etapas.");
+ await openCurrentStage(timeline);
+ const check=page.waitForResponse(res=>res.url().endsWith("/api/content-ai/audit"));
+ await timeline.getByRole("button",{name:"Enviar a revisión interna"}).click();
+ const auditResponse=await check;
+ expect(auditResponse.status()).toBe(200);
+ const result=await auditResponse.json();
+ expect(result.ai.status).toBe("no-configurada");
+ expect(result.rules.findings.filter((f:{severity:string})=>f.severity==="critical")).toHaveLength(0);
+ if(result.rules.findings.length)await timeline.getByRole("button",{name:"Confirmar envío al gestor"}).click();
+ const persisted=async()=> (await (await page.request.get(api)).json()).document["module:contenidos:piezas"][0].values;
+ await expect.poll(async()=> (await persisted()).estado).toBe("Revisión interna de producción");
+ expect((await persisted()).copy).toContain("proceso artesanal");
+ expect(JSON.parse((await persisted()).auditRuns)).toHaveLength(1);
+ await page.reload();
+ await expect(timeline.locator('li[aria-current="step"]')).toContainText("Revisión interna de producción");
 });
 
 test("prueba de ficha · solo administración, tres fuentes, decisiones locales, sin escrituras al recargar",async({context,page})=>{

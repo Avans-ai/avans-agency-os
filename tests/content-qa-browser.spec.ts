@@ -43,6 +43,8 @@ test("QA Contenidos ACA: eje, propuesta, validación del cliente, preproducción
 
   // Eje en Lineamientos > Estrategia y contenido con el alta simplificada.
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=estrategia");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
   await page.getByRole("button", { name: "Nuevo eje temático", exact: true }).click();
   const axisForm = page.getByRole("dialog", { name: "Nuevo eje temático" });
   await axisForm.getByLabel(/^Eje/).fill("QA Regreso seguro");
@@ -187,7 +189,7 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
   const mock = page.getByRole("article", { name: /Vista previa en/ });
   await mock.getByRole("button", { name: "Ejemplo" }).click();
   await expect(mock.getByRole("img", { name: /Pieza de/ })).toBeVisible();
-  await page.getByRole("button", { name: "← Volver al calendario" }).click();
+  await page.getByRole("button", { name: "← Volver a planificación" }).click();
 
   // Aislamiento: otro cliente no ve contenidos, pedidos ni portal de ACA.
   await page.goto("/v2/clientes/epsa/contenido?vista=lista");
@@ -199,7 +201,7 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
   await expect(page.locator("body")).not.toContainText("Sofía Ramírez");
 
   // Roles visuales: Content edita, líder técnico solo consulta.
-  await page.goto("/v2/clientes/aca/contenido?vista=lista");
+  await page.goto("/v2/clientes/aca/contenido?vista=lista&mes=2026-12");
   await setRole(page, "Content Manager");
   await expect(page.getByRole("button", { name: "Nuevo contenido", exact: true })).toBeEnabled();
   await setRole(page, "Líder técnico");
@@ -208,7 +210,7 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
   await page.getByRole("button", { name: "Carrusel: viajar seguros con chicos", exact: true }).click();
   await expect(page.getByText("Vista de consulta: tu rol no modifica este contenido.")).toBeVisible();
   await expect(page.getByLabel("Copy del contenido")).toHaveCount(0);
-  await page.getByRole("button", { name: "← Volver al calendario" }).click();
+  await page.getByRole("button", { name: "← Volver a planificación" }).click();
   await setRole(page, "Administrador");
 
   // Reinicio: solo registros demo; lo manual se conserva.
@@ -219,7 +221,7 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
     const current = JSON.parse(localStorage.getItem(key) || "null")?.value;
     localStorage.setItem(key, JSON.stringify({ version: 1, savedAt: now, value: [manual, ...(current || [])] }));
   }, PREFIX);
-  await page.goto("/v2/clientes/aca/contenido?vista=lista");
+  await page.goto("/v2/clientes/aca/contenido?vista=lista&periodo=sin-fecha");
   await expect(page.getByRole("button", { name: "QA manual que se conserva", exact: true })).toBeVisible();
   await page.evaluate((prefix) => {
     const key = `${prefix}client:aca:module:contenidos:piezas`;

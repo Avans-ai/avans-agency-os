@@ -1,5 +1,5 @@
 "use client";
-import { sharedOpen } from "../shared-cache";
+
 
 /* «Lineamientos de Contenidos»: configuración permanente de cada cliente, editable por pestañas.
  *   Estrategia (objetivos, público, pilares y ejes temáticos) · Identidad verbal (tono, reglas,
@@ -12,16 +12,14 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { canEditDiscovery } from "../discovery/permissions";
-import { planBlueprints } from "../knowledge/blueprints";
 import { glossaryOf } from "../knowledge/profile-model";
 import { newSource } from "../knowledge/sources";
-import type { KnowledgeItem } from "../knowledge/types";
 import { useKnowledge } from "../knowledge/use-knowledge";
 import type { OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
-import { Badge, buttonClass } from "../ui";
+import { buttonClass } from "../ui";
 import { CONTENT_DEMO_LABEL } from "./content-demo";
-import { GUIDELINE_SOURCE_LABEL, type GuidelineSources } from "./content-guideline-check";
+import { type GuidelineSources } from "./content-guideline-check";
 import { formatDateTime, Panel, StatusBadge } from "./module-ui";
 import { useUnsavedChanges } from "../navigation/back";
 import s from "../os.module.css";
@@ -32,7 +30,6 @@ import { useModuleRecords } from "./store";
 import type { ModuleRecord } from "./types";
 import o from "./content-ops.module.css";
 import { ServiceGuidelines } from "./service-guidelines";
-import m from "./modules.module.css";
 import c from "./content.module.css";
 
 import { contentRules, EDITORIAL_FIELDS, useContentGuidelines, useContentGuidelinesDoc } from "./use-content-guidelines";
@@ -58,13 +55,6 @@ export function useGuidelineCheckSources(client: OsClient): GuidelineSources {
   }, [k, notes.own, notes.saved.values.donts]);
 }
 
-function itemValue(item: KnowledgeItem, fieldKey: string) {
-  const value = item.values[fieldKey];
-  if (value === null || value === undefined || value === "") return "";
-  return Array.isArray(value) ? value.join(" · ") : String(value);
-}
-
-
 type TabId = "estrategia" | "verbal" | "visual" | "operacion" | "aprendizajes";
 const TABS: { id: TabId; label: string; section?: GuidelineSectionId }[] = [
   { id: "estrategia", label: "Estrategia", section: "strategy" },
@@ -74,39 +64,56 @@ const TABS: { id: TabId; label: string; section?: GuidelineSectionId }[] = [
   { id: "aprendizajes", label: "Aprendizajes" },
 ];
 
-export function ContentGuidelines({ client }: { client: OsClient }) {
+export function ContentGuidelines({client}:{client:OsClient}){
+ return <EditorialChapter client={client} inPlan={false}/>;
+}
+export function PlanEditorialSettings({client}:{client:OsClient}){
+ return <EditorialChapter client={client} inPlan/>;
+}
+function EditorialChapter({client,inPlan}:{client:OsClient;inPlan:boolean}){
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const guidelines = useContentGuidelinesDoc(client);
+  const {role}=useOsStore();
+  const source=useContentGuidelinesDoc(client);
+  const manage=source.canEditValues&&canEditDiscovery(role,client);
+  const guidelines=inPlan&&manage?source:{...source,canEditValues:false,canEditStages:false,canDecide:false};
   const requested = params.get("tab");
   const tab: TabId = TABS.some((item) => item.id === requested) ? requested as TabId : "estrategia";
   const pending = guidelines.learnings.filter((item) => item.status === "pendiente").length;
   function go(id: TabId) {
     const next = new URLSearchParams(params.toString());
-    next.set("area", "lineamientos");
+    if(!inPlan)next.set("area", "lineamientos");
     if (id === "estrategia") next.delete("tab"); else next.set("tab", id);
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    router.replace(pathname+"?"+next.toString()+(inPlan?"#plan-contenidos":""), { scroll: false });
   }
   const section = TABS.find((item) => item.id === tab)?.section;
   return <div className={o.guidelines}>
     <header className={o.guideHead}>
-      <div><h2>Lineamientos de Contenidos</h2><p className={o.muted}>Configuración permanente de {client.name}. La IA, la revisión inteligente y cada contenido usan estos datos. {guidelines.doc.revision ? `Revisión ${guidelines.doc.revision} · ${guidelines.doc.updatedBy} · ${formatDateTime(guidelines.doc.updatedAt)}` : "Todavía sin cambios guardados: se muestran los datos de otras fuentes con su origen."}</p></div>
-      <span className={o.tag}>{sharedOpen() ? "Lineamientos compartidos" : "Guardado en este navegador"}</span>
+      <div><h2>Lineamientos de Contenidos</h2>
+      <p className={o.muted}>{inPlan?"Las decisiones validadas del plan se aplican a la redacción y a la revisión. Completá acá las pautas adicionales del equipo.":"Estas pautas surgen del plan de marketing de "+client.name+". Los cambios se hacen desde Gestión y estrategia."}</p>
+      {source.doc.revision>0&&<small className={o.muted}>{source.doc.updatedBy} · {formatDateTime(source.doc.updatedAt)}</small>}</div>
+      {inPlan?<Link className={buttonClass("secondary",true)} href={"/v2/clientes/"+client.slug+"/contenido?area=lineamientos&tab="+tab}>Ver en Contenidos</Link>:manage?<Link className={buttonClass("primary",true)} href={planHref(client.slug).replace("#","&tab="+tab+"#")}>Editar en el plan de marketing</Link>:<span className={o.tag}>Solo lectura</span>}
     </header>
     <nav className={o.guideTabs} aria-label="Secciones de lineamientos">{TABS.map((item) => <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => go(item.id)}>{item.label}{item.id === "aprendizajes" && pending ? <em>{pending}</em> : null}</button>)}</nav>
     {section ? <SectionForm key={`${section}-${guidelines.doc.revision}-${guidelines.hydrated}`} section={section} guidelines={guidelines} /> : null}
+    {tab==="estrategia"&&guidelines.plan.axes.length>0&&<section className={o.card}><h3>Ejes del plan de marketing</h3><ul className={o.plainList}>{guidelines.plan.axes.map(axis=><li key={axis.id}><strong>{axis.name}</strong><p>{axis.description}</p><small>{[axis.audience,axis.formats].filter(Boolean).join(" · ")}</small></li>)}</ul></section>}
+    {tab==="verbal"&&guidelines.plan.rules.some(r=>r.type==="Nunca")&&<section className={o.card}><h3>Qué evitar según el plan</h3><ul className={o.plainList}>{guidelines.plan.rules.filter(r=>r.type==="Nunca").map(r=><li key={r.id}>{r.rule}{r.examples&&<p>{r.examples}</p>}</li>)}</ul></section>}
     {tab === "estrategia" ? <AxesManager client={client} editable={guidelines.canEditValues} /> : null}
     {tab === "verbal" ? <FichaGlossary client={client} /> : null}
     {tab === "operacion" ? <StagesForm key={`stages-${guidelines.doc.revision}-${guidelines.hydrated}`} client={client} guidelines={guidelines} /> : null}
     {tab === "aprendizajes" ? <LearningsPanel guidelines={guidelines} /> : null}
-    {tab === "estrategia" ? <PlanReference client={client} /> : null}
+    {inPlan && tab === "estrategia" ? <PlanReference client={client} /> : null}
     {guidelines.doc.history.length ? <details className={o.card}><summary className={o.summary}>Historial de cambios · {guidelines.doc.history.length}</summary><ol className={o.plainList}>{guidelines.doc.history.map((entry) => <li key={`${entry.revision}-${entry.at}`}>Revisión {entry.revision} · {entry.actor} · {formatDateTime(entry.at)} · {entry.text}</li>)}</ol></details> : null}
-    {tab === "operacion" ? <details className={c.serviceMore}><summary>Alcance, procedimientos y criterios del servicio</summary><ServiceGuidelines client={client} serviceId="contenidos" /></details> : null}
+    {inPlan && tab === "operacion" ? <details className={c.serviceMore}><summary>Alcance, procedimientos y criterios del servicio</summary><ServiceGuidelines client={client} serviceId="contenidos" /></details> : null}
   </div>;
 }
 
 type Api = ReturnType<typeof useContentGuidelinesDoc>;
+const sectionSource:Record<string,string>={
+ communicationGoals:"estrategia-objectives",commercialGoals:"estrategia-objectives",audience:"estrategia-positioning",
+ tone:"estrategia-voice",personality:"estrategia-voice",avoidExpressions:"estrategia-voice",pillars:"contenidos-contentAxes",writingRules:"contenidos-contentRules"
+};
 function SectionForm({ section, guidelines }: { section: GuidelineSectionId; guidelines: Api }) {
   const def = GUIDELINE_SECTIONS.find((item) => item.id === section)!;
   const [initial] = useState(() => Object.fromEntries(def.fields.map((field) => [field.key, guidelines.doc.values[field.key] || ""])));
@@ -119,15 +126,16 @@ function SectionForm({ section, guidelines }: { section: GuidelineSectionId; gui
     guidelines.save({ values });
   }
   return <form className={o.card} onSubmit={submit} aria-labelledby={`guide-${section}`}>
-    <header className={o.cardHead}><div><h3 id={`guide-${section}`}>{def.label}</h3><p className={o.muted}>{def.description}</p></div>{editable ? <button type="submit" className={buttonClass("primary", true)} disabled={!dirty}>Guardar {def.label.toLowerCase()}</button> : <span className={o.tag}>Solo lectura para tu rol</span>}</header>
+    <header className={o.cardHead}><div><h3 id={`guide-${section}`}>{def.label}</h3><p className={o.muted}>{def.description}</p></div>{editable ? <button type="submit" className={buttonClass("primary", true)} disabled={!dirty}>Guardar {def.label.toLowerCase()}</button> : <span className={o.tag}>Consulta</span>}</header>
     <div className={o.guideFields}>{def.fields.map((field) => {
       const effective = guidelines.effective[field.key];
+      const inherited=!!guidelines.plan.values[field.key];
       const fallback = !values[field.key].trim() && effective?.origin && effective.origin !== "lineamientos" ? effective : null;
       return <div key={field.key} className={o.guideField}>
         <label htmlFor={`guide-${field.key}`}>{field.label}</label>
-        {editable ? <textarea id={`guide-${field.key}`} className={s.input} rows={field.list ? 4 : 3} maxLength={4000} value={values[field.key]} placeholder={fallback ? fallback.value : field.hint} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /> : <p className={o.copyRead}>{effective?.value || "Sin definir"}</p>}
-        {field.hint ? <small className={o.hint}>{field.hint}</small> : null}
-        {fallback ? <small className={o.origin} data-origin={fallback.origin || ""}>Vigente desde {ORIGIN_LABEL[fallback.origin!]}{editable ? <> · <button type="button" className={c.linkButton} onClick={() => setValues({ ...values, [field.key]: fallback.value })}>Copiar para editar</button></> : null}</small> : effective?.origin === "lineamientos" ? <small className={o.origin} data-origin="lineamientos">Definido en Lineamientos</small> : null}
+        {editable && !inherited ? <textarea id={`guide-${field.key}`} className={s.input} rows={field.list ? 4 : 3} maxLength={4000} value={values[field.key]} placeholder={fallback ? fallback.value : field.hint} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /> : <p className={o.copyRead}>{effective?.value || "Sin definir"}</p>}
+        {editable && !inherited && field.hint ? <small className={o.hint}>{field.hint}</small> : null}
+        {inherited ? <small className={o.origin}>{editable?<a className={s.link} href={"#decision-"+sectionSource[field.key]}>Editar decisión del plan</a>:"Plan de marketing · Validado"}</small> : fallback ? <small className={o.origin} data-origin={fallback.origin || ""}>Vigente desde {ORIGIN_LABEL[fallback.origin!]}{editable ? <> · <button type="button" className={c.linkButton} onClick={() => setValues({ ...values, [field.key]: fallback.value })}>Copiar para editar</button></> : null}</small> : effective?.origin === "lineamientos" ? <small className={o.origin} data-origin="lineamientos">Plan de marketing · Pautas del equipo</small> : null}
       </div>;
     })}</div>
   </form>;
@@ -137,8 +145,9 @@ function AxesManager({ client, editable }: { client: OsClient; editable: boolean
   const { data } = useModuleRecords(client.slug, "contenidos", ["ejes", "piezas", "planes", "ideas"]);
   const [open, setOpen] = useState<ModuleRecord | "new" | null>(null);
   const axes = (data.ejes || []).filter((item) => item.client === client.slug);
+  if(!editable&&!axes.length)return null;
   return <section className={o.card} aria-labelledby="guide-axes">
-    <header className={o.cardHead}><div><h3 id="guide-axes">Ejes temáticos</h3><p className={o.muted}>Cada contenido se asocia a un eje. Son permanentes: se pausan, no se borran.</p></div>{editable ? <button type="button" className={buttonClass("secondary", true)} onClick={() => setOpen("new")}>Nuevo eje temático</button> : null}</header>
+    <header className={o.cardHead}><div><h3 id="guide-axes">Ejes operativos</h3><p className={o.muted}>Los ejes validados del plan ya aparecen al crear una pieza. Acá podés conservar y pausar ejes adicionales.</p></div>{editable ? <button type="button" className={buttonClass("secondary", true)} onClick={() => setOpen("new")}>Nuevo eje temático</button> : null}</header>
     {axes.length ? <ul className={o.stageTable}>{axes.map((axis) => <li key={axis.id} className={o.stageRow}>
       <span><strong>{axis.values.nombre}</strong><br /><small className={o.muted}>{axis.values.objetivo || axis.values.descripcion || "Sin objetivo"}</small></span>
       <span><small className={o.muted}>{axis.values.perfil || axis.values.icp || "Público a definir"} · {(data.piezas || []).filter((piece) => piece.values.eje === axis.id).length} contenidos</small></span>
@@ -149,8 +158,7 @@ function AxesManager({ client, editable }: { client: OsClient; editable: boolean
 }
 
 function FichaGlossary({ client }: { client: OsClient }) {
-  const { k } = useKnowledge(client);
-  const glossary = glossaryOf(k);
+  const {glossary} = useContentGuidelinesDoc(client);
   return <section className={o.card} aria-labelledby="guide-ficha">
     <header className={o.cardHead}><div><h3 id="guide-ficha">Glosario de la Ficha del cliente</h3><p className={o.muted}>También lo usa la revisión inteligente. Se edita en la Ficha.</p></div><Link className={buttonClass("ghost", true)} href={`/v2/clientes/${client.slug}?view=ficha&ficha=glosario`}>Ver en la Ficha</Link></header>
     <div className={c.dosDonts}>
@@ -168,7 +176,7 @@ function StagesForm({ client, guidelines }: { client: OsClient; guidelines: Api 
   const editable = guidelines.canEditStages;
   const people = Array.from(new Set([client.owner, ...client.team.map((member) => member.name), `Cliente · ${client.name}`, ...client.contacts.map((contact) => `Cliente · ${contact.name}`)].filter(Boolean)));
   return <form className={o.card} onSubmit={(event) => { event.preventDefault(); guidelines.save({ stages }); }} aria-labelledby="guide-stages">
-    <header className={o.cardHead}><div><h3 id="guide-stages">Responsables y validadores por etapa</h3><p className={o.muted}>Se aplican solos a cada contenido al crearlo y en cada paso. El cliente puede ser responsable o validador. Solo un PM o administrador los cambia.</p></div>{editable ? <button type="submit" className={buttonClass("primary", true)} disabled={!dirty}>Guardar responsables</button> : <span className={o.tag}>Solo lectura para tu rol</span>}</header>
+    <header className={o.cardHead}><div><h3 id="guide-stages">Responsables y validadores por etapa</h3><p className={o.muted}>Se aplican solos a cada contenido al crearlo y en cada paso. El cliente puede ser responsable o validador. Solo un PM o administrador los cambia.</p></div>{editable ? <button type="submit" className={buttonClass("primary", true)} disabled={!dirty}>Guardar responsables</button> : <span className={o.tag}>Consulta</span>}</header>
     <ol className={o.stageTable}>{CONTENT_STAGES.map((stage, index) => {
       const current = guidelines.assignments[stage.id];
       return <li key={stage.id} className={o.stageRow}>
@@ -186,7 +194,7 @@ function LearningsPanel({ guidelines }: { guidelines: Api }) {
   const [fields, setFields] = useState<Record<string, string>>({});
   const groups: { title: string; items: ContentLearning[] }[] = [
     { title: "Pendientes de revisión", items: guidelines.learnings.filter((item) => item.status === "pendiente") },
-    { title: "Aprobados (la IA los usa como contexto)", items: guidelines.learnings.filter((item) => item.status === "aprobado" || item.status === "aplicado") },
+    { title: "Aprobados", items: guidelines.learnings.filter((item) => item.status === "aprobado" || item.status === "aplicado") },
     { title: "Descartados", items: guidelines.learnings.filter((item) => item.status === "descartado") },
   ];
   return <section className={o.card} aria-labelledby="guide-learnings">
@@ -207,9 +215,7 @@ function PlanReference({ client }: { client: OsClient }) {
   const { role } = useOsStore();
   const { k, editable, mutate } = useKnowledge(client);
   const notes = useContentGuidelines(client);
-  const items = k.plan.modules.contenidos || [];
-  const rules = contentRules(k);
-  const sections = planBlueprints.filter((bp) => bp.service === "contenidos" && bp.id !== "contentRules");
+
   const canPropose = editable && canEditDiscovery(role, client);
   const notesText = EDITORIAL_FIELDS.filter(([id]) => notes.saved.values?.[id]).map(([id, label]) => `${label}: ${notes.saved.values[id]}`).join("\n\n");
   const proposed = k.sources.find((source) => source.metadata?.origin === NOTES_ORIGIN && source.rawText === notesText);
@@ -223,23 +229,8 @@ function PlanReference({ client }: { client: OsClient }) {
     });
   }
   const card = (id: string, label: string, body: React.ReactNode, wide = false) => <article className={c.guide} data-wide={wide || undefined} key={id}><h3>{label}</h3>{body}</article>;
-  return <details className={o.card}><summary className={o.summary}>Referencia: Plan de Marketing{previous.length ? " y notas anteriores" : ""}</summary>
-    <Panel title="Contenidos en el Plan de Marketing" id="content-plan-consult" description="Consulta. Lo que no se defina arriba se toma de acá, rotulado con su origen." actions={<><Badge tone="stone">Vista de consulta</Badge><Link className={buttonClass("secondary", true)} href={planHref(client.slug)}>Editar en el Plan de Marketing</Link></>}>
-      <div className={c.guides}>
-        {sections.map((bp) => {
-          const own = items.filter((item) => item.section === bp.id);
-          return card(bp.id, bp.label, own.length ? <ul className={c.planList}>{own.map((item) => <li key={item.id}>
-            <strong>{itemValue(item, bp.fields[0].key) || "Sin título"}</strong>
-            {bp.fields.slice(1).filter((field) => field.kind !== "relations" && itemValue(item, field.key)).map((field) => <span key={field.key}><em>{field.label}:</em> {itemValue(item, field.key)}</span>)}
-            <small>{item.status}{item.demo ? " · demostración" : ""}</small>
-          </li>)}</ul> : <p className={c.muted}>Todavía no se cargó en el Plan de Marketing.</p>, bp.id === "contentAxes");
-        })}
-      </div>
-      {rules.length ? <div className={c.dosDonts} style={{ padding: 16 }}>
-        {(["Siempre", "Nunca"] as const).map((type) => <div key={type}><h3 className={c.eyebrow}>{type === "Siempre" ? "Qué hacer siempre" : "Qué evitar"}</h3><ul data-tone={type === "Siempre" ? "do" : "dont"}>{rules.filter((rule) => rule.type === type).map((rule) => <li key={rule.id}>{rule.rule}{rule.basis ? <small className={c.muted}> · {rule.basis}</small> : null}</li>)}</ul></div>)}
-      </div> : null}
-      <div className={m.panelFoot}>{"Los don'ts del Plan ("}{GUIDELINE_SOURCE_LABEL.plan}{") se controlan en la revisión inteligente."}</div>
-    </Panel>
+  if(!previous.length)return null;
+  return <details className={o.card}><summary className={o.summary}>Notas anteriores de Contenidos</summary>
     {previous.length ? <Panel title={notes.demo ? "Lineamientos de demostración anteriores" : "Notas operativas anteriores"} id="content-previous-notes" description="Se conservan en solo lectura." actions={notes.demo ? <span className={c.demoTag}>{CONTENT_DEMO_LABEL}</span> : canPropose ? (proposed ? <Link className={buttonClass("ghost", true)} href={`/v2/clientes/${client.slug}?view=documentos`}>Ver en Documentos</Link> : <button type="button" className={buttonClass("secondary", true)} onClick={proposeNotes}>Proponer al Plan de Marketing</button>) : undefined}>
       <div className={c.guides}>{previous.map(([id, label]) => card(id, label, <p>{notes.values[id]}</p>, id === "objetivos" || id === "dos" || id === "donts"))}</div>
     </Panel> : null}

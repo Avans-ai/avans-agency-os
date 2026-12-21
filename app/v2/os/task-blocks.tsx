@@ -38,6 +38,7 @@ export function taskHref(item: Pick<OsTask, "id" | "projectSlug" | "workflow">) 
 export function moduleTaskHref(item: Pick<OsTask, "id" | "projectSlug" | "serviceId"> & { clientSlug?: string }) {
   const clientSlug = item.clientSlug || getProject(item.projectSlug)?.clientSlug;
   if (!clientSlug) return taskHref(item);
+  if(serviceForTask(item)==="contenidos")return "/v2/clientes/"+clientSlug+"/tareas?modulo=contenidos&task="+encodeURIComponent(item.id);
   return `${serviceHref(clientSlug, serviceForTask(item))}?seccion=tareas&task=${encodeURIComponent(item.id)}`;
 }
 

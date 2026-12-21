@@ -197,6 +197,13 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
   const contentLegacy = serviceId === "contenidos" ? contentLegacyTarget(legacy, params.get("bloque")) : undefined;
   const contentLegacyKey = contentLegacy ? JSON.stringify(contentLegacy) : "";
   useEffect(() => {
+    if (serviceId === "contenidos" && (legacy === "tareas" || taskParam)) {
+      const tasks=new URLSearchParams({modulo:"contenidos"});
+      if(taskParam)tasks.set("task",taskParam);
+      if(params.get("volver"))tasks.set("volver",params.get("volver")!);
+      router.replace("/v2/clientes/"+client.slug+"/tareas?"+tasks);
+      return;
+    }
     if (!contentLegacyKey) return;
     const target = JSON.parse(contentLegacyKey) as NonNullable<typeof contentLegacy>;
     const next = new URLSearchParams(params.toString());
@@ -204,7 +211,7 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
     if (target.area) { next.delete("seccion"); next.set("area", target.area); } else if (target.section) next.set("seccion", target.section);
     for (const [key, value] of Object.entries(target.params ?? {})) if (!next.has(key)) next.set(key, value);
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-  }, [contentLegacyKey, params, pathname, router]);
+  }, [contentLegacyKey, params, pathname, router, serviceId, legacy, taskParam, client.slug]);
   const primary = primaryWorkCollection(serviceId);
   const workItems = useWorkItems(client, serviceId, primary);
   const stats = useModuleTaskStats(client, serviceId);
@@ -285,6 +292,7 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
         <div className={s.actions}>
           {supportDesign ? <ActivateDemoModuleButton client={client} serviceId={serviceId} /> : null}
           {serviceId === "contenidos" && !sharedOpen() ? <LinkButton href={`/v2/portal/${client.slug}`} variant="secondary" small>Vista del cliente</LinkButton> : null}
+          {serviceId==="contenidos" && <LinkButton href={areaHref("seccion=resultados")} variant="ghost">Resultados</LinkButton>}
           <LinkButton href={`/v2/clientes/${client.slug}?view=reportes`} variant="ghost">Reportes</LinkButton>
           <LinkButton href={`/v2/clientes/${client.slug}/tareas`} variant="secondary" small>Tareas del cliente</LinkButton>
         </div>
@@ -292,8 +300,12 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
         </details>
       </header>
 
+      {serviceId === "contenidos" ? <nav className={m.sectionNav} aria-label="Secciones de Contenidos">
+        {sections.filter(x=>x.id!=="resultados").map(x=><Link className={m.sectionTab} aria-current={!guidelines&&current===x.id?"page":undefined} key={x.id} href={areaHref("seccion="+x.id)} scroll={false}>{x.label}</Link>)}
+        <Link className={m.sectionTab} aria-current={guidelines?"page":undefined} href={areaHref("area=lineamientos")} scroll={false}>Lineamientos</Link>
+      </nav> : <>
       <nav className={m.areaNav} aria-label={`Áreas de ${service.label}`}>
-        {(serviceId === "contenidos" ? [false, true] : [true, false]).map((isGuide) => (
+        {[true, false].map((isGuide) => (
           <Link key={isGuide ? "guide" : "operation"} className={m.sectionTab}
             aria-current={guidelines === isGuide ? "page" : undefined}
             href={areaHref(isGuide ? "area=lineamientos" : `seccion=${current}`)} scroll={false}>
@@ -315,7 +327,7 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
             {section.id === "tareas" && stats.open.length ? <em>{stats.open.length}</em> : null}
           </Link>
         ))}
-      </nav> : null}
+      </nav> : null}</>}
 
       <div className={m.body}>
         {!editable ? <p className={s.demoNote} style={{ margin: 0 }}>Solo lectura para este perfil.</p> : null}

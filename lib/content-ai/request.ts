@@ -6,7 +6,7 @@ import { AUDIT_CATEGORIES } from "../../app/v2/os/modules/content-audit";
 export const CONTENT_AI_ACTIONS = ["copy", "improve", "variants", "tone", "wireframe", "audit"] as const;
 export type ContentAiAction = typeof CONTENT_AI_ACTIONS[number];
 export const ACTION_LABEL: Record<ContentAiAction, string> = {
-  copy: "Generar copy", improve: "Mejorar con IA", variants: "Alternativas de título y copy", tone: "Ajustar tono", wireframe: "Wireframe con IA", audit: "Auditoría con IA",
+  copy: "Generar copy", improve: "Mejorar con IA", variants: "Alternativas de título y copy", tone: "Ajustar tono", wireframe: "Boceto con IA", audit: "Auditoría con IA",
 };
 
 const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
@@ -15,12 +15,12 @@ export const contentAiRequestSchema = z.object({
   clientSlug: slug,
   clientName: text(120),
   piece: z.object({
-    id: text(80), clientSlug: slug, title: text(200), axis: text(200), idea: text(1500), copy: text(5000),
+    id: text(80), clientSlug: slug, fingerprint:text(16).optional(), title: text(200), axis: text(200), idea: text(1500), copy: text(5000),
     channels: z.array(text(30)).max(9), formats: z.record(z.string().max(30), text(40)),
     copies: z.record(z.string().max(30), text(5000)).optional(),
     reference: text(500).optional(), state: text(80), version: text(40),
   }),
-  guidelines: z.object({ clientSlug: slug, revision: z.number().int().min(0).max(1_000_000), values: z.record(z.string().max(40), text(4000)) }),
+  guidelines: z.object({ clientSlug: slug, revision: z.number().int().min(0).max(2_147_483_647), values: z.record(z.string().max(40), text(4000)) }),
   glossary: z.object({ use: z.array(text(80)).max(80), avoid: z.array(text(80)).max(80) }).default({ use: [], avoid: [] }),
   donts: z.array(z.object({ text: text(400), examples: text(400).optional() })).max(40).default([]),
   axes: z.array(z.object({ clientSlug: slug, id: text(80), name: text(160), description: text(600) })).max(30).default([]),
@@ -49,7 +49,7 @@ export function validateContentAiRequest(action: string, body: unknown): { actio
   const slugs = [input.piece.clientSlug, input.guidelines.clientSlug, ...input.axes.map((item) => item.clientSlug), ...input.learnings.map((item) => item.clientSlug), ...input.peers.map((item) => item.clientSlug), ...input.documents.map((item) => item.clientSlug)];
   if (slugs.some((item) => item !== input.clientSlug)) throw new ContentAiInputError("CLIENT_MISMATCH", "El contexto incluye datos de otro cliente. No se envió nada al proveedor.");
   if (input.peers.some((peer) => peer.id === input.piece.id)) input.peers = input.peers.filter((peer) => peer.id !== input.piece.id);
-  if (action === "wireframe" && !(input.options.channel && input.options.format)) throw new ContentAiInputError("INVALID_REQUEST", "Indicá canal y formato del wireframe.");
+  if (action === "wireframe" && !(input.options.channel && input.options.format)) throw new ContentAiInputError("INVALID_REQUEST", "Indicá canal y formato del boceto.");
   if (["improve", "variants", "tone"].includes(action) && !input.piece.copy.trim() && !input.piece.idea.trim()) throw new ContentAiInputError("EMPTY_CONTENT", "Escribí al menos la idea o un copy para trabajar con la IA.");
   return { action: action as ContentAiAction, input };
 }

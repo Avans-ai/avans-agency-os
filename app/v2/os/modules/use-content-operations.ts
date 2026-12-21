@@ -9,7 +9,7 @@ import { projectPortalContent } from "../portal/portal-model";
 import { assignmentNotification, contentOwner, contentStageTasks, isUnassigned, workflowNotification, type LocalWrite, type StageTaskResult, type WorkflowNotification } from "../workflow-tasks";
 import { resetContentDemo } from "./content-demo-tasks";
 import { upsertContentDesignRequest } from "./content-design";
-import { validContentDate, addContentComment, applyContentAction, wireframeSummary, clientRequests, clientRequestValues, contentComments, contentState, contentTransitions, isDesignReview, PREPRODUCTION_FIELDS, recordContentChange, type ContentAction, type ContentRole } from "./content-workflow";
+import { validContentDate, addContentComment, applyContentAction, sketchSummary, clientRequests, clientRequestValues, contentComments, contentState, contentTransitions, isDesignReview, PREPRODUCTION_FIELDS, recordContentChange, type ContentAction, type ContentRole } from "./content-workflow";
 import { createDesignVersion } from "./design-model";
 import { buildGuidelineOverride, GUIDELINE_OVERRIDE_FIELD, guidelineOverrides, type GuidelineWarning } from "./content-guideline-check";
 import { actionNeedsAudit, auditGate, AUDITS_FIELD, AUDIT_FIELDS_PROTECTED, withAuditException, withAuditResolution, withAuditRun, type AuditResolution, type AuditRun } from "./content-audit";
@@ -250,23 +250,23 @@ export function useContentOperations(client: OsClient) {
       return next;
     } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar la publicación.", "error"); return null; }
   }
-  /** Guarda el wireframe (base, de IA o editado). Se edita en Redacción, Ajustes y Coordinación de producción. */
+  /** Guarda el boceto (base, de IA o editado). Se edita en Redacción, Ajustes y Coordinación de producción. */
   function saveWireframe(record: ModuleRecord, wireframe: Wireframe, ai?: AiRunEntry) {
     try {
-      if (!["admin", "pm", "content", "operativo"].includes(store.role)) throw new Error("Tu rol no edita el wireframe.");
+      if (!["admin", "pm", "content", "operativo"].includes(store.role)) throw new Error("Tu rol no edita el boceto.");
       const { records, fresh, tasks } = current(record);
       const state = contentState(fresh);
-      if (!(["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !isDesignReview(fresh)))) throw new Error("El wireframe se edita en Redacción, Ajustes o Coordinación de producción.");
+      if (!(["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !isDesignReview(fresh)))) throw new Error("El boceto se edita en Redacción, Ajustes o Coordinación de producción.");
       const at = new Date().toISOString(), actor = previewActor(store.role);
       const clean = cleanWireframe(wireframe);
       let values: Record<string, string> = withWireframe(fresh.values, clean);
-      if (state === "Preproducción") values.preWireframe = wireframeSummary(values.wireframe);
+      if(state==="Preproducción"&&(!fresh.values.preWireframe||fresh.values.preWireframe===sketchSummary(fresh.values)))values.preWireframe=sketchSummary(values);
       values = withAiRun(recordContentChange(fresh, values, actor, at), ai ? { ...ai, applied: true } : undefined);
-      const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values, history: [{ at, user: actor, text: clean.source === "ia" ? "Guardó un wireframe propuesto por IA" : clean.source === "base" ? "Generó la estructura base del wireframe" : "Editó el wireframe" }, ...fresh.history] };
+      const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values, history: [{ at, user: actor, text: clean.source === "ia" ? "Guardó un boceto propuesto por IA" : clean.source === "base" ? "Generó la estructura base del boceto" : "Editó el boceto" }, ...fresh.history] };
       if (!save(next, records, contentStageTasks(client, next, tasks, actor, at))) return null;
-      store.notify("Wireframe guardado", "success");
+      store.notify("Boceto guardado", "success");
       return next;
-    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar el wireframe.", "error"); return null; }
+    } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar el boceto.", "error"); return null; }
   }
   /** Registra en la pieza una corrida de IA cuya propuesta no se aplicó (o que falló). */
   function logAiRun(record: ModuleRecord, entry: AiRunEntry) {

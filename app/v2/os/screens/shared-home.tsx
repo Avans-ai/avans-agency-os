@@ -1,4 +1,5 @@
 "use client";
+import { ContentHealthPanel } from "../modules/content-health-panel";
 import { serviceLabel } from "../os-data";
 import { serviceHref } from "../service-workspace-data";
 import { useServiceModules } from "../service-modules";
@@ -67,6 +68,7 @@ export function SharedHome({ client }: { client: OsClient }) {
           />
         )}
       </section>
+      {content && <ContentHealthPanel slug={client.slug}/>}
       {manager && (
         <section
           className={s.surface + " " + d.homePanel}

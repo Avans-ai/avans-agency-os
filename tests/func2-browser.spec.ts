@@ -45,7 +45,7 @@ test("tasks: grouped by person by default, by module, list sorted by priority or
   const byModule = page.getByRole("list", { name: "Tareas de EPSA / Line Up por módulo" });
   await expect(byModule.getByRole("listitem", { name: /^Contenidos · / }).locator('[data-task-id="T-144"]')).toHaveCount(1);
   await expect(byModule.getByRole("listitem", { name: /^Publicidad digital · / }).locator('[data-task-id="T-143"]')).toHaveCount(1);
-  await expect(byModule.getByRole("link", { name: "Abrir tareas de Contenidos" })).toHaveAttribute("href", /\/v2\/clientes\/epsa\/contenido\?seccion=tareas/);
+  await expect(byModule.getByRole("link", { name: "Abrir tareas de Contenidos" })).toHaveAttribute("href", /\/v2\/clientes\/epsa\/tareas\?modulo=contenidos/);
   await page.reload();
   await expect(page.getByRole("group", { name: "Ver tareas" }).getByRole("button", { name: "Por módulo" })).toHaveAttribute("aria-pressed", "true");
 
@@ -79,7 +79,7 @@ test("client tasks keep the task list and blockers without the periodic generato
   }
 });
 
-test("Lineamientos are editable per client; the Plan de Marketing stays as a labelled reference and previous notes are preserved and proposable", async ({ page }) => {
+test("Lineamientos open the editor in the Plan de Marketing and previous notes are preserved and proposable", async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto("/v2");
   await expect.poll(async () => Boolean(await workspace(page))).toBe(true);
@@ -88,10 +88,12 @@ test("Lineamientos are editable per client; the Plan de Marketing stays as a lab
   await page.goto("/v2/clientes/epsa/contenido?area=lineamientos");
   // Estrategia, identidad verbal, identidad visual, operación y aprendizajes.
   for (const tab of ["Estrategia", "Identidad verbal", "Identidad visual", "Operación", "Aprendizajes"]) await expect(page.getByRole("navigation", { name: "Secciones de lineamientos" }).getByRole("button", { name: new RegExp(`^${tab}`) })).toBeVisible();
-  await page.getByText(/^Referencia: Plan de Marketing/).click();
-  const plan = page.getByRole("region", { name: "Contenidos en el Plan de Marketing" });
-  await expect(plan).toContainText("Vista de consulta");
-  await expect(plan.getByRole("link", { name: "Editar en el Plan de Marketing" })).toHaveAttribute("href", "/v2/clientes/epsa?view=plan#plan-contenidos");
+  await expect(page.getByRole("button",{name:"Nuevo eje temático"})).toHaveCount(0);
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
+  await page.getByText("Notas anteriores de Contenidos",{exact:true}).click();
+  await expect(page.locator("#plan-contenidos").getByRole("heading",{name:"Lineamientos de Contenidos"})).toBeVisible();
+  await expect(page.locator("#plan-contenidos").getByRole("button",{name:"Nuevo eje temático"})).toBeVisible();
   const previous = page.getByRole("region", { name: "Notas operativas anteriores" });
   await expect(previous).toContainText("Cercano QA y sin tecnicismos");
   await expect(previous).toContainText("Prometer descuentos QA");
@@ -112,7 +114,10 @@ test("Lineamientos are editable per client; the Plan de Marketing stays as a lab
   // ACA no ve las notas de EPSA: muestra su referencia de demostración rotulada.
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos");
   await expect(page.getByText("Cercano QA y sin tecnicismos")).toHaveCount(0);
-  await page.getByText(/^Referencia: Plan de Marketing/).click();
+  await expect(page.getByRole("button",{name:"Nuevo eje temático"})).toHaveCount(0);
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
+  await page.getByText("Notas anteriores de Contenidos",{exact:true}).click();
   await expect(page.getByRole("region", { name: "Lineamientos de demostración anteriores" })).toBeVisible();
   await noOverflow(page);
   expect(errors).toEqual([]);
@@ -149,9 +154,11 @@ test("Ficha glossary feeds the smart review: an avoided word is a critical findi
   await page.goto("/v2/clientes/epsa/contenido?pieza=QA-GUIDE-SUBMIT");
   await openCurrentStage(timeline);
   await timeline.getByRole("button", { name: "Enviar a revisión interna", exact: true }).click();
-  await expect.poll(async () => (await stored("QA-GUIDE-SUBMIT")).values.estado).toBe("Revisión interna de producción");
-  await page.locator('details[data-tool="review"]:not([open]) > summary').click();
   await expect(review).toContainText("«confianza»");
+  expect((await stored("QA-GUIDE-SUBMIT")).values.estado).toBe("Borrador");
+  await timeline.getByRole("button",{name:"Confirmar envío al gestor"}).click();
+  await expect.poll(async () => (await stored("QA-GUIDE-SUBMIT")).values.estado).toBe("Revisión interna de producción");
+  expect(JSON.parse((await stored("QA-GUIDE-SUBMIT")).values.auditRuns)).toHaveLength(1);
 
   // «barato» en título y copy: crítico, con su fuente; el envío queda bloqueado.
   await page.goto("/v2/clientes/epsa/contenido?pieza=QA-GUIDE-SUBMIT-2");

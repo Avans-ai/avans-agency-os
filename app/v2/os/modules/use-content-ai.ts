@@ -8,7 +8,7 @@ import { ensureSharedSaved,sharedOpen } from "../shared-cache";
 import { useCallback, useEffect, useState } from "react";
 import { useKnowledge } from "../knowledge/use-knowledge";
 import type { OsClient } from "../os-data";
-import { buildAuditRun, runRuleAudit, type AuditAiInfo, type AuditFinding, type AuditRun } from "./content-audit";
+import { contentHash, buildAuditRun, runRuleAudit, type AuditAiInfo, type AuditFinding, type AuditRun } from "./content-audit";
 import { channelCopy, pieceChannels, pieceFormats } from "./content-channels";
 import { contentState, contentVersionLabel } from "./content-workflow";
 import type { ModuleRecord } from "./types";
@@ -61,12 +61,12 @@ export function useContentAi(client: OsClient, guidelines: ContentGuidelinesApi,
     return {
       clientSlug: client.slug, clientName: client.name,
       piece: {
-        id: record.id, clientSlug: record.client, title: v.titulo || "", axis: axis?.values.nombre || "",
+        id: record.id, clientSlug: record.client, fingerprint:contentHash(v), title: v.titulo || "", axis: axis?.values.nombre || "",
         idea: (v.idea || "").slice(0, 1500), copy, copies, channels,
         formats: options.channel ? { [options.channel]: options.format || formats[options.channel] || "" } : formats,
         reference: v.referencia || "", state: contentState(record), version: contentVersionLabel(record),
       },
-      guidelines: { clientSlug: client.slug, revision: guidelines.doc.revision, values: Object.fromEntries(Object.entries(guidelines.values).filter(([, value]) => value).map(([key, value]) => [key, value.slice(0, 4000)])) },
+      guidelines: { clientSlug: client.slug, revision: guidelines.reviewRevision, values: Object.fromEntries(Object.entries(guidelines.values).filter(([, value]) => value).map(([key, value]) => [key, value.slice(0, 4000)])) },
       glossary: { use: guidelines.glossary.use.slice(0, 80), avoid: guidelines.glossary.avoid.slice(0, 80) },
       donts: guidelines.audit.donts.slice(0, 40).map((item) => ({ text: item.text.slice(0, 400), examples: (item.examples || "").slice(0, 400) })),
       axes: refs.axes.filter((item) => item.client === client.slug).slice(0, 30).map((item) => ({ clientSlug: client.slug, id: item.id, name: item.values.nombre || "", description: (item.values.descripcion || item.values.objetivo || "").slice(0, 600) })),
@@ -98,17 +98,18 @@ export function useContentAi(client: OsClient, guidelines: ContentGuidelinesApi,
   const audit = useCallback(async (record: ModuleRecord, actor: string): Promise<AuditRun> => {
     const at = new Date().toISOString();
     const id = `AUD-${Date.now().toString(36).toUpperCase()}`;
-    const base = { id, at, actor, contentVersion: contentVersionLabel(record), values: record.values, guidelinesRevision: guidelines.doc.revision };
+    const base = { id, at, actor, contentVersion: contentVersionLabel(record), values: record.values, guidelinesRevision: guidelines.reviewRevision };
     try {
       const body = await call("audit", record) as unknown as { rules: { findings: AuditFinding[]; compliances: string[] }; ai: AuditAiInfo; aiFindings: AuditFinding[]; aiCompliances: string[]; meta?: AiMeta };
-      const run = buildAuditRun({ ...base, rules: body.rules, ai: body.ai, aiFindings: body.aiFindings, aiCompliances: body.aiCompliances });
+      const rules=sharedOpen()?body.rules:runRuleAudit({values:record.values,guidelines:guidelines.audit,peers:refs.pieces.filter(item=>item.client===client.slug&&item.id!==record.id).map(item=>({id:item.id,title:item.values.titulo,copy:item.values.copy||""}))});
+      const run = buildAuditRun({ ...base, rules, ai: body.ai, aiFindings: body.aiFindings, aiCompliances: body.aiCompliances });
       return { ...run, loggedOnServer: Boolean(body.meta?.loggedOnServer) };
     } catch (error) {
       // Sin servidor de IA disponible, las reglas corren igual en el navegador (mismo código) y se informa.
       const rules = runRuleAudit({ values: record.values, guidelines: guidelines.audit, peers: refs.pieces.filter((item) => item.client === client.slug && item.id !== record.id).map((item) => ({ id: item.id, title: item.values.titulo || "", copy: item.values.copy || "" })) });
       return buildAuditRun({ ...base, rules, ai: { status: "error", message: error instanceof Error ? error.message : "No se pudo consultar la IA." } });
     }
-  }, [call, client.slug, guidelines.audit, guidelines.doc.revision, refs.pieces]);
+  }, [call, client.slug, guidelines.audit, guidelines.reviewRevision, refs.pieces]);
 
   return { status, propose, wireframe, audit };
 }

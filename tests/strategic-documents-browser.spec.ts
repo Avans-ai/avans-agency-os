@@ -29,7 +29,7 @@ test("service modules: add with scope and confirmation, persist after reload, fe
   expect(stored.modules["desarrollo-web"]).toMatchObject({ active: true, kind: "contracted", startDate: "2026-11-16" });
   expect(stored.modules["desarrollo-web"].history.length).toBeGreaterThan(0);
   await page.goto("/v2/clientes/aca?view=plan");
-  await expect(page.getByRole("navigation", { name: "Índice de Plan de Marketing" }).getByRole("link")).toHaveText(["Estrategia general"]);
+  await expect(page.getByRole("navigation", { name: "Índice de Plan de Marketing" }).getByRole("link")).toHaveText(["Estrategia general","Contenidos"]);
   await page.goto("/v2/clientes/aca/desarrollo-web?area=lineamientos");
   await expect(page.getByRole("heading", { name: "Lineamientos de este módulo" })).toBeVisible();
   await page.goto("/v2/clientes/aca?view=gestion");

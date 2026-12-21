@@ -55,6 +55,8 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   // Lineamientos > Operación: responsables y validadores por etapa (el cliente puede ser uno de ellos).
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=operacion");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
   const stages = page.getByRole("form", { name: "Responsables y validadores por etapa" });
   await stages.getByRole("listitem").filter({ hasText: "Redacción" }).getByLabel("Responsable").selectOption("Lucía Benítez");
   const clientRow = stages.getByRole("listitem").filter({ hasText: "Aprobación del cliente" });
@@ -153,31 +155,31 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
 test("wireframe por formato: se genera, se edita, se guarda, se regenera y la IA no se simula", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   const id = await createPiece(page, "aca", { title: "QA Wireframe carrusel", axis: true, idea: "Checklist en láminas", formats: { Instagram: "Carrusel", TikTok: "Video" } });
-  await page.getByRole("button", { name: "Editar wireframe" }).click();
-  const card = page.getByRole("region", { name: "Wireframe preliminar" });
-  await expect(card).toContainText("no es el diseño final");
+  await page.getByRole("button", { name: "Editar boceto" }).click();
+  const card = page.getByRole("region", { name: "Boceto preliminar" });
+  await expect(card).toContainText("Editá el título y el texto");
   // Sin proveedor configurado, la IA queda deshabilitada y dice por qué.
   await expect(card.getByRole("button", { name: "Proponer con IA" })).toBeDisabled();
   await page.locator('details[data-tool="ai"] > summary').click();
   await expect(page.getByLabel("Mejorar con IA")).toContainText("No disponible:");
   await card.getByRole("button", { name: "Generar estructura base" }).click();
-  const frames = card.getByRole("list", { name: "Cuadros del wireframe" }).getByRole("listitem");
+  const frames = card.getByRole("list", { name: "Cuadros del boceto" }).getByRole("listitem");
   expect(await frames.count()).toBeGreaterThan(2); // carrusel = secuencia de láminas
   await frames.first().getByLabel("Título").fill("Portada QA: tu checklist de viaje");
-  await card.getByRole("button", { name: "Guardar wireframe" }).click();
+  await card.getByRole("button", { name: "Guardar boceto" }).click();
   await page.reload();
-  await page.getByRole("button", { name: "Editar wireframe" }).click();
-  await expect(card.getByRole("list", { name: "Cuadros del wireframe" }).getByRole("listitem").first().getByLabel("Título")).toHaveValue("Portada QA: tu checklist de viaje");
+  await page.getByRole("button", { name: "Editar boceto" }).click();
+  await expect(card.getByRole("list", { name: "Cuadros del boceto" }).getByRole("listitem").first().getByLabel("Título")).toHaveValue("Portada QA: tu checklist de viaje");
   // Otro canal: el video es vertical y por escenas.
   await card.getByLabel("Canal").selectOption("TikTok");
   await card.getByRole("button", { name: /estructura base/ }).click();
-  await expect(card.getByRole("list", { name: "Cuadros del wireframe" }).getByRole("listitem").first()).toHaveAttribute("data-aspect", "9:16");
-  await card.getByRole("button", { name: "Guardar wireframe" }).click();
+  await expect(card.getByRole("list", { name: "Cuadros del boceto" }).getByRole("listitem").first()).toHaveAttribute("data-aspect", "9:16");
+  await card.getByRole("button", { name: "Guardar boceto" }).click();
   const stored = await pieceById(page, "aca", id);
   const wire = JSON.parse(stored.values.wireframe);
   expect(wire).toMatchObject({ channel: "TikTok", format: "Video", aspect: "9:16" });
   // El historial registra cada guardado.
-  expect(stored.history.map((entry: { text: string }) => entry.text).join(" ")).toMatch(/wireframe/i);
+  expect(stored.history.map((entry: { text: string }) => entry.text).join(" ")).toMatch(/boceto/i);
   expect(errors).toEqual([]);
 });
 
@@ -185,6 +187,8 @@ test("revisión inteligente: crítico bloquea, excepción solo de PM/admin con r
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   // Lineamientos: una palabra prohibida para ACA.
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=verbal");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
   await page.locator("#guide-forbiddenWords").fill("gratis");
   await page.getByRole("button", { name: "Guardar identidad verbal" }).click();
   await expect(page.getByRole("button", { name: "Guardar identidad verbal" })).toBeDisabled();
@@ -238,6 +242,8 @@ test("revisión inteligente: crítico bloquea, excepción solo de PM/admin con r
 
   // Memoria controlada: el PM decide en Lineamientos > Aprendizajes.
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=aprendizajes");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
   await expect(page.getByText("No prometer gratuidad")).toBeVisible();
   await page.getByRole("button", { name: "Aprobar", exact: true }).first().click();
   await expect.poll(async () => (await local(page, "client:aca:content-guidelines:learnings"))[0].status).toBe("aprobado");
@@ -338,11 +344,11 @@ test("flujo por roles: Content Manager → PM → Cliente → Content Manager �
   expect(new Set(chain.map((task: { id: string }) => task.id)).size).toBe(chain.length);
   expect(chain.filter((task: { status: string }) => task.status !== "Hecho")).toHaveLength(0);
   await page.goto("/v2/clientes/epsa/contenido?seccion=tareas");
-  const formats = page.getByRole("group", { name: "Formato de tareas" });
-  await expect(formats.getByRole("button")).toHaveText(["Por responsable", "Lista"]);
-  await expect(formats.getByRole("button", { name: "Por responsable" })).toHaveAttribute("aria-pressed", "true");
+  const formats = page.getByRole("group", { name: "Ver tareas" });
+  await expect(formats.getByRole("button")).toHaveText(["Por rol / persona","Por módulo","Lista"]);
+  await expect(formats.getByRole("button", { name: "Por rol / persona" })).toHaveAttribute("aria-pressed", "true");
   await formats.getByRole("button", { name: "Lista" }).click();
-  await expect(page.getByRole("columnheader")).toHaveText(["Tarea", "Cliente", "Módulo", "Responsable", "Vence", "Estado", "Enlace"]);
+  await expect(page.getByRole("columnheader")).toHaveText(["ID","Tarea","Módulo","Proyecto / objeto","Responsable","Prioridad","Vence","Estado"]);
   await expect(page.getByText("Validaciones", { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -358,10 +364,12 @@ test("aislamiento entre clientes, IA sin credenciales en el navegador y 390 px s
   expect((await local(page, "client:epsa:module:contenidos:piezas") || []).some((item: { id: string }) => item.id === id)).toBe(false);
   // Los lineamientos son por cliente.
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=verbal");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
   await page.locator("#guide-tone").fill("QA tono exclusivo de ACA");
   await page.getByRole("button", { name: "Guardar identidad verbal" }).click();
   await page.goto("/v2/clientes/epsa/contenido?area=lineamientos&tab=verbal");
-  await expect(page.locator("#guide-tone")).not.toHaveValue("QA tono exclusivo de ACA");
+  await expect(page.getByRole("form",{name:"Identidad verbal"})).not.toContainText("QA tono exclusivo de ACA");
 
   // IA: el estado no expone claves y, sin proveedor, el servidor no inventa respuestas.
   const status = await request.get("/api/content-ai/status");

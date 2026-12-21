@@ -1,0 +1,150 @@
+import { test, expect } from "@playwright/test";
+import { openCurrentStage } from "./content-validation-helpers";
+
+test("Inicio filtra piezas reales de cada mes y estado en la lista y en el calendario", async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T16:00:00Z"));
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await page.goto("/v2/clientes/aca");
+  const chart = page.getByRole("region", { name: "Salud de contenidos" });
+  await expect(chart.getByRole("link", { name: /enero 2027/i })).toBeVisible();
+  const segment = chart.locator('a[href*="etapa="]').first();
+  await expect(segment).toBeVisible();
+  const monthTotal = Number(await segment.locator("../..").locator("strong").innerText());
+  const title = (await segment.getAttribute("aria-label"))!.split(" · ");
+  const href = new URL((await segment.getAttribute("href"))!, page.url());
+  await chart.screenshot({ path: info.outputPath("salud.png") });
+  await segment.click();
+  const table = page.getByRole("table", { name: "Contenidos planificados" });
+  const rows = table.locator("tbody tr");
+  await expect(rows).toHaveCount(Number(title[2]));
+  await expect(rows.first()).toContainText(title[1]);
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Contenido",
+    "Estado",
+    "Canales",
+    "Tipo / formato",
+    "Eje temático",
+    "Publicación",
+    "Responsable",
+  ]);
+  await page.getByRole("button", { name: "Limpiar filtros" }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Período", exact: true }),
+  ).toHaveValue(href.searchParams.get("mes")!);
+  await expect(rows).toHaveCount(monthTotal);
+  const names = await rows
+    .locator("button[data-piece]")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-piece")));
+  expect(new Set(names).size).toBe(names.length);
+  expect(names.length).toBeGreaterThan(2);
+  await table.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("tabla.png") });
+  await page
+    .getByRole("group", { name: "Vista del calendario" })
+    .getByRole("button", { name: "Mes", exact: true })
+    .click();
+  await expect(page.getByRole("grid")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("mes")).toBe(
+    href.searchParams.get("mes"),
+  );
+  await page
+    .getByRole("group", { name: "Vista del calendario" })
+    .getByRole("button", { name: "Lista" })
+    .click();
+  await expect(rows).toHaveCount(names.length);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await rows.first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("lista-movil.png") });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await rows.first().getByRole("button").click();
+  await page.getByRole("button", { name: "← Volver a planificación" }).click();
+  await expect(rows).toHaveCount(names.length);
+});
+test("un boceto con un término prohibido o un error de red no entrega la pieza al gestor", async ({
+  page,
+}, info) => {
+  const root = "/v2/clientes/aca/contenido";
+  await page.goto(root + "?area=lineamientos&tab=verbal");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page
+    .getByRole("link", { name: "Editar en el plan de marketing" })
+    .click();
+  await page.locator("#guide-forbiddenWords").fill("sorteo");
+  await page.getByRole("button", { name: "Guardar identidad verbal" }).click();
+  await expect(
+    page.getByRole("button", { name: "Guardar identidad verbal" }),
+  ).toBeDisabled();
+  await page
+    .getByRole("link", { name: "Ver en Contenidos", exact: true })
+    .click();
+  await expect(page.getByText("sorteo", { exact: true })).toBeVisible();
+  await page.goto(root + "?mes=2026-12");
+  await page
+    .getByRole("button", { name: "Crear contenido el 2026-12-09" })
+    .click();
+  const modal = page.getByRole("dialog", {
+    name: "Nuevo contenido",
+    exact: true,
+  });
+  await modal.getByLabel("Título *").fill("Prueba del circuito editorial");
+  await modal.getByLabel("Eje temático").selectOption({ index: 1 });
+  await modal
+    .getByLabel("Idea o concepto")
+    .fill("Consejos para manejar con lluvia");
+  await modal.getByRole("checkbox", { name: "Instagram" }).check();
+  await modal.locator("#piece-format-Instagram").selectOption("Carrusel");
+  await modal
+    .getByRole("button", { name: "Crear contenido", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Editar boceto" }).click();
+  const card = page.getByRole("region", { name: "Boceto preliminar" });
+  const text = card
+    .getByRole("listitem")
+    .nth(1)
+    .getByLabel("Texto", { exact: true });
+  await text.fill("Participá del sorteo");
+  await card.getByRole("button", { name: "Guardar boceto" }).click();
+  await expect(text).toHaveValue("Participá del sorteo");
+  await card.screenshot({ path: info.outputPath("boceto.png") });
+  await page
+    .getByLabel("Copy del contenido")
+    .fill("Cuando llueve, aumentá la distancia de frenado.");
+  const timeline = page.getByRole("complementary", { name: "Validación" });
+  await openCurrentStage(timeline);
+  const send = timeline.getByRole("button", {
+    name: "Enviar a revisión interna",
+  });
+  await send.click();
+  const panel = page.getByRole("region", { name: "Revisión inteligente" });
+  await expect(panel.locator('li[data-severity="critical"]')).toContainText(
+    "Boceto · Instagram · cuadro 2",
+  );
+  await expect(timeline.locator('li[aria-current="step"]')).toContainText(
+    "Borrador",
+  );
+  await page.reload();
+  await expect(page.getByLabel("Copy del contenido")).toHaveValue(
+    "Cuando llueve, aumentá la distancia de frenado.",
+  );
+  await page.getByRole("button", { name: "Editar boceto" }).click();
+  await text.fill("Circulá con las luces bajas.");
+  await card.getByRole("button", { name: "Guardar boceto" }).click();
+  await page.route("**/api/content-ai/audit", (route) =>
+    route.fulfill({ status: 503, json: { message: "Prueba sin conexión" } }),
+  );
+  await openCurrentStage(timeline);
+  await send.click();
+  await expect(panel).toContainText("La revisión quedó incompleta");
+  await expect(timeline.locator('li[aria-current="step"]')).toContainText(
+    "Borrador",
+  );
+  await page.unroute("**/api/content-ai/audit");
+  await send.click();
+  await expect(timeline.locator('li[aria-current="step"]')).toContainText(
+    "Revisión interna de producción",
+  );
+});
