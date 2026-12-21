@@ -22,10 +22,10 @@ export const copy = "Nuestro lema es «Luz que se amasa».";
 export const answer = "Hacemos envíos únicamente a CABA y La Plata.";
 export const actor = "Prueba de Avans OS";
 
-export async function prepareExample(at: string) {
+export async function prepareExample(at: string, documentText=guideText) {
   const ctx = { actor, at };
   const fileName = "Presentación de Taller Nube.txt";
-  const bytes = new TextEncoder().encode(guideText);
+  const bytes = new TextEncoder().encode(documentText);
   const file = { name: fileName, size: bytes.length, type: "text/plain" };
   const document = await extractSource("presentacion", file, bytes);
   const client = {

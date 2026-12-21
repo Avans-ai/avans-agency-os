@@ -21,7 +21,7 @@ type TrialResult =
 
 // Only this preset can use the single Avans trial. No user-supplied text, IDs,
 // attachments, identity, database text or customer information enter the prompt.
-function trialEnabled(env: NodeJS.ProcessEnv) {
+export function trialEnabled(env: NodeJS.ProcessEnv) {
   return (
     env.AVANS_PROFILE_TRIAL_ENABLED !== "false" &&
     env.AVANS_AUTH_REQUIRED === "true" &&
