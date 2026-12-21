@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  canManageClient,
   canReadService,
   canEditService,
   roleIn,
@@ -33,7 +34,17 @@ export async function workspaceAccounts(ctx: AuthContext) {
     const edit =
       ["admin", "pm", "content", "designer"].includes(ui) &&
       canEditService(ctx, org, id, "contenidos");
-    return [{ slug, id, org, name: String(row.name), role: ui, edit }];
+    return [
+      {
+        slug,
+        id,
+        org,
+        name: String(row.name),
+        role: ui,
+        edit,
+        manage: canManageClient(ctx, org, id),
+      },
+    ];
   });
 }
 export async function getAccount(ctx: AuthContext, slug: string) {

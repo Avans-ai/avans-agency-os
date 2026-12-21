@@ -1,0 +1,149 @@
+"use client";
+import Link from "next/link";
+import { useOsStore } from "../os-store";
+import { useModuleRecords } from "../modules/store";
+import { useKnowledge } from "../knowledge/use-knowledge";
+import { questionnaireProgress } from "../knowledge/questionnaire";
+import { contentState } from "../modules/content-workflow";
+import { sharedManager } from "../shared-cache";
+import type { OsClient } from "../os-data";
+import { OSKpiTile, OSEmptyState } from "../ui";
+import s from "../os.module.css";
+import d from "./director-update.module.css";
+export function SharedHome({ client }: { client: OsClient }) {
+  const { tasks } = useOsStore();
+  const { k, d: discovery } = useKnowledge(client);
+  const { data } = useModuleRecords(client.slug, "contenidos", ["piezas"]);
+  const pieces = data.piezas ?? [];
+  const pending = tasks
+    .filter((t) => t.clientSlug === client.slug && t.status !== "Hecho")
+    .sort((a, b) => String(a.due).localeCompare(String(b.due)));
+  const root = "/v2/clientes/" + client.slug;
+  const q = questionnaireProgress(k.questionnaire);
+  const manager = sharedManager(client.slug);
+  const reviews = k.proposals.filter((p) => p.status === "pending").length;
+  const active = pieces.filter((p) => contentState(p) !== "Publicada");
+  return (
+    <div className={s.page}>
+      <section
+        className={s.kpis + " " + d.personalSummary}
+        aria-label="Resumen de la cuenta"
+      >
+        <OSKpiTile
+          scope="Operación"
+          label="tareas abiertas"
+          value={pending.length}
+          detail={pending.filter((t) => t.blocked).length + " bloqueadas"}
+          href={root + "/tareas"}
+        />
+        <OSKpiTile
+          scope="Contenidos"
+          label="piezas en curso"
+          value={active.length}
+          detail={pieces.length + " piezas en total"}
+          href={root + "/contenido"}
+        />
+        {manager && (
+          <OSKpiTile
+            scope="Ficha del cliente"
+            label="respuestas"
+            value={q.answered + "/" + q.total}
+            detail={reviews + " cambios para aprobar"}
+            href={root + "?view=ficha"}
+          />
+        )}
+      </section>
+      <div className={d.homeGrid}>
+        <section className={s.surface + " " + d.homePanel}>
+          <div className={s.cardHead}>
+            <h2>Próximas tareas</h2>
+            <Link className={s.link} href={root + "/tareas"}>
+              Ver tareas
+            </Link>
+          </div>
+          {pending.length ? (
+            pending.slice(0, 6).map((t) => (
+              <Link
+                key={t.id}
+                className={d.homeAlert}
+                href={root + "/tareas?task=" + encodeURIComponent(t.id)}
+              >
+                <span aria-hidden="true" className={d.homeAlertDot} />
+                <span
+                  className={d.homeAlertMain}
+                  style={{ overflowWrap: "anywhere" }}
+                >
+                  <strong>{t.title}</strong>
+                  <span>
+                    {[t.owner, t.status, t.due?.split("-").reverse().join("/")]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+              </Link>
+            ))
+          ) : (
+            <OSEmptyState title="Sin tareas abiertas" icon="registro">
+              Las tareas del equipo aparecerán acá.
+            </OSEmptyState>
+          )}
+        </section>
+        <section className={s.surface + " " + d.homePanel}>
+          <div className={s.cardHead}>
+            <h2>Contenidos</h2>
+            <Link className={s.link} href={root + "/contenido"}>
+              Operación mensual
+            </Link>
+          </div>
+          {pieces.length ? (
+            pieces.slice(0, 6).map((p) => (
+              <div key={p.id} className={d.homeAlert}>
+                <span aria-hidden="true" className={d.homeAlertDot} />
+                <span
+                  className={d.homeAlertMain}
+                  style={{ overflowWrap: "anywhere" }}
+                >
+                  <strong>{p.values.titulo || "Sin título"}</strong>
+                  <span>{contentState(p)}</span>
+                </span>
+              </div>
+            ))
+          ) : (
+            <p>Todavía no hay piezas cargadas.</p>
+          )}
+          <Link className={s.link} href={root + "/contenido?area=lineamientos"}>
+            Ver lineamientos
+          </Link>
+        </section>
+        {manager && (
+          <section className={s.surface + " " + d.homePanel}>
+            <div className={s.cardHead}>
+              <h2>Gestión y estrategia</h2>
+              <Link className={s.link} href={root + "?view=ficha"}>
+                Ficha del cliente
+              </Link>
+            </div>
+            <p>
+              {discovery.companyProfile.definition ||
+                "Completá el cuestionario o importá material para empezar a definir el negocio."}
+            </p>
+            <div className={s.actions}>
+              <Link
+                className={s.link}
+                href={root + "?view=ficha&ficha=discovery"}
+              >
+                Discovery del negocio
+              </Link>
+              <Link className={s.link} href={root + "?view=documentos"}>
+                Archivos y documentos
+              </Link>
+              <Link className={s.link} href={root + "?view=plan"}>
+                Plan de marketing
+              </Link>
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

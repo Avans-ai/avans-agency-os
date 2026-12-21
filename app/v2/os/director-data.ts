@@ -1,4 +1,4 @@
-import { sharedAccess } from "./shared-cache";
+import { sharedAccess,sharedManager } from "./shared-cache";
 import {
   CURRENT_USER,
   osClients,
@@ -429,6 +429,8 @@ export function canViewFinancials(role: import("./preview-roles").PreviewRole, i
 }
 
 export function canManageClient(role: import("./preview-roles").PreviewRole, clientSlug: string) {
+  const managed=sharedManager(clientSlug);
+  if(managed!==undefined)return managed;
   return role === "admin" || (role === "operativo" && isAssignedClient(clientSlug)) || (role === "pm" && Boolean(osClients.find((client) => client.slug === clientSlug)?.team.some((person) => person.name === "Valentina Ríos" && person.role.startsWith("Responsable de cuenta"))));
 }
 

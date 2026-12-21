@@ -254,7 +254,11 @@ function PreviewProfileMenu() {
   );
 }
 
+const liveAreas:OsNavArea[]=osAreas.map(a=>a.slug!=="operaciones"?{...a,label:a.label+" · Demo"}:({...a,items:[
+   ...a.items,{label:"Mis tareas",slug:"mis-tareas",href:"/v2/mis-tareas"},{label:"Aprobaciones",slug:"aprobaciones",href:"/v2/aprobaciones"}
+]}));
 function MobileSheet({ onClose, active }: { onClose: () => void; active: string }) {
+  const {identity}=useOsStore();
   useEffect(() => {
     function onKey(event: KeyboardEvent) { if (event.key === "Escape") onClose(); }
     document.addEventListener("keydown", onKey);
@@ -265,7 +269,7 @@ function MobileSheet({ onClose, active }: { onClose: () => void; active: string 
       <div className={s.sheetVeil} onClick={onClose} aria-hidden="true" />
       <div className={s.sheet} role="dialog" aria-modal="true" aria-label="Menú">
         <div className={s.sheetHead}><span>Menú</span><button type="button" className={s.closeBtn} onClick={onClose} aria-label="Cerrar menú" autoFocus><Glyph name="close" size={16} /></button></div>
-        {osAreas.map(area => (
+        {(identity?liveAreas:osAreas).map(area => (
           <details key={area.slug}>
             <summary><AvansIcon name={area.icon} size={20} /><span>{area.label}</span>{area.restricted ? <Glyph name="lock" size={14} label="Acceso según rol" /> : null}<span className={s.chev} style={{ flex: "none" }}><Glyph name="chevron-right" size={14} /></span></summary>
             <ul>
@@ -303,6 +307,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
   const [sheet, setSheet] = useState(false);
   const approvals = pendingApprovals(tasks).length;
   const mine = myApprovals(tasks, previewActor(role)).length;
+  const demoArea=!!identity&&liveAreas.some(a=>a.slug===root&&a.slug!=="operaciones");
   const restricted = role !== "admin" && RESTRICTED_FOR_OPERATIVE.has(root);
   const restrictedArea = osAreas.find(area => area.slug === root)?.label ?? title;
   const bottom = [
@@ -332,7 +337,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
           <AvansIcon name="nucleo" size={20} /><span>Inicio</span>
         </Link>
         <div className={s.divider} />
-        {osAreas.map(area => <SidebarArea key={area.slug} area={area} active={active} root={root} approvals={approvals} onNavigate={() => setExpanded(false)} />)}
+        {(identity?liveAreas:osAreas).map(area => <SidebarArea key={area.slug} area={area} active={active} root={root} approvals={approvals} onNavigate={() => setExpanded(false)} />)}
         <div className={s.sidebarFoot}>
           <div className={s.divider} />
           <Link href="/v2/configuracion" className={cx(s.settingsLink, root === "configuracion" && s.settingsActive)} aria-current={active === "configuracion" ? "page" : undefined} title="Configuración">
@@ -357,18 +362,18 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
               })}
             </ol>
           </nav>
-          <GlobalSearch />
+          {identity?<form action="/v2/clientes"><input type="search" name="q" className={s.input} placeholder="Buscar cliente" aria-label="Buscar en clientes"/></form>:<GlobalSearch />}
           <div className={s.headerTools}>
-            <details className={s.mode}><summary className={s.demoBadge}>Datos de demostración</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>
-            <Notifications />
+            {(!identity||demoArea)&&<details className={s.mode}><summary className={s.demoBadge}>Datos de demostración</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>}
+            {!identity&&<Notifications />}
             <ProfileMenu />
           </div>
         </header>
         <header className={s.mobileHeader} ref={mobileHeaderRef}>
           <Link href="/v2" aria-label="Avans OS — Inicio"><AvansIsotipo size={28} /></Link>
           <p className={s.mobileTitle}>{title}</p>
-          <details className={s.mode}><summary className={s.demoBadge}>Demo</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>
-          <Notifications />
+          {(!identity||demoArea)&&<details className={s.mode}><summary className={s.demoBadge}>Demo</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>}
+          {identity?<ProfileMenu/>:<Notifications />}
         </header>
 
         <main id="contenido" className={s.content} tabIndex={-1}>

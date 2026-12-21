@@ -1,4 +1,5 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
 import { useState } from "react";
 import { serviceCatalog, type OsClient } from "../os-data";
 import { recordsOf } from "../discovery/model";
@@ -377,6 +378,7 @@ export function History({
   );
 }
 export function LocalNotice({ invalid = false }: { invalid?: boolean }) {
+  if(sharedOpen()&&!invalid)return null;
   return (
     <p className={m.notice} role={invalid ? "alert" : undefined}>
       {invalid

@@ -6,14 +6,21 @@ type Data = {
   revision: number;
   document: Record<string, unknown>;
   editable: boolean;
+  profileAi?: boolean;
+  manage?: boolean;
+  profile?: { revision: number; document: Record<string, unknown> } | null;
 };
 type Cache = {
   slug: string;
   actor: string;
   edit: boolean;
+  manage: boolean;
+  profileRevision: number;
+  profileError: boolean;
+  profileAi: boolean;
   revision: number;
   entries: Map<string, string>;
-  queue: Record<string, unknown>[];
+  queue: { scope: "profile" | "content"; changes: Record<string, unknown> }[];
   running?: Promise<void>;
   status: Status;
   report: (status: Status) => void;
@@ -25,6 +32,16 @@ const prefix = (slug: string) => "client:" + slug + ":";
 const stored = (v: unknown) => JSON.stringify({ version: 1, value: v });
 const sharedKey =
   /^(?:module:contenidos:[a-z0-9-]{1,60}|content-guidelines:(?:v2|learnings)|service-guidelines:contenidos)$/;
+const privateKey = /^(?:knowledge:v1|channels|reports:v1|report-reviews)$/;
+export const sharedManager = (slug: string) =>
+  current ? current.slug === slug && current.manage : undefined;
+export const sharedProfileAi = () => current?.profileAi === true;
+export const profileUnavailable = () => current?.profileError === true;
+export const sharedRevisions = () =>
+  current && {
+    profileRevision: current.profileRevision,
+    revision: current.revision,
+  };
 export const sharedAccess = (slug: string) =>
   current?.slug === slug ? current.edit : undefined;
 export const sharedActor = () => current?.actor;
@@ -46,6 +63,9 @@ export async function openShared(
   for (const [k, v] of Object.entries(data.document)) {
     if (sharedKey.test(k)) entries.set(prefix(slug) + k, stored(v));
   }
+  for (const [key, value] of Object.entries(data.profile?.document ?? {})) {
+    if (privateKey.test(key)) entries.set(prefix(slug) + key, stored(value));
+  }
   const workflow = data.document.workflow as
     { tasks: unknown[]; seq: number } | undefined;
   entries.set(
@@ -65,6 +85,10 @@ export async function openShared(
     actor,
     entries,
     edit: data.editable,
+    manage: !!data.manage && !!data.profile,
+    profileAi: !!data.profileAi,
+    profileError: !!data.manage && !data.profile,
+    profileRevision: data.profile?.revision ?? 0,
     revision: data.revision,
     status: "saved",
     report,
@@ -87,10 +111,12 @@ async function send(c: Cache) {
   while (c.queue.length) {
     update(c, "saving");
     try {
+      const { scope, changes } = c.queue[0];
+      const field = scope === "profile" ? "profileRevision" : "revision";
       const response = await fetch(path(c.slug), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: c.revision, changes: c.queue[0] }),
+        body: JSON.stringify({ scope, revision: c[field], changes }),
       });
       if (!response.ok) {
         update(
@@ -106,8 +132,8 @@ async function send(c: Cache) {
         return;
       }
       const { revision } = await response.json();
-      if (revision !== c.revision + 1) throw Error("REVISION");
-      c.revision = revision;
+      if (revision !== c[field] + 1) throw Error("REVISION");
+      c[field] = revision;
       c.queue.shift();
     } catch {
       update(c, "error");
@@ -126,11 +152,14 @@ export function sharedWrite(writes: Change[]) {
   const c = current;
   if (!c) return false;
   const changes: Record<string, unknown> = {};
+  const profile: Record<string, unknown> = {};
   for (const { key, value } of writes) {
     const k = key.startsWith(prefix(c.slug))
       ? key.slice(prefix(c.slug).length)
       : "";
+    if (key.startsWith("client:") && !k) return false;
     if (sharedKey.test(k)) changes[k] = value;
+    if (privateKey.test(k)) profile[k] = value;
     if (key === "workspace") {
       const v = value as { tasks: { clientSlug?: string }[]; seq: number };
       const wf = {
@@ -147,12 +176,23 @@ export function sharedWrite(writes: Change[]) {
         changes.workflow = wf;
     }
   }
-  const save = Object.keys(changes).length > 0;
-  if (save && (!c.edit || !["saved", "saving"].includes(c.status)))
+  const content = Object.keys(changes).length > 0,
+    management = Object.keys(profile).length > 0;
+  const save = content || management;
+  if (
+    (content && !c.edit) ||
+    (management && !c.manage) ||
+    (content && management) ||
+    (save && !["saved", "saving"].includes(c.status))
+  )
     return false;
   for (const { key, value } of writes) c.entries.set(key, stored(value));
   if (save) {
-    c.queue.push(changes);
+    c.queue.push(
+      management
+        ? { scope: "profile", changes: profile }
+        : { scope: "content", changes },
+    );
     void pump(c);
   }
   for (const { key } of writes)

@@ -1,3 +1,4 @@
+import {SharedClientPage,sharedClient} from "../shared-client-page";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getClientBenchmark } from "../../benchmark-data";
@@ -14,6 +15,8 @@ export function generateStaticParams() {
 
 export default async function ClientProfilePage({ params }: { params: Promise<{ client: string }> }) {
   const { client: clientSlug } = await params;
+  const account=await sharedClient(clientSlug);
+  if(account)return <SharedClientPage account={account}/>;
   const client = getClient(clientSlug);
   if (!client) notFound();
 

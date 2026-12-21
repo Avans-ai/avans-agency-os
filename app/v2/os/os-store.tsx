@@ -1,5 +1,5 @@
 "use client";
-import { sharedOpen } from "./shared-cache";
+import { sharedOpen,sharedActor } from "./shared-cache";
 
 /* Preview store for Avans OS.
  * Changes persist in localStorage so the review flow survives reloads on the
@@ -41,9 +41,10 @@ type Action =
   | { type: "ideas"; ideas: Idea[]; ideaSeq?: number; message: string };
 
 const STORE_KEY = "workspace";
-const localMessage = (message: string) => `${message} · guardado en este navegador`;
+const localMessage = (message: string) => sharedOpen() ? message : `${message} · guardado en este navegador`;
 
-function seedState(): State {
+function seedState(authenticated=false): State {
+  if(authenticated)return {tasks:[],seq:150,role:"admin",toast:null,toastSeq:0,services:{},ideas:[],ideaSeq:40,notifications:[],hydrated:false};
   return {
     // Datos de demostración de Contenidos: un navegador nuevo empieza con la tarea de cada contenido demo.
     tasks: withContentDemoTasks(osTasks, false),
@@ -101,7 +102,7 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-const now = (text: string) => ({ text: `${CURRENT_USER.name} ${text}`, when: "Ahora" });
+const now = (text: string) => ({ text: `${sharedActor()??CURRENT_USER.name} ${text}`, when: "Ahora" });
 const completionDate = (status: TaskStatus, previous?: string) => status === "Hecho" ? previous ?? new Date().toISOString() : undefined;
 
 export type NewTaskInput = {
@@ -121,7 +122,7 @@ export type NewTaskInput = {
   approver?: string;
 };
 
-export type TaskEdit = Partial<Pick<OsTask, "owner" | "due" | "dueKind" | "desc" | "approver" | "deliverable" | "workItem" | "projectSlug">>;
+export type TaskEdit = Partial<Pick<OsTask, "title" | "owner" | "due" | "dueKind" | "desc" | "approver" | "deliverable" | "workItem" | "projectSlug">>;
 
 /** Identidad real del servidor (modo con autenticación). null en la preview. */
 export type OsIdentity = {
@@ -173,8 +174,8 @@ type Store = {
 
 const StoreContext = createContext<Store | null>(null);
 
-export function OsStoreProvider({ children, identity: serverIdentity = null }: { children: ReactNode; identity?: OsIdentity | null }) {
-  const [state, dispatch] = useReducer(reducer, undefined, seedState);
+export function OsStoreProvider({ children, identity: serverIdentity = null,shared=false }: { children: ReactNode; identity?: OsIdentity | null; shared?:boolean }) {
+  const [state, dispatch] = useReducer(reducer, !!serverIdentity, seedState);
   const [loadedIdentity, setLoadedIdentity] = useState<OsIdentity | null>(null);
   const router = useRouter();
   const identity = serverIdentity ?? loadedIdentity;
@@ -204,14 +205,13 @@ export function OsStoreProvider({ children, identity: serverIdentity = null }: {
   }, [router, serverIdentity]);
 
   useEffect(() => {
-    const fallback = seedState();
-    if(sharedOpen()){fallback.tasks=[]; fallback.ideas=[];fallback.services={};}
-    const stored = readLocalJson<PersistedState | null>(STORE_KEY, null);
+    const fallback = seedState(!!serverIdentity);
+    const stored = serverIdentity && !shared ? null : readLocalJson<PersistedState | null>(STORE_KEY, null);
     dispatch({ type: "hydrate", state: validPersistedState(stored, fallback) });
-  }, []);
+  }, [serverIdentity,shared]);
 
   useEffect(() => {
-    if (!state.hydrated) return;
+    if (!state.hydrated || (serverIdentity && (!shared||!sharedOpen()))) return;
     const persisted: PersistedState = {
       tasks: state.tasks,
       seq: state.seq,
@@ -223,19 +223,19 @@ export function OsStoreProvider({ children, identity: serverIdentity = null }: {
     };
     const saved = readLocalJson<PersistedState | null>(STORE_KEY, null);
     if (JSON.stringify(saved) !== JSON.stringify(persisted)) writeLocalJson(STORE_KEY, persisted);
-  }, [state.hydrated, state.ideaSeq, state.ideas, state.role, state.seq, state.services, state.tasks, state.notifications]);
+  }, [serverIdentity,shared,state.hydrated, state.ideaSeq, state.ideas, state.role, state.seq, state.services, state.tasks, state.notifications]);
 
   // Keep other open tabs in this browser coherent. No cross-device sync is implied.
   useEffect(() => {
     function receive(event: StorageEvent) {
-      if (!sharedOpen() && event.key === "avans-os:preview:v1:workspace" && event.newValue) {
+      if (!serverIdentity && !sharedOpen() && event.key === "avans-os:preview:v1:workspace" && event.newValue) {
         const value = readLocalJson<PersistedState | null>(STORE_KEY, null);
         if (value) dispatch({ type: "hydrate", state: validPersistedState(value, seedState()) });
       }
     }
     window.addEventListener("storage", receive);
     return () => window.removeEventListener("storage", receive);
-  }, []);
+  }, [serverIdentity]);
 
   const update = useCallback((id: string, change: (task: OsTask) => OsTask, message: string, tone: Toast["tone"] = "default", undoable = false) => {
     const next = state.tasks.map((item) => (item.id === id ? change({ ...item }) : item));
@@ -316,7 +316,7 @@ export function OsStoreProvider({ children, identity: serverIdentity = null }: {
       if (state.tasks.find((task) => task.id === id)?.workflow) { dispatch({ type: "toast", toast: { message: "Abrí la pieza vinculada para avanzar su revisión y conservar las aprobaciones.", tone: "default" } }); return; }
       update(id, (item) => ({ ...item, status, completedAt: completionDate(status, item.completedAt), archivedAt: status === "Hecho" ? item.archivedAt : undefined, activity: [now(`cambió el estado de ${item.status} a ${status}`), ...item.activity] }), `Estado actualizado: ${status}`, "default", true); },
     setPriority: (id, prio) => update(id, (item) => ({ ...item, prio, activity: [now(`cambió la prioridad a ${prio}`), ...item.activity] }), "Prioridad actualizada"),
-    addComment: (id, text) => update(id, (item) => ({ ...item, comments: [...item.comments, { who: CURRENT_USER.name, when: "Ahora", text }], activity: [now("comentó"), ...item.activity] }), "Comentario publicado"),
+    addComment: (id, text) => update(id, (item) => ({ ...item, comments: [...item.comments, { who: identity?.name??CURRENT_USER.name, when: "Ahora", text }], activity: [now("comentó"), ...item.activity] }), "Comentario publicado"),
     unblock: (id) => update(id, (item) => ({ ...item, blocked: undefined, activity: [now("quitó el bloqueo"), ...item.activity] }), "Tarea desbloqueada", "success", true),
     toggleDone: (id) => {
       const target = state.tasks.find((item) => item.id === id);
@@ -343,7 +343,7 @@ export function OsStoreProvider({ children, identity: serverIdentity = null }: {
       status: "En curso",
       completedAt: undefined,
       archivedAt: undefined,
-      comments: note ? [...item.comments, { who: CURRENT_USER.name, when: "Ahora", text: note }] : item.comments,
+      comments: note ? [...item.comments, { who: identity?.name??CURRENT_USER.name, when: "Ahora", text: note }] : item.comments,
       activity: [now("pidió cambios"), ...item.activity],
     }), "Cambios pedidos: la tarea vuelve a En curso", "default", true); },
     createTask: (input) => {
@@ -384,11 +384,11 @@ export function useOsStore() {
   if (!store) throw new Error("useOsStore must be used inside OsStoreProvider");
   return hydrated ? store : {
     ...store,
-    tasks: osTasks,
-    ideas: seedIdeas,
+    tasks: store.identity ? [] : osTasks,
+    ideas: store.identity ? [] : seedIdeas,
     role: store.identity?.interfaceRole ?? ("admin" as PreviewRole),
     notifications: [],
     localHydrated: false,
-    servicesOf: (slug: string) => osClients.find((client) => client.slug === slug)?.services ?? [],
+    servicesOf: (slug: string) => store.identity ? [] : osClients.find((client) => client.slug === slug)?.services ?? [],
   };
 }

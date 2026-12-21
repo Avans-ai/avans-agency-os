@@ -1,7 +1,7 @@
 import type { PdfExtractor } from "./extraction";
 import { INTAKE_LIMITS } from "./extraction";
 export const extractPdf: PdfExtractor = async (bytes) => {
-  const pdfjs = await import("pdfjs-dist");
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.mjs";
   const loading = pdfjs.getDocument({
     data: new Uint8Array(bytes),

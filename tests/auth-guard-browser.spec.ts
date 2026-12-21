@@ -23,6 +23,10 @@ const link = (type: string) => REQUIRED + "/auth/activar#" + new URLSearchParams
 let savedPassword = "";
 let codeUsed = false;
 
+const account = {id:"cuenta-a",name:"Taller Nube",slug:"taller-nube",organization_id:"org-a"};
+const another = {...account,id:"cuenta-b",slug:"epsa",name:"Cliente sin ejemplos"};
+const tables: Record<string,Record<string,unknown>[]>={content_workspaces:[],client_discoveries:[],knowledge_sources:[]};
+const reader="solo-lectura-local";
 let stub: Server;
 let stubUrl = "";
 const servers: ChildProcess[] = [];
@@ -96,12 +100,38 @@ test.beforeAll(async () => {
         return json(200, { access_token: VALID_TOKEN, refresh_token: "login-mock", token_type: "bearer", expires_in: 3600, user: ACTIVATED });
       }
     }
-    if (url.pathname === "/auth/v1/user") return bearer === VALID_TOKEN ? json(200, USER) : json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
+    if (url.pathname === "/auth/v1/user") return bearer === VALID_TOKEN || bearer===reader ? json(200, USER) : json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
     if (url.pathname === "/auth/v1/token") return json(400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
     if (url.pathname === "/auth/v1/logout") { response.writeHead(204); return response.end(); }
-    const authorized = bearer === VALID_TOKEN;
-    if (url.pathname === "/rest/v1/organization_members") return json(200, authorized ? [{ organization_id: "org-a", role: "socio" }] : []);
-    if (url.pathname === "/rest/v1/client_assignments") return json(200, []);
+    const authorized = bearer === VALID_TOKEN || bearer===reader;
+    if(url.pathname==="/rest/v1/client_files")return json(200,[]);
+    if(url.pathname==="/rest/v1/clients")return json(200,authorized?[account,another]:[]);
+    const table=url.pathname.slice("/rest/v1/".length);
+    if(Object.hasOwn(tables,table)){
+      const records=tables[table];
+      const match=(row:Record<string,unknown>)=>["organization_id","client_id","revision","id"].every(key=>{
+        const criterion=url.searchParams.get(key);
+        return !criterion||criterion==="eq."+row[key]||(criterion.startsWith("in.(")&&criterion.slice(4,-1).split(",").includes(String(row[key])));
+      });
+      if(request.method==="GET"&&authorized)return json(200,records.filter(match).map(row=>{
+        if(!url.searchParams.get("select")?.includes("tasks:"))return row;
+        return {...row,tasks:(row.document as {workflow?:{tasks:unknown[]}}).workflow?.tasks??[]}
+      }));
+      if(bearer!=="private-stub")return json(403,{});
+      let content="";
+      for await (const part of request) content+=part;
+      const patch=JSON.parse(content);
+      if(request.method==="POST"){
+        const list=Array.isArray(patch)?patch:[patch];
+        records.push(...list);
+        return json(201,list);
+      }
+      const rows=records.filter(match);
+      for(const row of rows)Object.assign(row,patch);
+      return json(200,rows);
+    }
+    if (url.pathname === "/rest/v1/organization_members") return json(200, authorized ? [{ organization_id: "org-a", organization:{slug:"avans"},role: bearer===reader?"content_manager":"socio" }] : []);
+    if (url.pathname === "/rest/v1/client_assignments") return json(200, bearer===reader?[{organization_id:"org-a",client_id:account.id,service_id:"contenidos",active:true,can_manage:false,can_edit:false}]:[]);
     if (url.pathname === "/rest/v1/profiles") {
       const single = String(request.headers.accept ?? "").includes("vnd.pgrst.object");
       return authorized ? json(200, single ? { full_name: "Ana Pérez" } : [{ full_name: "Ana Pérez" }]) : json(single ? 406 : 200, single ? { code: "PGRST116" } : []);
@@ -110,7 +140,7 @@ test.beforeAll(async () => {
   });
   await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
   stubUrl = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
-  startNext(REQUIRED_PORT, { AVANS_AUTH_REQUIRED: "true", NEXT_PUBLIC_SUPABASE_URL: stubUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: "clave-publica-de-prueba" });
+  startNext(REQUIRED_PORT, { AVANS_AUTH_REQUIRED: "true", SUPABASE_SERVICE_ROLE_KEY:"private-stub", AI_ASSISTANT_ENABLED:"false", NEXT_PUBLIC_SUPABASE_URL: stubUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: "clave-publica-de-prueba" });
   startNext(MISCONFIGURED_PORT, { AVANS_AUTH_REQUIRED: "true", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_ANON_KEY: "", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "" });
   await Promise.all([waitFor(`${REQUIRED}/ingresar`), waitFor(`${MISCONFIGURED}/ingresar`)]);
 });
@@ -308,4 +338,143 @@ test("temporary recovery code is verified only on submit, scoped to activation, 
   const replay = await page.request.post(REQUIRED + "/auth/activar/sesion", { headers: { origin: REQUIRED }, data: { action: "code", token: "00987654", email: USER.email } });
   expect(replay.status()).toBe(401);
   expect((await context.cookies()).some(c => c.name.startsWith("avans-activacion"))).toBe(false);
+});
+
+test("shared clients · Inicio, Gestión, fuentes, tareas y contenido conservan la cuenta al recargar",async({page,context})=>{
+  await signIn(context);
+  const root=REQUIRED+"/v2/clientes/"+account.slug;
+  const saved=()=>expect(page.getByText("Sincronizado",{exact:false}).first()).toBeVisible();
+  const errors:string[]=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("response",r=>{if(r.status()>=400&&r.url().includes("/api/content-workspace"))errors.push(r.status()+" "+r.url())});
+  await page.goto(REQUIRED+"/v2");
+  await expect(page.getByRole("heading",{name:"Buen día, Ana"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Requiere atención"})).toBeVisible();
+  await page.getByRole("link",{name:"Ver clientes",exact:true}).click();
+  await page.getByRole("link",{name:/Taller Nube/}).click();
+  await expect(page).toHaveURL(root);
+  const nav=page.getByRole("navigation",{name:"Navegación de Taller Nube"});
+  await expect(nav.getByText("Inicio")).toBeVisible();
+  await nav.getByText("Gestión y estrategia").click();
+  await page.getByRole("link",{name:"Ficha del cliente",exact:true}).click();
+  const q=page.getByLabel("¿Cómo describirías la empresa en una o dos frases?",{exact:true});
+  await q.fill("Fabricamos telares para pequeñas empresas");
+  await page.getByRole("button",{name:"Guardar respuestas",exact:true}).click();
+  await saved();
+  await page.reload();
+  await expect(q).toHaveValue("Fabricamos telares para pequeñas empresas");
+  await page.getByRole("button",{name:"Enviar respuestas a revisión",exact:true}).click();
+  await saved();
+  await page.getByRole("button",{name:"Aprobar propuesta",exact:true}).click();
+  await saved();
+  await page.getByText("Importar información desde documentos o fuentes",{exact:true}).click();
+  await page.getByText("Cargar información de la empresa",{exact:true}).click();
+  await page.getByText("Pegar texto, agregar URL o registrar fuente manual",{exact:true}).click();
+  await page.getByLabel("Título de la fuente",{exact:true}).fill("Manual QA");
+  await page.getByLabel("Texto disponible",{exact:true}).fill("Terminología específica de los telares.");
+  await page.getByRole("button",{name:"Registrar fuente",exact:true}).click();
+  await expect(page.getByText("Fuentes disponibles · 2")).toBeVisible();
+  await saved();
+  await page.reload();
+  await expect(page.getByText("Fuentes disponibles · 2")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Generar propuestas con Claude"})).toBeDisabled();
+  await page.getByRole("tab",{name:"Glosario"}).click();
+  await page.getByRole("button",{name:"Editar glosario"}).click();
+  await page.getByLabel("Tono de marca",{exact:true}).fill("Simple y claro");
+  await page.getByRole("button",{name:"Guardar glosario"}).click();
+  await saved();
+  await page.reload();
+  await expect(page.getByText("Simple y claro",{exact:true})).toBeVisible();
+  await page.getByRole("tab",{name:"Productos y servicios"}).click();
+  await expect(page.getByRole("tabpanel")).toContainText("Productos");
+  await page.getByRole("tab",{name:"Discovery del negocio"}).click();
+  await expect(page.getByRole("heading",{name:"Discovery del negocio"}).first()).toBeVisible();
+  await expect(page.getByText("Fabricamos telares para pequeñas empresas",{exact:true}).first()).toBeVisible();
+  for(const label of ["Plan de marketing","Benchmark","Archivos y documentos","Reportes"]){
+    await page.getByRole("navigation",{name:"Gestión y estrategia de Taller Nube"}).getByRole("link",{name:label,exact:true}).click();
+    await expect(page.getByRole("heading",{name:label==="Archivos y documentos"?"Archivos de la cuenta":label=== "Reportes"?/Reportes/:new RegExp(label,"i")}).first()).toBeVisible();
+  }
+  await nav.getByText("Tareas").click();
+  await page.getByRole("button",{name:"Nueva tarea"}).click();
+  await page.getByLabel("Título",{exact:true}).fill("Revisar paleta");
+  await page.getByRole("button",{name:"Guardar tarea"}).click();
+  await expect(page.getByText("Revisar paleta",{exact:true})).toBeVisible();
+  await saved();
+  await page.reload();
+  await expect(page.getByText("Revisar paleta",{exact:true})).toBeVisible();
+  await page.getByLabel("Estado de Revisar paleta").selectOption("En curso");
+  await saved();
+  await page.reload();
+  await expect(page.getByLabel("Estado de Revisar paleta")).toHaveValue("En curso");
+  await nav.getByText("Contenidos").click();
+  await expect(page.getByRole("heading",{name:"Contenidos",exact:true}).first()).toBeVisible();
+  await nav.getByText("Inicio").click();
+  await expect(page.getByText("Revisar paleta",{exact:true})).toBeVisible();
+  await page.goto(REQUIRED+"/v2");
+  await expect(page.getByText("Revisar paleta",{exact:true})).toBeVisible();
+  await page.goto(REQUIRED+"/v2/clientes/epsa?view=ficha&ficha=cuestionario");
+  await expect(q).toHaveValue("");
+  await expect(page.locator("body")).not.toContainText("Revisar paleta");
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(root);
+  await saved();
+  await expect(page.getByRole("heading",{name:"Taller Nube"})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBeTruthy();
+  const firstTask = page.getByText("Revisar paleta",{exact:true}).locator("..");
+  await expect(firstTask).toBeVisible();
+  expect((await firstTask.boundingBox())?.width).toBeGreaterThan(160);
+  expect(errors).toEqual([]);
+});
+test("shared clients · asignación de solo lectura no recibe la ficha ni accede a otro cliente",async({page,context})=>{
+  await signIn(context,reader);
+  const api=REQUIRED+"/api/content-workspace/";
+  const doc=await page.request.get(api+account.slug);
+  expect(doc.status()).toBe(200);
+  expect(await doc.json()).toMatchObject({profile:null,manage:false,editable:false});
+  expect((await page.request.get(api+another.slug)).status()).toBe(403);
+  for(const scope of ["profile","content"])expect((await page.request.put(api+account.slug,{headers:{origin:REQUIRED},data:{scope,changes:{},revision:0}})).status()).toBe(403);
+  await page.goto(REQUIRED+"/v2/clientes/"+account.slug+"?view=ficha");
+  await expect(page.getByText(/quienes gestionan esta cuenta/)).toBeVisible();
+  await expect(page.getByText("Guardar respuestas")).toHaveCount(0);
+  await page.goto(REQUIRED+"/v2/clientes/"+another.slug);
+  await expect(page.locator("body")).not.toContainText(another.name);
+});
+
+test("shared clients · contenido nuevo mantiene su tarea, el glosario y el control de versiones",async({page,context})=>{
+ await signIn(context);
+ const root=REQUIRED+"/v2/clientes/"+account.slug;
+ const api=REQUIRED+"/api/content-workspace/"+account.slug;
+ const saved=()=>expect(page.getByText("Sincronizado",{exact:false}).first()).toBeVisible();
+ await page.goto(root+"/contenido?area=lineamientos&tab=estrategia");
+ await page.getByRole("button",{name:"Nuevo eje temático",exact:true}).click();
+ const axis=page.getByRole("dialog",{name:"Nuevo eje temático",exact:true});
+ await axis.getByLabel(/^Eje/).fill("Producción artesanal");
+ await axis.getByLabel("Descripción",{exact:true}).fill("Cómo se produce un telar.");
+ await axis.getByRole("button",{name:"Guardar en la cuenta",exact:true}).click();
+ await expect(axis).toHaveCount(0);
+ await saved();
+ await page.goto(root+"/contenido?vista=mes&fecha=2026-12-09");
+ await page.getByRole("button",{name:"Crear contenido el 2026-12-09",exact:true}).click();
+ const modal=page.getByRole("dialog",{name:"Nuevo contenido",exact:true});
+ await modal.getByLabel("Título *").fill("Un telar por dentro");
+ await modal.getByLabel("Eje temático").selectOption({label:"Producción artesanal"});
+ await modal.getByLabel("Idea o concepto").fill("Explicar el proceso.");
+ await modal.getByRole("checkbox",{name:"LinkedIn"}).check();
+ await modal.locator("#piece-format-LinkedIn").selectOption("Carrusel");
+ await modal.getByRole("button",{name:"Crear contenido",exact:true}).click();
+ await expect(page.getByRole("heading",{level:2,name:"Un telar por dentro"})).toBeVisible();
+ await saved();
+ const response=await page.request.get(api);
+ const body=await response.json();
+ expect(body.document.workflow.tasks.some((t:{clientSlug:string;title:string})=>t.clientSlug===account.slug&&t.title.includes("Un telar por dentro"))).toBeTruthy();
+ expect(body.document["module:contenidos:piezas"][0].values.titulo).toBe("Un telar por dentro");
+ expect(body.document["knowledge:v1"]).toBeUndefined();
+ const conflict=await page.request.put(api,{headers:{origin:REQUIRED},data:{scope:"profile",changes:{channels:[]},revision:99}});
+ expect(conflict.status()).toBe(409);
+ const forged=await page.request.put(api,{headers:{origin:REQUIRED},data:{scope:"profile",changes:{"knowledge:v1":{clientSlug:"otro"}},revision:body.profile.revision}});
+ expect(forged.status()).toBe(422);
+ const ai=await page.request.post(REQUIRED+"/api/client-profile/"+account.slug+"/suggest",{headers:{origin:REQUIRED},data:{profileRevision:body.profile.revision,revision:body.revision,ids:["answers"]}});
+ expect(ai.status()).toBe(503);
+ await page.goto(root+"/tareas");
+ await expect(page.getByText(/Un telar por dentro/).first()).toBeVisible();
 });

@@ -1,4 +1,5 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
 
 /* Gestión y estrategia: resumen de la cuenta y estado/actualizaciones recientes.
  * La navegación a cada sección vive en una única subnavegación. */
@@ -105,15 +106,20 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
             <h2 id="account-title">Información de la cuenta</h2>
           </div>
           <div className={s.actions}>
-            <AddServiceModuleButton client={client} label="Gestionar módulos" variant="secondary" />
+            {!sharedOpen()&&<AddServiceModuleButton client={client} label="Gestionar módulos" variant="secondary" />}
             <Link className={s.link} href={`/v2/clientes/${client.slug}?view=ficha`}>Canales y plataformas en la Ficha</Link>
           </div>
         </div>
         <dl className={h.facts}>
-          <div><dt>Cliente desde</dt><dd>{client.since}</dd></div>
+          {sharedOpen()?<>
+            <div><dt>Discovery</dt><dd>{k.discovery.status}</dd></div>
+            <div><dt>Productos y servicios</dt><dd>{k.discovery.offerings.length}</dd></div>
+            <div><dt>Fuentes</dt><dd>{k.sources.length}</dd></div>
+            <div><dt>Última edición</dt><dd>{k.updatedAt?formatDate(k.updatedAt):"Sin cambios"}</dd></div>
+          </>:<><div><dt>Cliente desde</dt><dd>{client.since}</dd></div>
           <div><dt>Burbuja</dt><dd>{client.bubble}</dd></div>
           <div><dt>Responsable</dt><dd>{client.owner}</dd></div>
-          <div><dt>Equipo</dt><dd className={h.team}>{client.team.slice(0, 5).map((person) => <Avatar key={person.name} name={person.name} size="sm" />)}<span>{client.team.length}</span></dd></div>
+          <div><dt>Equipo</dt><dd className={h.team}>{client.team.slice(0, 5).map((person) => <Avatar key={person.name} name={person.name} size="sm" />)}<span>{client.team.length}</span></dd></div></>}
           <div className={h.wide}><dt>Módulos activos</dt><dd className={h.modules}>{active.length ? active.map((service) => <span key={service.id}><AvansModuleIcon name={service.icon} size={20} />{service.label}</span>) : "Sin módulos activos"}</dd></div>
         </dl>
       </section>
@@ -146,7 +152,7 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
 export function ClientChannelsPanel({ client }: { client: OsClient }) {
   const { role, notify } = useOsStore();
   const canManage = canManageClient(role, client.slug);
-  const meta = directorMeta(client.slug);
+  const meta = sharedOpen()?undefined:directorMeta(client.slug);
   const [channels, setChannels] = useLocalStorageState<StoredChannel[]>(`client:${client.slug}:channels`, meta?.channels ?? []);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<{ type: ChannelType; label: string; value: string }>({ type: "Sitio web", label: "", value: "" });

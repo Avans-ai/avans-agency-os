@@ -9,6 +9,9 @@ import "./depth-theme.css";
 import { OsStoreProvider } from "./os/os-store";
 import { getShellIdentity } from "../../lib/auth/session";
 
+// Resolve the session per request, including when the same build is promoted.
+export const dynamic = "force-dynamic";
+
 const figtree = Figtree({
   subsets: ["latin", "latin-ext"],
   weight: ["400", "500", "600"],

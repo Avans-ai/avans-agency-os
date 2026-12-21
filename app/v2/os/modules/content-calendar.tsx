@@ -6,7 +6,9 @@
  * abrir un contenido agrega `pieza` (y `volver`), y «Volver» recupera el calendario tal como
  * estaba, con el foco en la pieza que se abrió. */
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import {sharedOpen} from "../shared-cache";
+import {todayIso as agencyToday} from "../metrics/period";
+import { useEffect, useRef, useState, useMemo } from "react";
 import type { OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
 import { confirmDiscardChanges, useReturnNavigation, useReturnPath } from "../navigation/back";
@@ -43,7 +45,12 @@ export function ContentCalendarSection({ client, editable, defaultView = "mes" }
   useContentDemoTasks(client);
   const { role, notify } = useOsStore();
   const canPlan = editable && CONTENT_PLANNERS.includes(role);
-  const params = useSearchParams();
+  const rawParams=useSearchParams();
+  const params=useMemo(()=>{
+    const query=new URLSearchParams(rawParams);
+    if(sharedOpen()&&!query.has("fecha")&&!query.has("mes"))query.set("fecha",agencyToday());
+    return query;
+  },[rawParams]);
   const pathname = usePathname();
   const router = useRouter();
   const navigate = useReturnNavigation();

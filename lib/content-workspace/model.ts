@@ -17,6 +17,7 @@ import {
 } from "../../app/v2/os/modules/content-workflow";
 import { lines } from "../../app/v2/os/modules/content-guidelines-model";
 import type { ModuleRecord } from "../../app/v2/os/modules/types";
+import type { EditorialContext } from "../client-profile/editorial";
 import type { ContentAiRequest } from "../content-ai/request";
 
 export const documentLimit = 2500000;
@@ -65,6 +66,7 @@ function validTransition(
   role: ContentRole,
   actor: string,
   doc: SharedDoc,
+  profile?: EditorialContext,
 ) {
   const old = contentTransitions(prev),
     events = contentTransitions(next);
@@ -139,9 +141,10 @@ function validTransition(
         avoidExpressions: lines(v.avoidExpressions),
         writingRules: lines(v.writingRules),
         allowedWords: lines(v.allowedWords),
-        fichaAvoid: [],
-        fichaUse: [],
-        donts: [],
+        fichaAvoid: profile?.glossary?.avoid ?? [],
+        fichaUse: profile?.glossary?.use ?? [],
+        donts:
+          profile?.donts.map((d) => ({ ...d, source: "plan" as const })) ?? [],
       },
       peers: [],
     });
@@ -158,6 +161,7 @@ export function changeDocument(
   slug: string,
   role: ContentRole,
   actor: string,
+  profile?: EditorialContext,
 ) {
   const { revision, changes } = envelope.parse(body);
   const next = { ...previous, ...changes };
@@ -268,7 +272,7 @@ export function changeDocument(
           ].some((k) => earlier.values[k] !== item.values[k]))
       )
         throw Error("FORBIDDEN");
-      if (earlier) validTransition(earlier, item, role, actor, next);
+      if (earlier) validTransition(earlier, item, role, actor, next, profile);
       else if (
         contentState(item) !== "Borrador" ||
         contentTransitions(item).length ||
@@ -287,6 +291,7 @@ export function withVerifiedContext(
   input: ContentAiRequest,
   doc: SharedDoc,
   name: string,
+  profile?: EditorialContext,
 ): ContentAiRequest {
   const saved = activeGuide(doc),
     clientSlug = input.clientSlug;
@@ -325,11 +330,25 @@ export function withVerifiedContext(
       kind: l.kind.slice(0, 40),
       text: l.text.slice(0, 600),
     }));
+  if (profile?.glossary?.tone && !values.tone)
+    values.tone = profile.glossary.tone.slice(0, 4000);
+  if (profile?.writingRules && !values.writingRules)
+    values.writingRules = profile.writingRules;
   const glossary = {
-    use: lines(values.allowedWords)
+    use: [
+      ...new Set([
+        ...lines(values.allowedWords),
+        ...(profile?.glossary?.use ?? []),
+      ]),
+    ]
       .slice(0, 80)
       .map((x) => x.slice(0, 80)),
-    avoid: lines(values.forbiddenWords)
+    avoid: [
+      ...new Set([
+        ...lines(values.forbiddenWords),
+        ...(profile?.glossary?.avoid ?? []),
+      ]),
+    ]
       .slice(0, 80)
       .map((x) => x.slice(0, 80)),
   };
@@ -341,7 +360,7 @@ export function withVerifiedContext(
     peers,
     learnings,
     glossary,
-    documents: [],
-    donts: [],
+    documents: profile?.documents ?? [],
+    donts: profile?.donts ?? [],
   };
 }

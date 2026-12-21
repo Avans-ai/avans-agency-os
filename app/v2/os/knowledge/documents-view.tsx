@@ -1,4 +1,5 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
 import { useState } from "react";
 import Link from "next/link";
 import { osClients, type OsClient } from "../os-data";
@@ -403,12 +404,12 @@ export function DocumentsView({ client }: { client: OsClient }) {
   );
   const [contact, setContact] = useState("");
   const [assignment, setAssignment] = useState<Record<string, string>>({});
-  const available = osClients.filter((c) => canEditDiscovery(role, c));
+  const available = (sharedOpen()?[client]:osClients).filter((c) => canEditDiscovery(role, c));
   const canUpload = canEditDiscovery(role, client);
   const uploadBlocked = canUpload ? undefined : "Solo el PM de la cuenta puede cargar documentos";
   async function importArtifact(meeting: MeetingArtifact) {
     if (!editable) return false;
-    const base = osClients.map((c) => ({
+    const base = (sharedOpen()?[client]:osClients).map((c) => ({
       slug: c.slug,
       emails: [],
       domains: [],
@@ -424,7 +425,7 @@ export function DocumentsView({ client }: { client: OsClient }) {
         ]),
       ),
     }));
-    const associated = { ...meeting, ...associateMeeting(meeting, base) };
+    const associated = { ...meeting, ...associateMeeting(meeting, base),...(sharedOpen()?{clientSlug:client.slug,association:"automatic" as const,associationReason:"Nota de la cuenta"}:{}) };
     const target = available.find((c) => c.slug === associated.clientSlug);
     if (target)
       return mutate(
@@ -566,7 +567,7 @@ export function DocumentsView({ client }: { client: OsClient }) {
       ) : null}
       <LocalNotice invalid={invalid} />
       <UploadHistory k={k} canManage={editable} clientName={client.name} />
-      <div className={m.notice}>
+      {!sharedOpen()&&<div className={m.notice}>
         <strong>Google Workspace no conectado</strong>
         <p>
           Sincronización deshabilitada. OAuth, almacenamiento seguro y
@@ -594,7 +595,7 @@ export function DocumentsView({ client }: { client: OsClient }) {
             Probar asociación ambigua DEMO
           </button>
         </div>
-      </div>
+      </div>}
       <nav className={m.tabs} aria-label="Filtros de fuentes">
         {tabs.map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>

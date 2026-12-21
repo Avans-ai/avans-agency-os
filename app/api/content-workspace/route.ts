@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   return NextResponse.redirect(
-    new URL("/v2/clientes/" + slug + "/contenido", request.url),
+    new URL("/v2/clientes/" + slug, request.url),
     303,
   );
 }

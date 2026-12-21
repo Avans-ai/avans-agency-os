@@ -1,4 +1,5 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
 
 import { useRef, useState, type ReactNode } from "react";
 import { type OsClient } from "../os-data";
@@ -319,7 +320,7 @@ function EntityEditor({
         <h3>Trazabilidad y validación</h3>
         {metadataFields.map(input)}
         <p className={m.muted}>
-          Guardado en este navegador · Pendiente de sincronización multiusuario.
+          {sharedOpen()?"Se guardará en la ficha compartida.":"Guardado en este navegador · Pendiente de sincronización multiusuario."}
         </p>
         <div className={m.formActions}>
           <button
@@ -330,7 +331,7 @@ function EntityEditor({
             Cancelar
           </button>
           <button className={buttonClass("primary")} type="submit">
-            Guardar en este navegador
+            {sharedOpen()?"Guardar en la ficha":"Guardar en este navegador"}
           </button>
         </div>
       </form>
@@ -921,14 +922,14 @@ export function MarketingDiscoveryView({
               Última actualización: {formatDate(d.updatedAt)}
               {d.updatedBy ? ` · ${d.updatedBy}` : ""}
             </span>
-            <span className={m.saveState}>
+            {!sharedOpen()&&<span className={m.saveState}>
               {!hydrated
                 ? "Leyendo datos locales…"
                 : knowledge.k.revision > 0 && !invalidStorage
                   ? "Guardado en este navegador"
                   : "Datos demostrativos · sin cambios locales"}{" "}
               · Sin sincronización multiusuario
-            </span>
+            </span>}
             {!editable ? <Badge>Solo lectura</Badge> : null}
           </div>
           {invalidStorage ? (

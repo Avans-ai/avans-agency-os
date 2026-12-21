@@ -1,4 +1,5 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
 
 /* Piezas visuales compartidas de Contenidos: canal, eje, etapa, miniatura, flujo y avisos. */
 /* Las miniaturas son data URI o URLs de imagen ya validadas; no pasan por el optimizador. */
@@ -92,6 +93,7 @@ export function ScheduleTag({ record, compact = false }: { record: ModuleRecord;
 export function ContentDemoBanner({ client, records, editable }: { client: OsClient; records: ModuleRecord[]; editable: boolean }) {
   const { role } = useOsStore();
   const operations = useContentOperations(client);
+  if(sharedOpen())return null;
   if (!hasContentDemo(client.slug) && !records.some((record) => record.source === "demo")) return null;
   const demo = records.filter((record) => record.source === "demo").length;
   const canReset = editable && hasContentDemo(client.slug) && ["admin", "pm", "content", "operativo"].includes(role);

@@ -8,6 +8,8 @@ import { NextResponse } from "next/server";
 import { createProvider, providerStatus, ProviderError } from "../../../v2/os/assistant/providers";
 import { runRuleAudit, type AuditFinding } from "../../../v2/os/modules/content-audit";
 import { lines } from "../../../v2/os/modules/content-guidelines-model";
+import {readProfile} from "../../../../lib/client-profile/access";
+import {editorialContext} from "../../../../lib/client-profile/editorial";
 import { getAccount, getState } from "../../../../lib/content-workspace/access";
 import { withVerifiedContext } from "../../../../lib/content-workspace/model";
 import { isSameOrigin, requireApiAuth } from "../../../../lib/auth/session";
@@ -77,7 +79,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     scope={organizationId:account.org,clientId:account.id};
     try {
       const {document}=await getState(account.id,account.org);
-      input=withVerifiedContext(input,document,account.name);
+      const profile=account.manage?await readProfile(account):null;
+      input=withVerifiedContext(input,document,account.name,editorialContext(profile?.document["knowledge:v1"],account.slug));
     } catch {
       return json({error:"RELOAD",message:"Revisá si se guardaron los últimos lineamientos y actualizá la página."},409);
     }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Database, ShieldCheck, Sparkles, Workflow } from "lucide-react";
-import { notFound } from "next/navigation";
+import {sharedClient} from "../../../../shared-client-page";
+import { notFound,redirect } from "next/navigation";
 import { agencyModuleConfig, avansClients, type AgencyModuleSlug } from "../../../../../agency-client-data";
 import { moduleDetails } from "../../../../../components/agency-depth";
 import { DecisionWorkbench } from "../../../../../components/decision-workbench";
@@ -24,6 +25,7 @@ export default async function AgencyObjectPage({
   params: Promise<{ client: string; module: string; item: string }>;
 }) {
   const { client: clientSlug, module: moduleSlug, item } = await params;
+  if(await sharedClient(clientSlug))redirect("/v2/clientes/"+clientSlug+(moduleSlug==="contenido"?"/contenido":""));
   const client = avansClients.find((entry) => entry.slug === clientSlug);
   const workModule = modules.includes(moduleSlug as AgencyModuleSlug) ? moduleSlug as AgencyModuleSlug : null;
 

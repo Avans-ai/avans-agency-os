@@ -2,6 +2,7 @@
 
 /* Navegación principal del cliente: Inicio | Tareas | Gestión y estrategia | módulos de servicio activos.
  * Los accesos estratégicos viven en Gestión y estrategia (sin atajos flotantes que tapen contenido). */
+import {sharedManager,sharedAccess} from "../shared-cache";
 import Link from "next/link";
 import { ReturnLink } from "../navigation/back";
 import { AvansIcon, AvansModuleIcon } from "../brand";
@@ -20,7 +21,7 @@ export function managementHref(slug: string) {
 /** Barra de secciones del cliente: Inicio | Tareas | Gestión y estrategia | módulos activos (contratados o demostración). */
 export function ClientOperationNav({ client, active }: { client: OsClient; active?: ClientOperationSection }) {
   const { role, servicesOf } = useOsStore();
-  const canEditTasks = canManageClient(role, client.slug);
+  const canEditTasks = sharedAccess(client.slug)??canManageClient(role, client.slug);
   const modules = serviceCatalog.filter((service) => servicesOf(client.slug).includes(service.id));
 
   return (
@@ -35,10 +36,10 @@ export function ClientOperationNav({ client, active }: { client: OsClient; activ
         Tareas
         {!canEditTasks ? <span className={d.readOnly}>Solo lectura</span> : null}
       </Link>
-      <Link href={managementHref(client.slug)} className={d.operationTab} data-active={active === "gestion"} aria-current={active === "gestion" ? "page" : undefined}>
+      {sharedManager(client.slug)!==false&&<Link href={managementHref(client.slug)} className={d.operationTab} data-active={active === "gestion"} aria-current={active === "gestion" ? "page" : undefined}>
         <AvansIcon name="estructura" size={20} />
         Gestión y estrategia
-      </Link>
+      </Link>}
       {modules.map((service) => {
         const editable = canEditService(role, client.slug, service.id);
         return (

@@ -51,14 +51,14 @@ export function useContentGuidelinesDoc(client: OsClient) {
   const safeDoc: ContentGuidelinesDoc = useMemo(() => doc && typeof doc === "object" && doc.values ? { ...EMPTY_GUIDELINES, ...doc } : EMPTY_GUIDELINES, [doc]);
 
   const derived = useMemo(() => {
-    const rules = contentRules(k);
+    const rules = contentRules(k).filter(rule=>!sharedOpen()||rule.status==="Validado");
     const glossary = glossaryOf(k);
     const origin = notes.demo ? "demo" as const : "notas" as const;
     const note = (key: string): GuidelineFallback | undefined => notes.values[key]?.trim() ? { value: notes.values[key], origin } : undefined;
     const siempre = rules.filter((rule) => rule.type === "Siempre").map((rule) => rule.rule).join("\n");
     const fallbacks: Partial<Record<string, GuidelineFallback>> = {
       communicationGoals: note("objetivos"),
-      tone: note("tono"),
+      tone: glossary.tone?{value:glossary.tone,origin:"ficha"}:note("tono"),
       writingRules: siempre ? { value: siempre, origin: "plan" } : note("dos"),
       avoidExpressions: note("donts"),
       visualReferences: note("referencias"),

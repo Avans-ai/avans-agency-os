@@ -1,3 +1,13 @@
+import { editorialContext } from "../../../../lib/client-profile/editorial";
+import {
+  readProfile,
+  saveProfile,
+} from "../../../../lib/client-profile/access";
+import {
+  changeProfile,
+  profileLimit,
+} from "../../../../lib/client-profile/model";
+import { providerStatus } from "../../../v2/os/assistant/providers";
 import { NextResponse } from "next/server";
 import { isSameOrigin, requireApiAuth } from "../../../../lib/auth/session";
 import { createSupabaseAdminClient } from "../../../../lib/supabase/admin";
@@ -22,22 +32,73 @@ async function workspace(req: Request, { params }: Route) {
   const { slug } = await params;
   const account = await getAccount(auth.ctx, slug);
   if (!account) return json({ error: "UNAVAILABLE" }, 403);
-  const current = await getState(account.id, account.org);
-  if (req.method === "GET") return json({ ...current, editable: account.edit });
-  if (!isSameOrigin(req) || !account.edit)
+  if (req.method === "GET") {
+    const [current, profile] = await Promise.all([
+      getState(account.id, account.org),
+      account.manage ? readProfile(account).catch(() => null) : null,
+    ]);
+    const provider = providerStatus();
+    const profileAi =
+      !!profile &&
+      provider.configured &&
+      provider.provider === "anthropic" &&
+      process.env.AVANS_PROFILE_AI_ENABLED === "true";
+    return json({
+      ...current,
+      profileAi,
+      editable: account.edit,
+      manage: account.manage,
+      profile: profile
+        ? { revision: profile.revision, document: profile.document }
+        : null,
+    });
+  }
+  if (!isSameOrigin(req) || (!account.edit && !account.manage))
     return json({ error: "FORBIDDEN" }, 403);
   if (!req.headers.get("content-type")?.startsWith("application/json"))
     return json({ error: "JSON_REQUIRED" }, 415);
-  if (Number(req.headers.get("content-length")) > documentLimit)
+  if (
+    Number(req.headers.get("content-length")) >
+    Math.max(documentLimit, profileLimit)
+  )
     return json({ error: "TOO_LARGE" }, 413);
   const raw = await req.text();
-  if (Buffer.byteLength(raw) > documentLimit)
+  if (Buffer.byteLength(raw) > Math.max(documentLimit, profileLimit))
     return json({ error: "TOO_LARGE" }, 413);
   const input = await Promise.resolve()
     .then(() => JSON.parse(raw))
     .catch(() => null);
+  if (input?.scope === "profile") {
+    if (!account.manage) return json({ error: "FORBIDDEN" }, 403);
+    const profile = await readProfile(account);
+    if (input.revision !== profile.revision)
+      return json({ error: "CONFLICT" }, 409);
+    let next;
+    try {
+      next = changeProfile(
+        profile.document,
+        input.changes,
+        slug,
+        auth.ctx.name || auth.ctx.email,
+      );
+    } catch {
+      return json({ error: "INVALID_CHANGE" }, 422);
+    }
+    const revision = await saveProfile(account, profile, next, auth.ctx.userId);
+    return revision ? json({ revision }) : json({ error: "CONFLICT" }, 409);
+  }
+  if (!account.edit) return json({ error: "FORBIDDEN" }, 403);
+  const current = await getState(account.id, account.org);
   if (input?.revision !== current.revision)
     return json({ error: "CONFLICT" }, 409);
+  const editorial =
+    account.manage &&
+    Object.hasOwn(input.changes ?? {}, "module:contenidos:piezas")
+      ? editorialContext(
+          (await readProfile(account)).document["knowledge:v1"],
+          account.slug,
+        )
+      : undefined;
   let document;
   try {
     document = changeDocument(
@@ -46,6 +107,7 @@ async function workspace(req: Request, { params }: Route) {
       slug,
       account.role as ContentRole,
       auth.ctx.name || auth.ctx.email,
+      editorial,
     ).document;
   } catch {
     return json({ error: "INVALID_CHANGE" }, 422);
@@ -63,13 +125,11 @@ async function workspace(req: Request, { params }: Route) {
         .eq("client_id", account.id)
         .eq("organization_id", account.org)
         .eq("revision", current.revision)
-    : db
-        .from("content_workspaces")
-        .insert({
-          ...patch,
-          client_id: account.id,
-          organization_id: account.org,
-        });
+    : db.from("content_workspaces").insert({
+        ...patch,
+        client_id: account.id,
+        organization_id: account.org,
+      });
   const { data, error } = await mutation.select("revision").maybeSingle();
   if (error && error.code !== "23505")
     return json({ error: "WRITE_FAILED" }, 503);

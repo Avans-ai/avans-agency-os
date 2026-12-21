@@ -5,7 +5,7 @@ import { CommandCenter } from "./os/screens/command-center";
 
 export default async function V2Page() {
   const ctx=await getAuthContext();
-  if(ctx?.memberships.some(m=>m.organizationSlug))return <SharedList ctx={ctx}/>;
+  if(ctx)return <SharedList ctx={ctx} view="command-center"/>;
   return (
     <V2Chrome active="command-center" title="Inicio" legacy={false}>
       <CommandCenter />

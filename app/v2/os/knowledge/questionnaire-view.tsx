@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { ProfileAssistant } from "./profile-assistant";
+import { sharedOpen } from "../shared-cache";
+import { useEffect, useState } from "react";
 import { PresentationView } from "./presentation/presentation-view";
 import { IntakeView } from "./intake/intake-view";
 import type { OsClient } from "../os-data";
@@ -16,36 +18,91 @@ import { questionnaireToProposals } from "./proposals";
 import { useKnowledge } from "./use-knowledge";
 import m from "./knowledge.module.css";
 
-function legacyAnswerText(question: QuestionnaireQuestion, value: AnswerValue | undefined) {
+function legacyAnswerText(
+  question: QuestionnaireQuestion,
+  value: AnswerValue | undefined,
+) {
   if (!Array.isArray(value)) return String(value ?? "");
-  return value.map((row, index) => {
-    if (!row || typeof row !== "object" || Array.isArray(row)) return String(row ?? "");
-    const entries = Object.entries(row).filter(([key, item]) => !key.startsWith("_") && item !== null && String(item).trim() !== "");
-    const parts = entries.map(([key, item]) => {
-      const field = question.fields?.find((candidate) => candidate.key === key);
-      const text = Array.isArray(item) ? item.join(", ") : String(item);
-      return `${field?.label ?? key}: ${text}`;
-    });
-    return parts.length ? `Respuesta ${index + 1}: ${parts.join(" · ")}` : "";
-  }).filter(Boolean).join("\n\n");
+  return value
+    .map((row, index) => {
+      if (!row || typeof row !== "object" || Array.isArray(row))
+        return String(row ?? "");
+      const entries = Object.entries(row).filter(
+        ([key, item]) =>
+          !key.startsWith("_") && item !== null && String(item).trim() !== "",
+      );
+      const parts = entries.map(([key, item]) => {
+        const field = question.fields?.find(
+          (candidate) => candidate.key === key,
+        );
+        const text = Array.isArray(item) ? item.join(", ") : String(item);
+        return `${field?.label ?? key}: ${text}`;
+      });
+      return parts.length ? `Respuesta ${index + 1}: ${parts.join(" · ")}` : "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
 }
 
-export function QuestionnaireView({
-  client,
-  compact = false,
-  presentationPrep = false,
-  embedded = false,
-}: {
+type QuestionnaireProps = {
   client: OsClient;
   compact?: boolean;
   presentationPrep?: boolean;
   embedded?: boolean;
-}) {
-  const { k, editable, mutate, latest } = useKnowledge(client);
+};
+
+export function QuestionnaireView(props: QuestionnaireProps) {
+  const knowledge = useKnowledge(props.client);
+  // Seed the draft once, after the saved snapshot is available. An update from
+  // another session must never replace answers currently being edited.
+  if (!knowledge.hydrated) return <p role="status">Cargando respuestas…</p>;
+  return (
+    <QuestionnaireForm
+      key={props.client.slug}
+      {...props}
+      knowledge={knowledge}
+    />
+  );
+}
+
+function QuestionnaireForm({
+  client,
+  compact = false,
+  presentationPrep = false,
+  embedded = false,
+  knowledge,
+}: QuestionnaireProps & { knowledge: ReturnType<typeof useKnowledge> }) {
+  const { k, editable, mutate, latest } = knowledge;
   const { notify } = useOsStore();
   const [responses, setResponses] = useState(k.questionnaire.responses);
   const [baseResponses, setBaseResponses] = useState(k.questionnaire.responses);
   const [importOpen, setImportOpen] = useState(false);
+  const dirty = JSON.stringify(responses) !== JSON.stringify(baseResponses);
+  useEffect(() => {
+    if (!dirty || !sharedOpen()) return;
+    const unload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    const leave = (e: MouseEvent) => {
+      if (
+        e.target instanceof Element &&
+        e.target.closest("a,button[role=tab]") &&
+        !window.confirm(
+          "Tenés respuestas sin guardar. ¿Querés salir y descartarlas?",
+        )
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", leave, true);
+    return () => {
+      window.removeEventListener("beforeunload", unload);
+      document.removeEventListener("click", leave, true);
+    };
+  }, [dirty]);
   const progress = questionnaireProgress({ ...k.questionnaire, responses });
 
   function change(id: string, value: AnswerValue) {
@@ -63,7 +120,8 @@ export function QuestionnaireView({
           updatedBy: "",
         }),
         value,
-        status: typeof value === "string" && value.trim() ? "answered" : "unanswered",
+        status:
+          typeof value === "string" && value.trim() ? "answered" : "unanswered",
         origin: "manual",
       },
     }));
@@ -76,10 +134,16 @@ export function QuestionnaireView({
   }
 
   function save() {
-    if (JSON.stringify(responses) === JSON.stringify(baseResponses)) return true;
+    if (JSON.stringify(responses) === JSON.stringify(baseResponses))
+      return true;
     const ok = mutate((state, ctx) => {
-      if (JSON.stringify(state.questionnaire.responses) !== JSON.stringify(baseResponses)) {
-        throw new Error("Las respuestas cambiaron en otra sesión. Recargá antes de guardar para conservar ambos cambios.");
+      if (
+        JSON.stringify(state.questionnaire.responses) !==
+        JSON.stringify(baseResponses)
+      ) {
+        throw new Error(
+          "Las respuestas cambiaron en otra sesión. Recargá antes de guardar para conservar ambos cambios.",
+        );
       }
       return {
         ...state,
@@ -97,7 +161,11 @@ export function QuestionnaireView({
       };
     });
     if (ok) refreshResponses();
-    else notify("No se pudieron guardar las respuestas. Revisá el aviso y volvé a intentar.", "error");
+    else
+      notify(
+        "No se pudieron guardar las respuestas. Revisá el aviso y volvé a intentar.",
+        "error",
+      );
     return ok;
   }
 
@@ -105,7 +173,9 @@ export function QuestionnaireView({
     if (!save()) return;
     if (mutate((state, ctx) => questionnaireToProposals(state, ctx))) {
       refreshResponses();
-      notify("Respuestas enviadas a revisión. Los cambios estructurados no se aplican sin aprobación.");
+      notify(
+        "Respuestas enviadas a revisión. Los cambios estructurados no se aplican sin aprobación.",
+      );
     }
   }
 
@@ -116,38 +186,70 @@ export function QuestionnaireView({
           <div>
             <p className={m.eyebrowDoc}>Relevamiento inicial</p>
             <h2>Cuestionario inicial · {client.name}</h2>
-            <p>Preguntas simples para conocer la empresa. Respondé con tus palabras; no hace falta completar fichas técnicas.</p>
+            <p>
+              Preguntas simples para conocer la empresa. Respondé con tus
+              palabras; no hace falta completar fichas técnicas.
+            </p>
           </div>
         </header>
       ) : null}
 
-      <section className={m.questionnaireProgress} aria-label="Progreso del cuestionario">
+      <section
+        className={m.questionnaireProgress}
+        aria-label="Progreso del cuestionario"
+      >
         <div>
-          <strong>{progress.answered} de {progress.total} preguntas respondidas</strong>
+          <strong>
+            {progress.answered} de {progress.total} preguntas respondidas
+          </strong>
         </div>
-        <progress aria-label={`${progress.answered} de ${progress.total} preguntas respondidas`} className={m.progress} max={progress.total || 1} value={progress.answered} />
+        <progress
+          aria-label={`${progress.answered} de ${progress.total} preguntas respondidas`}
+          className={m.progress}
+          max={progress.total || 1}
+          value={progress.answered}
+        />
       </section>
 
       {editable ? (
-        <details className={m.questions} open={importOpen} onToggle={(event) => setImportOpen(event.currentTarget.open)}>
+        <details
+          className={m.questions}
+          open={importOpen}
+          onToggle={(event) => setImportOpen(event.currentTarget.open)}
+        >
           <summary>Importar información desde documentos o fuentes</summary>
           <div>
-            <IntakeView client={client} beforeReview={save} onResponsesChanged={refreshResponses} />
+            <IntakeView
+              client={client}
+              beforeReview={save}
+              onResponsesChanged={refreshResponses}
+            />
           </div>
         </details>
       ) : null}
 
+      {editable && sharedOpen() && (
+        <ProfileAssistant client={client} save={save} dirty={dirty} />
+      )}
       <div className={m.questionnaireSections}>
         {questionnaireTemplate.sections.map((section) => {
-          const sectionProgress = progress.sections.find((item) => item.id === section.id);
+          const sectionProgress = progress.sections.find(
+            (item) => item.id === section.id,
+          );
           return (
-            <section className={m.questionnaireSection} key={section.id} id={`questionnaire-${section.id}`}>
+            <section
+              className={m.questionnaireSection}
+              key={section.id}
+              id={`questionnaire-${section.id}`}
+            >
               <header>
                 <div>
-
                   <h3>{section.label}</h3>
                 </div>
-                <span className={m.questionnaireCount}>{sectionProgress?.answered ?? 0}/{sectionProgress?.total ?? section.questions.length}</span>
+                <span className={m.questionnaireCount}>
+                  {sectionProgress?.answered ?? 0}/
+                  {sectionProgress?.total ?? section.questions.length}
+                </span>
               </header>
               <div className={m.questionnaireQuestions}>
                 {section.questions.map((question) => {
@@ -165,7 +267,9 @@ export function QuestionnaireView({
                         disabled={!editable}
                         value={value}
                         placeholder="Escribí tu respuesta acá…"
-                        onChange={(event) => change(question.id, event.target.value)}
+                        onChange={(event) =>
+                          change(question.id, event.target.value)
+                        }
                       />
                     </article>
                   );
@@ -178,14 +282,25 @@ export function QuestionnaireView({
 
       {editable ? (
         <div className={m.questionnaireActions}>
-          <button className={buttonClass("secondary")} onClick={save}>Guardar respuestas</button>
-          <button className={buttonClass(compact ? "dark" : "primary")} onClick={sendForReview}>Enviar respuestas a revisión</button>
+          <button className={buttonClass("secondary")} onClick={save}>
+            Guardar respuestas
+          </button>
+          <button
+            className={buttonClass(compact ? "dark" : "primary")}
+            onClick={sendForReview}
+          >
+            Enviar respuestas a revisión
+          </button>
         </div>
       ) : (
-        <p className={m.muted}>Este cuestionario está disponible en modo lectura para tu perfil.</p>
+        <p className={m.muted}>
+          Este cuestionario está disponible en modo lectura para tu perfil.
+        </p>
       )}
 
-      {editable && presentationPrep ? <PresentationView client={client} beforeGenerate={save} /> : null}
+      {editable && presentationPrep ? (
+        <PresentationView client={client} beforeGenerate={save} />
+      ) : null}
     </div>
   );
 }

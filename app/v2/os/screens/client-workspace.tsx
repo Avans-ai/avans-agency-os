@@ -1,4 +1,6 @@
 "use client";
+import {SharedHome} from "./shared-home";
+import {sharedOpen,sharedManager} from "../shared-cache";
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -33,6 +35,8 @@ function requestedView(value: string | null): ClientManagementView | "inicio" | 
 export function ClientWorkspace({ client, benchmark }: { client: OsClient; depth?: unknown; benchmark?: ClientBenchmark }) {
   const params = useSearchParams();
   const { servicesOf } = useOsStore();
+  const real=sharedOpen();
+  const managed=sharedManager(client.slug);
   const view = requestedView(params.get("view"));
   const activeServices = serviceCatalog.filter((service) => servicesOf(client.slug).includes(service.id));
 
@@ -43,23 +47,23 @@ export function ClientWorkspace({ client, benchmark }: { client: OsClient; depth
         <div className={d.bannerMain}>
           <span className={d.bannerLogo} aria-hidden="true">{client.initials}</span>
           <div className={d.bannerIdentity}>
-            <div className={d.bannerTitle}><h1>{client.name}</h1><OSStatus status={client.status} /></div>
-            <p>Responsable <strong>{client.owner}</strong> · {activeServices.length} {activeServices.length === 1 ? "módulo activo" : "módulos activos"}</p>
+            <div className={d.bannerTitle}><h1>{client.name}</h1>{!real&&<OSStatus status={client.status} />}</div>
+            <p>{client.owner&&<>Responsable <strong>{client.owner}</strong> · </>}{activeServices.length} {activeServices.length === 1 ? "módulo activo" : "módulos activos"}</p>
           </div>
-          <div className={d.bannerTeam}>
+          {client.team.length>0&&<div className={d.bannerTeam}>
             <span>Equipo asignado</span>
             <div className={d.teamStack} aria-label={client.team.map((person) => person.name).join(", ")}>{client.team.slice(0, 5).map((person) => <Avatar key={person.name} name={person.name} size="md" />)}<span className={d.teamText}>{client.team.length}</span></div>
-          </div>
+          </div>}
         </div>
       </header>
 
       <ClientOperationNav client={client} active={view === "inicio" ? "inicio" : "gestion"} />
-      {view !== "inicio" ? <ManagementSubnav client={client} view={view} /> : null}
+      {view !== "inicio" && managed!==false ? <ManagementSubnav client={client} view={view} /> : null}
 
       <main className={d.clientBody}>
         {view === "inicio" ? (
-          <ClientDailyHome client={client} activeServices={activeServices.map((service) => service.id)} />
-        ) : view === "gestion" ? (
+          real?<SharedHome client={client}/>:<ClientDailyHome client={client} activeServices={activeServices.map((service) => service.id)} />
+        ) : managed===false ? <p>La ficha y la estrategia están disponibles para quienes gestionan esta cuenta.</p> : view === "gestion" ? (
           <ClientManagementHub client={client} />
         ) : (
           <ClientManagementContent client={client} view={view} benchmark={benchmark} />

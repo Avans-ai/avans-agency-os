@@ -1,4 +1,5 @@
 "use client";
+import {sharedOpen} from "../../shared-cache";
 import { useEffect, useRef, useState } from "react";
 import type { OsClient } from "../../os-data";
 import { buttonClass } from "../../ui";
@@ -344,8 +345,7 @@ export function IntakeView({
           </p>
         ) : null}
         <p>
-          Reuní el material disponible. El contenido extraído queda en este
-          navegador; los originales no están almacenados ni sincronizados.
+          {sharedOpen()?"Se guarda el texto extraído en la ficha de esta cuenta. Para conservar el original, usá Archivos y documentos.":"Reuní el material disponible. El contenido extraído queda en este navegador; los originales no están almacenados ni sincronizados."}
         </p>
         <div
           className={m.dropzone}
@@ -442,7 +442,7 @@ export function IntakeView({
       </details>
       <details className={m.card} id="processed-sources">
         <summary>Fuentes procesadas · {sources.length}</summary>
-        <div className={m.notice}>
+        {!sharedOpen()&&<><div className={m.notice}>
           <strong>Motor de análisis no configurado</strong>
           <p>
             No hay un proveedor de IA conectado. Podés revisar el texto y
@@ -458,7 +458,7 @@ export function IntakeView({
           onClick={demo}
         >
           Probar sugerencias DEMO
-        </button>
+        </button></>}
         {!sources.length ? (
           <p>Sin material cargado todavía.</p>
         ) : (
@@ -726,7 +726,7 @@ export function IntakeView({
         >
           <p>
             {sourceModal.demo ? "DEMO · " : ""}Original no almacenado. Texto
-            extraído conservado localmente.
+            extraído conservado {sharedOpen()?"en la ficha.":"localmente."}
           </p>
           {sourceModal.externalUrl ? (
             <ExternalLink url={sourceModal.externalUrl} />

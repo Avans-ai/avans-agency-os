@@ -1,5 +1,5 @@
 "use client";
-import { ensureSharedSaved } from "../shared-cache";
+import { ensureSharedSaved,sharedOpen } from "../shared-cache";
 
 /* IA de Contenidos en el navegador: arma el contexto del cliente abierto (lineamientos, ejes,
  * aprendizajes aprobados, documentos y contenidos anteriores) y llama a /api/content-ai.
@@ -56,7 +56,7 @@ export function useContentAi(client: OsClient, guidelines: ContentGuidelinesApi,
     const copies = !options.channel && v.copysPorCanal
       ? Object.fromEntries(channels.map((channel) => [channel, channelCopy(v, channel)])) : undefined;
     const axis = refs.axes.find((item) => item.id === v.eje);
-    const documents = (k.sources || []).filter((source) => source.clientSlug === client.slug && !source.demo && source.status !== "failed")
+    const documents = sharedOpen()?[]:(k.sources || []).filter((source) => source.clientSlug === client.slug && !source.demo && source.status !== "failed")
       .slice(0, 12).map((source) => ({ clientSlug: client.slug, title: source.title.slice(0, 200), summary: (source.notes || source.rawText || "").replace(/\s+/g, " ").slice(0, 600) }));
     return {
       clientSlug: client.slug, clientName: client.name,

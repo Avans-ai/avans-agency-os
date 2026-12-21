@@ -1,4 +1,5 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
 import { useMemo } from "react";
 import { sourceVisible } from "./sources";
 import {
@@ -40,7 +41,7 @@ export function useKnowledge(client: OsClient) {
     () =>
       isKnowledge(stored, client.slug)
         ? stored
-        : seedKnowledge(client, legacy, docs, competitors),
+        : seedKnowledge(client, legacy, docs, competitors,sharedOpen()),
     [stored, client, legacy, docs, competitors],
   );
   const editable =
@@ -63,6 +64,7 @@ export function useKnowledge(client: OsClient) {
           `client:${target.slug}:competitors`,
           undefined,
         ),
+        sharedOpen(),
       );
     if (!isKnowledge(value, target.slug))
       throw new Error(
@@ -105,10 +107,10 @@ export function useKnowledge(client: OsClient) {
         })
       )
         throw new Error(
-          "No se pudo guardar en este navegador. El formulario sigue abierto.",
+          "No se pudo guardar el cambio. El formulario sigue abierto.",
         );
       notify(
-        "Guardado en este navegador · Pendiente de sincronización multiusuario",
+        sharedOpen() ? "Cambio registrado. Verificá el estado de sincronización." : "Guardado en este navegador · Pendiente de sincronización multiusuario",
       );
       return true;
     } catch (error) {

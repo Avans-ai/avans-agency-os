@@ -1,5 +1,6 @@
 import { discoverySeed } from "../discovery/seed";
 import {
+  emptyDiscovery,
   isDiscovery,
   refreshDiscovery,
   recordsOf,
@@ -29,13 +30,15 @@ export function seedKnowledge(
   legacy?: unknown,
   documents?: ClientDocument[],
   competitors?: CompetitorSnapshot[],
+  real=false,
 ): KnowledgeState {
-  const discovery = isDiscovery(legacy, client.slug)
+  const discovery = real ? emptyDiscovery(client.slug) : isDiscovery(legacy, client.slug)
     ? legacy
     : discoverySeed(client);
+  if(real)discovery.companyProfile.name=client.name;
   const { sources, ...rest } = discovery;
-  const ctx = { actor: "Migración local", at: discovery.updatedAt || "" };
-  const meta = directorMeta(client.slug);
+  const ctx = { actor: real ? "" : "Migración local", at: discovery.updatedAt || "" };
+  const meta = real ? undefined : directorMeta(client.slug);
   const canonical = sources.map((s) => sourceFromDiscovery(s, client.slug));
   for (const doc of documents ?? meta?.documents ?? [])
     if (!canonical.some((s) => s.metadata.documentId === doc.id))
@@ -49,7 +52,7 @@ export function seedKnowledge(
         demo: true,
         status: "needs-review",
       });
-  const legacyPlan = strategyByClient[client.slug];
+  const legacyPlan = real ? undefined : strategyByClient[client.slug];
   if (legacyPlan)
     canonical.push({
       ...newSource(client.slug, ctx),

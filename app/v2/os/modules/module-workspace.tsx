@@ -1,4 +1,6 @@
 "use client";
+import {SharedTasks} from "../screens/shared-tasks";
+import {sharedOpen} from "../shared-cache";
 
 /* Espacio operativo de un módulo de servicio dentro de un cliente.
  * Navegación interna sincronizada con ?seccion= (y ?task= / ?campana= para paneles). */
@@ -254,7 +256,7 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
     go,
     params,
     supportDesign,
-    tasksBoard: <ModuleTaskBoard client={client} serviceId={serviceId} editable={editable} workItems={workItems} workItemLabel={WORK_ITEM_LABEL[serviceId] ?? (primary ? primary.singular.charAt(0).toUpperCase() + primary.singular.slice(1) : "Objeto")} selectedTaskId={taskParam} onSelectTask={selectTask} />,
+    tasksBoard: sharedOpen()?<SharedTasks client={client} embedded/>:<ModuleTaskBoard client={client} serviceId={serviceId} editable={editable} workItems={workItems} workItemLabel={WORK_ITEM_LABEL[serviceId] ?? (primary ? primary.singular.charAt(0).toUpperCase() + primary.singular.slice(1) : "Objeto")} selectedTaskId={taskParam} onSelectTask={selectTask} />,
   };
 
   return (
@@ -275,14 +277,14 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
           <summary>Opciones del módulo</summary>
           <div className={m.optionsBody}>
             <div className={m.heroMeta}>
-              <span>Responsable de cuenta <strong>{client.owner}</strong></span>
+              <span>Responsable de cuenta <strong>{client.owner||"Sin asignar"}</strong></span>
               <span>Permiso <strong>{editable ? "Puede editar" : "Solo lectura"}</strong></span>
-              <span><Badge tone="stone">Almacenamiento local</Badge></span>
+              <span><Badge tone="stone">{sharedOpen()?"Cuenta compartida":"Almacenamiento local"}</Badge></span>
               {supportDesign ? <span><Badge tone="stone">Apoyo a Contenidos</Badge></span> : null}
             </div>
         <div className={s.actions}>
           {supportDesign ? <ActivateDemoModuleButton client={client} serviceId={serviceId} /> : null}
-          {serviceId === "contenidos" ? <LinkButton href={`/v2/portal/${client.slug}`} variant="secondary" small>Vista del cliente</LinkButton> : null}
+          {serviceId === "contenidos" && !sharedOpen() ? <LinkButton href={`/v2/portal/${client.slug}`} variant="secondary" small>Vista del cliente</LinkButton> : null}
           <LinkButton href={`/v2/clientes/${client.slug}?view=reportes`} variant="ghost">Reportes</LinkButton>
           <LinkButton href={`/v2/clientes/${client.slug}/tareas`} variant="secondary" small>Tareas del cliente</LinkButton>
         </div>

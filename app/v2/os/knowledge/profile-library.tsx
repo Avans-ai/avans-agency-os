@@ -1,4 +1,7 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
+import {extractSource} from "./intake/extraction";
+import {extractPdf} from "./intake/pdf-browser";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { FileText, ImageIcon, Link2, Film, Download } from "lucide-react";
@@ -79,7 +82,7 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
       .catch(error => { if (alive) setCloudError(error instanceof Error ? error.message : "No se pudo consultar el repositorio compartido."); });
     return () => { alive = false; };
   }, [client.slug]);
-  const cloudSources = cloudFiles.map(file => cloudFileSource(client.slug, file));
+  const cloudSources = cloudFiles.map(file => k.sources.find(source=>materialOf(source).file?.storage==="cloud"&&materialOf(source).file?.id===file.id)??cloudFileSource(client.slug, file));
   const cloudIds = new Set(cloudFiles.map(file => file.id));
   const localSources = k.sources.filter(source => sourceVisible(source, editable) && !(materialOf(source).file?.storage === "cloud" && cloudIds.has(materialOf(source).file!.id)));
   const sources = [...cloudSources, ...localSources];
@@ -137,11 +140,12 @@ export function ProfileLibrary({ client }: { client: OsClient }) {
     </article>; })}</div>
     {!filtered.length && <div className={p.empty}>No hay materiales en esta categoría. Agregá archivos, enlaces o texto y vinculalos a los productos que los utilizan.</div>}
     {cloudError ? <p className={m.error} role="status">No se pudo actualizar el repositorio compartido: {cloudError}</p> : null}
-    <details className={m.muted}><summary>Dónde se guardan los archivos</summary><p>Los archivos locales se recuperan en este navegador. Los archivos compartidos se identifican en cada ficha.</p></details>
+    {sharedOpen()?<p className={m.muted}>Los originales se guardan en la biblioteca privada de la cuenta. Podés elegir los textos extraídos en la ficha antes de solicitar propuestas.</p>:<details className={m.muted}><summary>Dónde se guardan los archivos</summary><p>Los archivos locales se recuperan en este navegador. Los archivos compartidos se identifican en cada ficha.</p></details>}
     {editing && <MaterialEditor client={client} source={editing} onClose={() => setEditing(null)} onSaved={() => listProfileFiles(client.slug).then(setCloudFiles).catch(() => undefined)} />}
   </section>;
 }
 function MaterialEditor({ client, source, onClose, onSaved }: { client: OsClient; source: KnowledgeSource; onClose: () => void; onSaved: () => void }) {
+  const {notify}=useOsStore();
   const { k, mutate } = useKnowledge(client), [revision] = useState(k.revision);
   const [draft, setDraft] = useState(source), [material, setMaterial] = useState(materialOf(source));
   const [file, setFile] = useState<File | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -164,7 +168,15 @@ function MaterialEditor({ client, source, onClose, onSaved }: { client: OsClient
         });
         uploadedStorage = meta.storage;
         asset = { ...asset, file: { id: uploadedId, ...meta } };
-        next = { ...next, contentHash: hash, mimeType: file.type };
+        next = { ...next, contentHash: hash, mimeType: file.type, rawText:"" };
+        if(sharedOpen()&&/\.(pdf|docx|pptx|xlsx|csv|txt|md)$/i.test(file.name)){
+          try{
+            const result=await extractSource(next.id,file,bytes,extractPdf);
+            next={...next,rawText:result.rawText};
+          }catch{
+            notify("El archivo se cargó sin texto extraíble. Podés pegar el texto en el cuestionario para usarlo en la ficha.","error");
+          }
+        }
       } else if (material.kind === "Texto") next = { ...next, contentHash: await contentHash(next.rawText) };
       // Validate inside mutate against latest canonical state. A stale editor never overwrites another tab.
       const ok = mutate((state, ctx) => saveMaterial(state, next, asset, ctx), revision);
