@@ -1,0 +1,122 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1220px;
+  gap: 24px;
+  margin: auto;
+  padding: clamp(16px, 3vw, 42px);
+  overflow-wrap: anywhere;
+}
+.page h1,
+.page h2,
+.page p,
+.page dl,
+.page dd {
+  margin: 0;
+}
+.page h1 {
+  font-size: clamp(30px, 3vw, 44px);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+  margin: 10px 0;
+}
+.page h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.page p {
+  max-width: 72ch;
+  line-height: 1.55;
+}
+.tag,
+.back,
+.materials article > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  justify-self: start;
+}
+.tag {
+  border-radius: 20px;
+  padding: 5px 11px;
+  background: #ffe4d1;
+  color: #802809;
+}
+.materials,
+.results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.materials article {
+  background: var(--av-bg-raised, #fff);
+  border: 1px solid var(--av-border);
+  border-radius: 16px;
+  padding: 21px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.materials article > div {
+  color: var(--av-text-muted);
+}
+.materials h2 {
+  font-size: 16px;
+}
+.materials p {
+  font-size: 16px;
+}
+.results {
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 1fr);
+  align-items: start;
+}
+.results aside {
+  position: sticky;
+  top: 84px;
+  background: #ecf5ef;
+  color: #103a2c;
+}
+.results dt {
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+.results dd {
+  font-size: 17px;
+  line-height: 1.45;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.results button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.page button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+@media (max-width: 940px) {
+  .materials,
+  .results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .results aside {
+    position: static;
+  }
+  .page {
+    gap: 16px;
+    padding-bottom: 90px;
+  }
+  .materials {
+    gap: 9px;
+  }
+  .materials article {
+    padding: 15px;
+    gap: 6px;
+  }
+}

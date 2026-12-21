@@ -69,7 +69,7 @@ export function ManagementSubnav({ client, view }: { client: OsClient; view: str
   const current = view === "cuestionario" ? "ficha" : view;
   return (
     <>
-    {current !== "gestion" ? <div className={h.back}><BackButton fallback={`/v2/clientes/${client.slug}?view=gestion`} fallbackLabel="Gestión y estrategia" /></div> : null}
+    {!sharedOpen() && current !== "gestion" ? <div className={h.back}><BackButton fallback={`/v2/clientes/${client.slug}?view=gestion`} fallbackLabel="Gestión y estrategia" /></div> : null}
     <nav className={h.subnav} aria-label={`Gestión y estrategia de ${client.name}`}>
       <Link href={`/v2/clientes/${client.slug}?view=gestion`} aria-current={current === "gestion" ? "page" : undefined}>Resumen</Link>
       {MANAGEMENT_SECTIONS.map((item) => (

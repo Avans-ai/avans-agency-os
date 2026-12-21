@@ -1,4 +1,5 @@
 "use client";
+import { sharedOpen } from "../shared-cache";
 
 import { ProfileLibrary } from "../knowledge/profile-library";
 import { ProfileProducts } from "../knowledge/profile-products";
@@ -77,8 +78,9 @@ function ClientFiles({ client }: { client: OsClient }) {
 function ClientSheet({ client }: { client: OsClient }) {
   const params = useSearchParams();
   const router = useRouter();
+  const connected=sharedOpen();
   const sheetTabs = [
-    { id: "questionnaire", param: "cuestionario", label: "Cuestionario inicial" },
+    { id: "questionnaire", param: "cuestionario", label: connected?"Preparar ficha":"Cuestionario inicial" },
     { id: "business", param: "discovery", label: "Discovery del negocio" },
     { id: "products", param: "productos", label: "Productos y servicios" },
     { id: "glossary", param: "glosario", label: "Glosario" },
@@ -105,6 +107,7 @@ function ClientSheet({ client }: { client: OsClient }) {
 
   return (
     <div className={sc.stack}>
+      <div className={connected?d.sheetTools:sc.stack}>
       <div className={s.pageHead}>
         <div>
           <h2 style={{ margin: 0, fontSize: 24, fontWeight: 500 }}>
@@ -113,7 +116,7 @@ function ClientSheet({ client }: { client: OsClient }) {
 
         </div>
       </div>
-      <details className={d.fileOperations}><summary>Canales y plataformas</summary><ClientChannelsPanel client={client} /></details>
+      {!connected && <details className={d.fileOperations}><summary>Canales y plataformas</summary><ClientChannelsPanel client={client} /></details>}
       <div
         className={d.managementTabs}
         role="tablist"
@@ -132,6 +135,7 @@ function ClientSheet({ client }: { client: OsClient }) {
         {sheetTabs.map(item => <button key={item.id} type="button" role="tab" id={`sheet-tab-${item.id}`} aria-controls="sheet-panel" tabIndex={tab === item.id ? 0 : -1} aria-selected={tab === item.id} onClick={() => setTab(item.id)}>{item.label}</button>)}
       </div>
 
+      </div>
       <div
         id="sheet-panel"
         role="tabpanel"
@@ -140,13 +144,13 @@ function ClientSheet({ client }: { client: OsClient }) {
       >
         {tab === "questionnaire" ? (
           <section className={sc.stack} aria-label="Cuestionario inicial">
-            <div className={s.pageHead}>
+            {!connected&&<div className={s.pageHead}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 19, fontWeight: 500 }}>Cuestionario inicial</h3>
                 <p>Las respuestas pasan al Discovery después de su revisión.</p>
               </div>
               <LinkButton href={discoveryHref(client.slug)} variant="secondary" small>Ver Discovery</LinkButton>
-            </div>
+            </div>}
             <QuestionnaireView key={client.slug} client={client} embedded />
           </section>
         ) : tab === "products" ? <ProfileProducts client={client} /> : tab === "glossary" ? <ProfileGlossary client={client} /> : (
@@ -157,6 +161,7 @@ function ClientSheet({ client }: { client: OsClient }) {
           />
         )}
       </div>
+      {connected && <details className={d.fileOperations}><summary>Canales y plataformas</summary><ClientChannelsPanel client={client} /></details>}
     </div>
   );
 }

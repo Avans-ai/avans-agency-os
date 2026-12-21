@@ -40,9 +40,10 @@ export function ClientWorkspace({ client, benchmark }: { client: OsClient; depth
   const view = requestedView(params.get("view"));
   const activeServices = serviceCatalog.filter((service) => servicesOf(client.slug).includes(service.id));
 
+  const compactSheet=real && (view==="ficha"||view==="cuestionario");
   return (
     <>
-      <header className={d.clientBanner} data-compact={view !== "inicio"}>
+      {compactSheet ? null : <header className={d.clientBanner} data-compact={view !== "inicio"}>
         {view === "inicio" ? <BackButton fallback="/v2/clientes" fallbackLabel="Clientes" /> : null}
         <div className={d.bannerMain}>
           <span className={d.bannerLogo} aria-hidden="true">{client.initials}</span>
@@ -55,7 +56,7 @@ export function ClientWorkspace({ client, benchmark }: { client: OsClient; depth
             <div className={d.teamStack} aria-label={client.team.map((person) => person.name).join(", ")}>{client.team.slice(0, 5).map((person) => <Avatar key={person.name} name={person.name} size="md" />)}<span className={d.teamText}>{client.team.length}</span></div>
           </div>}
         </div>
-      </header>
+      </header>}
 
       <ClientOperationNav client={client} active={view === "inicio" ? "inicio" : "gestion"} />
       {view !== "inicio" && managed!==false ? <ManagementSubnav client={client} view={view} /> : null}

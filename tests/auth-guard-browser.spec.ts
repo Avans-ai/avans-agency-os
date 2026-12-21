@@ -1,3 +1,4 @@
+import { fixture as exampleSuggestions } from "./profile-response";
 import { test, expect, type BrowserContext } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
@@ -27,6 +28,7 @@ const account = {id:"cuenta-a",name:"Taller Nube",slug:"taller-nube",organizatio
 const another = {...account,id:"cuenta-b",slug:"epsa",name:"Cliente sin ejemplos"};
 const tables: Record<string,Record<string,unknown>[]>={content_workspaces:[],client_discoveries:[],knowledge_sources:[]};
 const reader="solo-lectura-local";
+const trialAdmin="administracion-local";
 let stub: Server;
 let stubUrl = "";
 const servers: ChildProcess[] = [];
@@ -100,13 +102,16 @@ test.beforeAll(async () => {
         return json(200, { access_token: VALID_TOKEN, refresh_token: "login-mock", token_type: "bearer", expires_in: 3600, user: ACTIVATED });
       }
     }
-    if (url.pathname === "/auth/v1/user") return bearer === VALID_TOKEN || bearer===reader ? json(200, USER) : json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
+    if (url.pathname === "/auth/v1/user") return bearer === VALID_TOKEN || bearer===trialAdmin || bearer===reader ? json(200, USER) : json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
     if (url.pathname === "/auth/v1/token") return json(400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
     if (url.pathname === "/auth/v1/logout") { response.writeHead(204); return response.end(); }
-    const authorized = bearer === VALID_TOKEN || bearer===reader;
+    const authorized = bearer === VALID_TOKEN || bearer===trialAdmin || bearer===reader;
     if(url.pathname==="/rest/v1/client_files")return json(200,[]);
     if(url.pathname==="/rest/v1/clients")return json(200,authorized?[account,another]:[]);
     const table=url.pathname.slice("/rest/v1/".length);
+    if(table==="agent_runs" && request.method==="GET" && (bearer===trialAdmin||bearer==="private-stub")){
+      return json(200,[{created_at:"2026-12-21T12:00:00Z",status:"succeeded",output:{suggestions:exampleSuggestions}}]);
+    }
     if(Object.hasOwn(tables,table)){
       const records=tables[table];
       const match=(row:Record<string,unknown>)=>["organization_id","client_id","revision","id"].every(key=>{
@@ -130,7 +135,7 @@ test.beforeAll(async () => {
       for(const row of rows)Object.assign(row,patch);
       return json(200,rows);
     }
-    if (url.pathname === "/rest/v1/organization_members") return json(200, authorized ? [{ organization_id: "org-a", organization:{slug:"avans"},role: bearer===reader?"content_manager":"socio" }] : []);
+    if (url.pathname === "/rest/v1/organization_members") return json(200, authorized ? [{ organization_id: "org-a", organization:{slug:"avans"},role: bearer===reader?"content_manager":bearer===trialAdmin?"admin":"socio" }] : []);
     if (url.pathname === "/rest/v1/client_assignments") return json(200, bearer===reader?[{organization_id:"org-a",client_id:account.id,service_id:"contenidos",active:true,can_manage:false,can_edit:false}]:[]);
     if (url.pathname === "/rest/v1/profiles") {
       const single = String(request.headers.accept ?? "").includes("vnd.pgrst.object");
@@ -367,9 +372,11 @@ test("shared clients · Inicio, Gestión, fuentes, tareas y contenido conservan 
   await saved();
   await page.getByRole("button",{name:"Aprobar propuesta",exact:true}).click();
   await saved();
-  await page.getByText("Importar información desde documentos o fuentes",{exact:true}).click();
-  await page.getByText("Cargar información de la empresa",{exact:true}).click();
-  await page.getByText("Pegar texto, agregar URL o registrar fuente manual",{exact:true}).click();
+  await expect(page.getByRole("region",{name:"Preparar ficha"}).getByRole("textbox")).toHaveCount(3);
+  await page.getByText("Ver las demás preguntas",{exact:false}).click();
+  await expect(page.getByRole("region",{name:"Preparar ficha"}).getByRole("textbox")).toHaveCount(37);
+  await page.getByText("Ver las demás preguntas",{exact:false}).click();
+  await page.getByText("Pegar texto de un documento o reunión",{exact:true}).click();
   await page.getByLabel("Título de la fuente",{exact:true}).fill("Manual QA");
   await page.getByLabel("Texto disponible",{exact:true}).fill("Terminología específica de los telares.");
   await page.getByRole("button",{name:"Registrar fuente",exact:true}).click();
@@ -377,7 +384,17 @@ test("shared clients · Inicio, Gestión, fuentes, tareas y contenido conservan 
   await saved();
   await page.reload();
   await expect(page.getByText("Fuentes disponibles · 2")).toBeVisible();
-  await expect(page.getByRole("button",{name:"Generar propuestas con Claude"})).toBeDisabled();
+  await expect(page.getByText(/Claude está desactivado para esta cuenta/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Generar ficha con Claude"})).toHaveCount(0);
+  await page.getByLabel("Subir documentos",{exact:true}).setInputFiles({name:"Marca.txt",mimeType:"text/plain",buffer:Buffer.from("Telares artesanales de la línea Horizonte.")});
+  await expect(page.getByText("Fuentes disponibles · 3")).toBeVisible();
+  await saved();
+  await page.reload();
+  await page.getByRole("region",{name:"Fuentes de la ficha"}).getByText("Marca.txt",{exact:true}).click();
+  await expect(page.getByText("Telares artesanales de la línea Horizonte.",{exact:true})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBeTruthy();
+  await page.setViewportSize({width:1280,height:800});
   await page.getByRole("tab",{name:"Glosario"}).click();
   await page.getByRole("button",{name:"Editar glosario"}).click();
   await page.getByLabel("Tono de marca",{exact:true}).fill("Simple y claro");
@@ -477,4 +494,39 @@ test("shared clients · contenido nuevo mantiene su tarea, el glosario y el cont
  expect(ai.status()).toBe(503);
  await page.goto(root+"/tareas");
  await expect(page.getByText(/Un telar por dentro/).first()).toBeVisible();
+});
+
+test("prueba de ficha · solo administración, tres fuentes, decisiones locales, sin escrituras al recargar",async({context,page})=>{
+  const route=REQUIRED+"/api/client-profile/example", url=REQUIRED+"/v2/prueba-ficha";
+  const call=()=>page.request.post(route,{headers:{origin:REQUIRED}});
+  expect((await call()).status()).toBe(401);
+  await signIn(context,reader);
+  expect((await call()).status()).toBe(403);
+  await signIn(context,trialAdmin);
+  expect((await page.request.post(route,{headers:{origin:"https://otro.example"}})).status()).toBe(403);
+  expect((await page.request.post(route,{headers:{origin:REQUIRED},data:{text:"privado"}})).status()).toBe(400);
+  expect((await page.request.post(route+"?id=otro",{headers:{origin:REQUIRED}})).status()).toBe(400);
+  const writes=()=>stubCalls.filter(s=>/^(POST|PATCH|DELETE) \/rest/.test(s)).length;
+  const before=writes();
+  const result=await call();
+  expect(result.status()).toBe(200);
+  expect(await result.json()).toMatchObject({state:"ready",suggestions:exampleSuggestions});
+  await page.goto(REQUIRED+"/v2/clientes");
+  await page.getByRole("link",{name:"Probar ficha con Claude"}).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole("heading",{name:"Taller Nube",exact:true})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Las tres fuentes"}).getByRole("article")).toHaveCount(3);
+  const approve=page.getByRole("button",{name:"Aprobar",exact:true});
+  await expect(approve).toHaveCount(3);
+  await approve.first().click();
+  await expect(page.getByRole("complementary")).toContainText("cerámica");
+  await page.getByRole("button",{name:"Descartar"}).first().click();
+  await expect(page.getByText("1 por revisar")).toBeVisible();
+  await page.getByRole("button",{name:"Reiniciar revisión"}).click();
+  await expect(approve).toHaveCount(3);
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBeTruthy();
+  await page.reload();
+  await expect(approve).toHaveCount(3);
+  expect(writes()).toBe(before);
 });

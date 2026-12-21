@@ -1,19 +1,19 @@
-import { seedKnowledge } from "../app/v2/os/knowledge/state";
-import { newSource } from "../app/v2/os/knowledge/sources";
+import { seedKnowledge } from "../../app/v2/os/knowledge/state";
+import { newSource } from "../../app/v2/os/knowledge/sources";
 import {
   bytesHash,
   extractSource,
-} from "../app/v2/os/knowledge/intake/extraction";
-import { addIntakeSource } from "../app/v2/os/knowledge/intake/mutations";
+} from "../../app/v2/os/knowledge/intake/extraction";
+import { addIntakeSource } from "../../app/v2/os/knowledge/intake/mutations";
 import {
   availableSources,
   stageSuggestions,
   type Suggestion,
-} from "../app/v2/os/knowledge/profile-draft";
-import { changeProfile } from "../lib/client-profile/model";
-import { selectSources } from "../lib/client-profile/suggest";
-import type { ModuleRecord } from "../app/v2/os/modules/types";
-import type { OsClient } from "../app/v2/os/os-data";
+} from "../../app/v2/os/knowledge/profile-draft";
+import { changeProfile } from "./model";
+import { selectSources } from "./suggest";
+import type { ModuleRecord } from "../../app/v2/os/modules/types";
+import type { OsClient } from "../../app/v2/os/os-data";
 
 export const trialSlug = "taller-nube-prueba-ficha-21d6";
 export const trialName = "Taller Nube · Prueba de Claude";

@@ -120,6 +120,16 @@ export async function SharedList({
             )
           }
         />
+        {portfolio && admin && (
+          <div className={s.actions}>
+            <Link
+              className={buttonClass("secondary", true)}
+              href="/v2/prueba-ficha"
+            >
+              Probar ficha con Claude
+            </Link>
+          </div>
+        )}
         {!accounts ? (
           <p role="alert">
             No pudimos consultar las cuentas y las tareas. Volvé a intentar.

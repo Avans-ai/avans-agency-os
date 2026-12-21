@@ -17,6 +17,7 @@ import {
 import { questionnaireToProposals } from "./proposals";
 import { useKnowledge } from "./use-knowledge";
 import m from "./knowledge.module.css";
+import flow from "./profile-flow.module.css";
 
 function legacyAnswerText(
   question: QuestionnaireQuestion,
@@ -179,6 +180,114 @@ function QuestionnaireForm({
     }
   }
 
+  if (sharedOpen() && editable) {
+    const priority = [
+      "companyProfile.definition",
+      "companyProfile.coverage",
+      "companyProfile.tagline",
+    ];
+    const all = questionnaireTemplate.sections.flatMap(
+      (section) => section.questions,
+    );
+    function field(q: QuestionnaireQuestion) {
+      const custom =
+        q.id === "companyProfile.coverage"
+          ? "¿A qué zonas llegan?"
+          : q.id === "companyProfile.tagline"
+            ? "¿Qué frase identifica a la marca?"
+            : q.label;
+      return (
+        <label className={flow.question} key={q.id}>
+          <span>{custom}</span>
+          <textarea
+            rows={3}
+            value={legacyAnswerText(q, responses[q.id]?.value)}
+            placeholder="Escribí lo que sepas…"
+            onChange={(event) => change(q.id, event.target.value)}
+          />
+        </label>
+      );
+    }
+    return (
+      <section className={flow.flow} aria-label="Preparar ficha">
+        <div className={flow.card}>
+          <header className={flow.head}>
+            <h3>Información del cliente</h3>
+            <span>
+              {progress.answered} de {progress.total} respuestas
+            </span>
+          </header>
+          <p>
+            Empezá con lo que tengas. Podés subir material, responder preguntas
+            o aprovechar las publicaciones aprobadas.
+          </p>
+          <IntakeView
+            client={client}
+            quick
+            beforeReview={save}
+            onResponsesChanged={refreshResponses}
+          />
+          <div className={flow.questions}>
+            {priority
+              .map((id) => all.find((q) => q.id === id))
+              .map((q) => (q ? field(q) : null))}
+          </div>
+          <details className={flow.extra}>
+            <summary>
+              Ver las demás preguntas ({all.length - priority.length})
+            </summary>
+            {questionnaireTemplate.sections.map((section) => {
+              const rest = section.questions.filter(
+                (q) => !priority.includes(q.id),
+              );
+              return rest.length ? (
+                <section key={section.id}>
+                  <h4>{section.label}</h4>
+                  <div className={flow.more}>{rest.map(field)}</div>
+                </section>
+              ) : null;
+            })}
+          </details>
+          <div className={flow.actions}>
+            <button
+              type="button"
+              className={buttonClass("secondary", true)}
+              onClick={save}
+              disabled={!dirty}
+            >
+              Guardar respuestas
+            </button>
+            <span>
+              {dirty ? "Cambios sin guardar" : "Las preguntas son opcionales"}
+            </span>
+          </div>
+        </div>
+        <ProfileAssistant
+          client={client}
+          responses={responses}
+          save={save}
+          sendForReview={sendForReview}
+        />
+        <details
+          className={flow.extra}
+          onToggle={(e) => setImportOpen(e.currentTarget.open)}
+        >
+          <summary>Importación avanzada y fuentes procesadas</summary>
+          {importOpen && (
+            <IntakeView
+              client={client}
+              beforeReview={save}
+              onResponsesChanged={refreshResponses}
+            />
+          )}
+        </details>
+        {presentationPrep && (
+          <PresentationView client={client} beforeGenerate={save} />
+        )}
+      </section>
+    );
+  }
+
   return (
     <div className={m.root}>
       {!embedded ? (
@@ -228,9 +337,6 @@ function QuestionnaireForm({
         </details>
       ) : null}
 
-      {editable && sharedOpen() && (
-        <ProfileAssistant client={client} save={save} dirty={dirty} />
-      )}
       <div className={m.questionnaireSections}>
         {questionnaireTemplate.sections.map((section) => {
           const sectionProgress = progress.sections.find(

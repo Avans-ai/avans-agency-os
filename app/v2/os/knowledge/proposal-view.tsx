@@ -29,6 +29,9 @@ import type {
   KnowledgeState,
 } from "./types";
 import m from "./knowledge.module.css";
+import flow from "./profile-flow.module.css";
+import { targets as profileTargets } from "./profile-draft";
+import { Check, X } from "lucide-react";
 const moduleLabels = {
   discovery: "Discovery",
   benchmark: "Benchmark",
@@ -289,7 +292,13 @@ export function ProposalEditor({
     </OSSidePanel>
   );
 }
-export function ProposalsView({ client }: { client: OsClient }) {
+export function ProposalsView({
+  client,
+  compact = false,
+}: {
+  client: OsClient;
+  compact?: boolean;
+}) {
   const { k, editable, mutate } = useKnowledge(client);
   const [status, setStatus] = useState("pending");
   const [source, setSource] = useState("");
@@ -317,6 +326,96 @@ export function ProposalsView({ client }: { client: OsClient }) {
       (!confidence || p.confidence >= Number(confidence)) &&
       (!date || p.createdAt.slice(0, 10) >= date),
   );
+  if (compact) {
+    const items = k.proposals.filter(
+      (p) => p.status === "pending" && p.targetModule === "discovery",
+    );
+    return (
+      <>
+        {items.map((p) => {
+          const next = p.proposedValue;
+          const value = (
+            typeof next === "object" && next !== null ? next : null
+          ) as { name?: string; description?: string } | null;
+          const field = profileTargets.find(
+            (t) =>
+              t.id ===
+              p.targetSection +
+                (p.targetFieldPath ? "." + p.targetFieldPath : ""),
+          );
+          const label =
+            field?.label.split(",")[0] ||
+            fields[p.targetSection as EntityKind]?.find(
+              (f) => f.key === p.targetFieldPath,
+            )?.label ||
+            "Información del negocio";
+          const sourceTitle = k.sources
+            .find((s) => s.id === p.sourceId)
+            ?.title.replace(/^Evidencia · /, "");
+          const prior = proposalCurrent(k, p);
+          return (
+            <article key={p.id} className={flow.proposal}>
+              <h4>{label}</h4>
+              <strong>{value?.name || formatValue(next)}</strong>
+              {value?.description && <p>{value.description}</p>}
+              {prior != null && prior !== "" && (
+                <p>Actualmente figura «{formatValue(prior)}».</p>
+              )}
+              <blockquote>
+                {p.evidence.map((e) => e.excerpt).join(" · ")}
+                <cite>{sourceTitle}</cite>
+              </blockquote>
+              <div className={flow.actions}>
+                <button
+                  type="button"
+                  className={buttonClass("primary", true)}
+                  onClick={() =>
+                    mutate((state, c) =>
+                      reviewProposal(state, p.id, "approve", c),
+                    )
+                  }
+                >
+                  <Check size={15} />
+                  Aprobar propuesta
+                </button>
+                <button
+                  type="button"
+                  className={buttonClass("secondary", true)}
+                  onClick={() => setEditor(p)}
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  className={flow.link}
+                  onClick={() =>
+                    mutate((state, c) =>
+                      reviewProposal(state, p.id, "reject", c),
+                    )
+                  }
+                >
+                  <X size={14} />
+                  Descartar
+                </button>
+              </div>
+            </article>
+          );
+        })}
+        <details className={flow.extra}>
+          <summary>Historial, filtros y aprobación en lote</summary>
+          <ProposalsView client={client} />
+        </details>
+        {editor && (
+          <ProposalEditor
+            client={client}
+            proposal={editor}
+            sourceId={editor.sourceId}
+            onClose={() => setEditor(null)}
+          />
+        )}
+      </>
+    );
+  }
   return (
     <div className={m.root}>
       <h3>Cambios para aprobar</h3>

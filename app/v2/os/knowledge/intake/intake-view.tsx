@@ -1,5 +1,5 @@
 "use client";
-import {sharedOpen} from "../../shared-cache";
+import { sharedOpen } from "../../shared-cache";
 import { useEffect, useRef, useState } from "react";
 import type { OsClient } from "../../os-data";
 import { buttonClass } from "../../ui";
@@ -41,13 +41,17 @@ import {
   type QuestionnaireAnswerSuggestion,
 } from "./types";
 import m from "../knowledge.module.css";
+import flow from "../profile-flow.module.css";
+import { FileUp } from "lucide-react";
 const questions = questionnaireTemplate.sections.flatMap((s) => s.questions);
 export function IntakeView({
   client,
   beforeReview,
+  quick = false,
   onResponsesChanged,
 }: {
   client: OsClient;
+  quick?: boolean;
   beforeReview: () => boolean;
   onResponsesChanged: () => void;
 }) {
@@ -318,6 +322,75 @@ export function IntakeView({
       onResponsesChanged();
     }
   }
+  if (quick)
+    return (
+      <div className={flow.intake}>
+        <label
+          className={flow.upload}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            void files(Array.from(e.dataTransfer.files));
+          }}
+        >
+          <FileUp size={23} aria-hidden="true" />
+          <span>
+            <strong>{busy ? "Leyendo archivos…" : "Subir documentos"}</strong>
+            <small>
+              Arrastrá o elegí hasta 6 archivos de 10 MB cada uno. PDF con
+              texto, Word, Excel, PowerPoint, CSV o TXT.
+            </small>
+          </span>
+          <input
+            type="file"
+            multiple
+            accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md"
+            aria-label="Subir documentos"
+            disabled={!editable || busy}
+            onChange={(e) => {
+              void files(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {jobs.length > 0 && (
+          <div role="status">
+            {jobs.map((job) => (
+              <p key={job.id}>
+                {job.name} · {job.error || processingLabels[job.status]}
+              </p>
+            ))}
+          </div>
+        )}
+        <details className={flow.extra}>
+          <summary>Pegar texto de un documento o reunión</summary>
+          <label className={m.field}>
+            Título de la fuente
+            <input
+              disabled={busy}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <label className={m.field}>
+            Texto disponible
+            <textarea
+              disabled={busy}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy || !text.trim() || !title.trim()}
+            className={buttonClass("secondary", true)}
+            onClick={register}
+          >
+            Registrar fuente
+          </button>
+        </details>
+      </div>
+    );
   return (
     <div className={m.root}>
       <div className={m.metrics} aria-label="Cobertura por fuentes">
@@ -345,7 +418,9 @@ export function IntakeView({
           </p>
         ) : null}
         <p>
-          {sharedOpen()?"Se guarda el texto extraído en la ficha de esta cuenta. Para conservar el original, usá Archivos y documentos.":"Reuní el material disponible. El contenido extraído queda en este navegador; los originales no están almacenados ni sincronizados."}
+          {sharedOpen()
+            ? "Se guarda el texto extraído en la ficha de esta cuenta. Para conservar el original, usá Archivos y documentos."
+            : "Reuní el material disponible. El contenido extraído queda en este navegador; los originales no están almacenados ni sincronizados."}
         </p>
         <div
           className={m.dropzone}
@@ -442,23 +517,27 @@ export function IntakeView({
       </details>
       <details className={m.card} id="processed-sources">
         <summary>Fuentes procesadas · {sources.length}</summary>
-        {!sharedOpen()&&<><div className={m.notice}>
-          <strong>Motor de análisis no configurado</strong>
-          <p>
-            No hay un proveedor de IA conectado. Podés revisar el texto y
-            proponer respuestas manualmente con evidencia.
-          </p>
-          <button disabled className={buttonClass("secondary", true)}>
-            Analizar con IA
-          </button>
-        </div>
-        <button
-          disabled={!editable || busy}
-          className={buttonClass("secondary", true)}
-          onClick={demo}
-        >
-          Probar sugerencias DEMO
-        </button></>}
+        {!sharedOpen() && (
+          <>
+            <div className={m.notice}>
+              <strong>Motor de análisis no configurado</strong>
+              <p>
+                No hay un proveedor de IA conectado. Podés revisar el texto y
+                proponer respuestas manualmente con evidencia.
+              </p>
+              <button disabled className={buttonClass("secondary", true)}>
+                Analizar con IA
+              </button>
+            </div>
+            <button
+              disabled={!editable || busy}
+              className={buttonClass("secondary", true)}
+              onClick={demo}
+            >
+              Probar sugerencias DEMO
+            </button>
+          </>
+        )}
         {!sources.length ? (
           <p>Sin material cargado todavía.</p>
         ) : (
@@ -726,7 +805,7 @@ export function IntakeView({
         >
           <p>
             {sourceModal.demo ? "DEMO · " : ""}Original no almacenado. Texto
-            extraído conservado {sharedOpen()?"en la ficha.":"localmente."}
+            extraído conservado {sharedOpen() ? "en la ficha." : "localmente."}
           </p>
           {sourceModal.externalUrl ? (
             <ExternalLink url={sourceModal.externalUrl} />
