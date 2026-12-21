@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAuthContext } from "../../../lib/auth/session";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
@@ -24,6 +25,7 @@ export default async function TrialPage() {
         { label: "Prueba de ficha" },
       ]}
     >
+      <div style={{padding:"16px 24px"}}><Link href="/v2/prueba-ficha/estrategia">Probar el cuestionario y los tres informes de Taller Nube →</Link></div>
       <Trial
         initial={result}
         materials={[

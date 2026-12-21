@@ -1,4 +1,8 @@
 "use client";
+import { serviceLabel } from "../os-data";
+import { serviceHref } from "../service-workspace-data";
+import { useServiceModules } from "../service-modules";
+import { AddServiceModuleButton } from "./service-modules-dialog";
 import Link from "next/link";
 import { useOsStore } from "../os-store";
 import { useModuleRecords } from "../modules/store";
@@ -11,12 +15,20 @@ import { OSKpiTile, OSEmptyState } from "../ui";
 import s from "../os.module.css";
 import d from "./director-update.module.css";
 export function SharedHome({ client }: { client: OsClient }) {
-  const { tasks } = useOsStore();
+  const { tasks, servicesOf } = useOsStore();
+  const activeIds = servicesOf(client.slug);
+  const { stored } = useServiceModules(client);
+  const content = activeIds.includes("contenidos");
   const { k, d: discovery } = useKnowledge(client);
   const { data } = useModuleRecords(client.slug, "contenidos", ["piezas"]);
   const pieces = data.piezas ?? [];
   const pending = tasks
-    .filter((t) => t.clientSlug === client.slug && t.status !== "Hecho")
+    .filter(
+      (t) =>
+        t.clientSlug === client.slug &&
+        activeIds.includes(t.serviceId ?? "contenidos") &&
+        t.status !== "Hecho",
+    )
     .sort((a, b) => String(a.due).localeCompare(String(b.due)));
   const root = "/v2/clientes/" + client.slug;
   const q = questionnaireProgress(k.questionnaire);
@@ -36,13 +48,15 @@ export function SharedHome({ client }: { client: OsClient }) {
           detail={pending.filter((t) => t.blocked).length + " bloqueadas"}
           href={root + "/tareas"}
         />
-        <OSKpiTile
-          scope="Contenidos"
-          label="piezas en curso"
-          value={active.length}
-          detail={pieces.length + " piezas en total"}
-          href={root + "/contenido"}
-        />
+        {content && (
+          <OSKpiTile
+            scope="Contenidos"
+            label="piezas en curso"
+            value={active.length}
+            detail={pieces.length + " piezas en total"}
+            href={root + "/contenido"}
+          />
+        )}
         {manager && (
           <OSKpiTile
             scope="Ficha del cliente"
@@ -53,6 +67,42 @@ export function SharedHome({ client }: { client: OsClient }) {
           />
         )}
       </section>
+      {manager && (
+        <section
+          className={s.surface + " " + d.homePanel}
+          aria-label="Servicios contratados"
+        >
+          <div className={s.cardHead + " " + d.serviceHeading}>
+            <h2>Servicios contratados</h2>
+            <AddServiceModuleButton
+              client={client}
+              label="Gestionar servicios"
+              variant="secondary"
+            />
+          </div>
+          {!activeIds.length && <p>No hay servicios activos.</p>}
+          {activeIds.map((id) => (
+            <Link
+              key={id}
+              className={d.homeAlert + " " + d.serviceRow}
+              href={serviceHref(client.slug, id)}
+            >
+              <span
+                className={d.homeAlertMain}
+                style={{ overflowWrap: "anywhere" }}
+              >
+                <strong>{serviceLabel(id)}</strong>
+                <span>
+                  {[stored.modules[id]?.scope, stored.modules[id]?.leader]
+                    .filter(Boolean)
+                    .join(" · ") || "Ver módulo"}
+                </span>
+              </span>
+              <span aria-hidden="true">↗</span>
+            </Link>
+          ))}
+        </section>
+      )}
       <div className={d.homeGrid}>
         <section className={s.surface + " " + d.homePanel}>
           <div className={s.cardHead}>
@@ -88,33 +138,38 @@ export function SharedHome({ client }: { client: OsClient }) {
             </OSEmptyState>
           )}
         </section>
-        <section className={s.surface + " " + d.homePanel}>
-          <div className={s.cardHead}>
-            <h2>Contenidos</h2>
-            <Link className={s.link} href={root + "/contenido"}>
-              Operación mensual
+        {content && (
+          <section className={s.surface + " " + d.homePanel}>
+            <div className={s.cardHead}>
+              <h2>Contenidos</h2>
+              <Link className={s.link} href={root + "/contenido"}>
+                Operación mensual
+              </Link>
+            </div>
+            {pieces.length ? (
+              pieces.slice(0, 6).map((p) => (
+                <div key={p.id} className={d.homeAlert}>
+                  <span aria-hidden="true" className={d.homeAlertDot} />
+                  <span
+                    className={d.homeAlertMain}
+                    style={{ overflowWrap: "anywhere" }}
+                  >
+                    <strong>{p.values.titulo || "Sin título"}</strong>
+                    <span>{contentState(p)}</span>
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p>Todavía no hay piezas cargadas.</p>
+            )}
+            <Link
+              className={s.link}
+              href={root + "/contenido?area=lineamientos"}
+            >
+              Ver lineamientos
             </Link>
-          </div>
-          {pieces.length ? (
-            pieces.slice(0, 6).map((p) => (
-              <div key={p.id} className={d.homeAlert}>
-                <span aria-hidden="true" className={d.homeAlertDot} />
-                <span
-                  className={d.homeAlertMain}
-                  style={{ overflowWrap: "anywhere" }}
-                >
-                  <strong>{p.values.titulo || "Sin título"}</strong>
-                  <span>{contentState(p)}</span>
-                </span>
-              </div>
-            ))
-          ) : (
-            <p>Todavía no hay piezas cargadas.</p>
-          )}
-          <Link className={s.link} href={root + "/contenido?area=lineamientos"}>
-            Ver lineamientos
-          </Link>
-        </section>
+          </section>
+        )}
         {manager && (
           <section className={s.surface + " " + d.homePanel}>
             <div className={s.cardHead}>

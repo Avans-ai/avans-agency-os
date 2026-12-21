@@ -6,11 +6,12 @@
  * (`avans-os:preview:v1:client:<slug>:service-modules`). Active ids remain in
  * the workspace store (`servicesOf`), which navigation, Plan and modules read.
  * Deactivating a module never deletes its data or history. */
+import { sharedOpen,sharedManager } from "./shared-cache";
 import { useCallback, useMemo } from "react";
 import { canManageClient } from "./director-data";
 import { planBlueprints } from "./knowledge/blueprints";
 import { CURRENT_USER, serviceCatalog, type OsClient, type ServiceId } from "./os-data";
-import { useLocalStorageState } from "./local-persistence";
+import { writeLocalJson,useLocalStorageState } from "./local-persistence";
 import type { PreviewRole } from "./os-store";
 
 export type ModuleKind = "contracted" | "demo";
@@ -83,7 +84,7 @@ function seed(client: OsClient, active: ServiceId[]): ServiceModuleState {
     modules[serviceId] = {
       serviceId,
       active: true,
-      kind: "demo",
+      kind: sharedOpen()?"contracted":"demo",
       scope: "",
       startDate: "",
       leader: defaultLeader(client, serviceId),
@@ -97,6 +98,7 @@ function seed(client: OsClient, active: ServiceId[]): ServiceModuleState {
 
 /** Admin, or the Project Manager assigned to the client. Preview roles are visual, not security. */
 export function canManageModules(role: PreviewRole, clientSlug: string) {
+  if(sharedOpen()&&!sharedManager(clientSlug))return false;
   return role === "admin" || (role === "pm" && canManageClient(role, clientSlug));
 }
 
@@ -119,7 +121,7 @@ export function resolveModules(client: OsClient, stored: ServiceModuleState, act
 export function applyModuleDrafts(
   current: ServiceModuleState["modules"],
   drafts: ModuleDraft[],
-  actor = CURRENT_USER.name,
+  actor:string = CURRENT_USER.name,
   at = new Date().toISOString(),
 ) {
   const next: ServiceModuleState["modules"] = { ...current };
@@ -162,11 +164,11 @@ export function changesContract(current: ServiceModuleState["modules"], draft: M
 
 export function useServiceModules(client: OsClient) {
   const empty = useMemo<ServiceModuleState>(() => ({ version: 1, clientSlug: client.slug, modules: {} }), [client.slug]);
-  const [stored, setStored] = useLocalStorageState<ServiceModuleState>(`client:${client.slug}:service-modules`, empty);
+  const [stored] = useLocalStorageState<ServiceModuleState>(`client:${client.slug}:service-modules`, empty);
   const valid = stored && stored.version === 1 && stored.clientSlug === client.slug && typeof stored.modules === "object";
   const save = useCallback(
-    (modules: ServiceModuleState["modules"]) => setStored({ version: 1, clientSlug: client.slug, modules }),
-    [client.slug, setStored],
+    (modules: ServiceModuleState["modules"]) => writeLocalJson(`client:${client.slug}:service-modules`,{ version: 1, clientSlug: client.slug, modules }),
+    [client.slug],
   );
   return { stored: valid ? stored : empty, save, invalid: !valid };
 }

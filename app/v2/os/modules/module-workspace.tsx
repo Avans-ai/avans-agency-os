@@ -256,7 +256,7 @@ export function ModuleWorkspace({ client, service }: { client: OsClient; service
     go,
     params,
     supportDesign,
-    tasksBoard: sharedOpen()?<SharedTasks client={client} embedded/>:<ModuleTaskBoard client={client} serviceId={serviceId} editable={editable} workItems={workItems} workItemLabel={WORK_ITEM_LABEL[serviceId] ?? (primary ? primary.singular.charAt(0).toUpperCase() + primary.singular.slice(1) : "Objeto")} selectedTaskId={taskParam} onSelectTask={selectTask} />,
+    tasksBoard: sharedOpen()?<SharedTasks client={client} embedded service={serviceId}/>:<ModuleTaskBoard client={client} serviceId={serviceId} editable={editable} workItems={workItems} workItemLabel={WORK_ITEM_LABEL[serviceId] ?? (primary ? primary.singular.charAt(0).toUpperCase() + primary.singular.slice(1) : "Objeto")} selectedTaskId={taskParam} onSelectTask={selectTask} />,
   };
 
   return (

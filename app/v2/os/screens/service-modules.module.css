@@ -25,3 +25,12 @@
 .confirm input{margin-top:3px;accent-color:var(--av-cocoa)}
 .error{margin:0;color:var(--av-error);font-size:14px}
 @media (max-width:767px){.grid{grid-template-columns:1fr}.itemHead{grid-template-columns:auto minmax(0,1fr)}.icon{display:none}.badges{grid-column:2}}
+
+.item{border-radius:14px;overflow:hidden}
+.itemHead{padding:14px 16px}
+.item[data-active=true]{border-color:var(--av-accent-ink)}
+.item[data-active=true] .itemHead{background:var(--av-accent-soft)}
+.item>.meta{padding:6px 16px 14px}
+.config{background:var(--av-bg-raised)}
+.itemTitle,.meta,.history{overflow-wrap:anywhere}
+.confirm{max-height:20vh;overflow:auto}

@@ -210,6 +210,7 @@ export type MarketingPlan = {
   modules: Partial<Record<ServiceId, KnowledgeItem[]>>;
 };
 export type KnowledgeState = {
+  strategyDraft?: import("./strategy").SavedCampaign;
   brandGlossary?: BrandGlossary;
   answerSuggestions?: QuestionnaireAnswerSuggestion[];
   presentationExports?: PresentationExport[];

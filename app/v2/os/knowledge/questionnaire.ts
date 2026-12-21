@@ -42,6 +42,8 @@ export type QuestionnaireTemplate = {
   sections: QuestionnaireSection[];
 };
 export type QuestionnaireResponse = {
+  excerpt?: string;
+  extractedBy?: "claude" | "document";
   origin?: "manual" | "source";
   sourceIds?: string[];
   suggestionId?: string;

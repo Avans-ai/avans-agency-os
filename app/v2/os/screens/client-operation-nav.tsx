@@ -3,6 +3,7 @@
 /* Navegación principal del cliente: Inicio | Tareas | Gestión y estrategia | módulos de servicio activos.
  * Los accesos estratégicos viven en Gestión y estrategia (sin atajos flotantes que tapen contenido). */
 import {sharedManager,sharedAccess} from "../shared-cache";
+import {AddServiceModuleButton} from "./service-modules-dialog";
 import Link from "next/link";
 import { ReturnLink } from "../navigation/back";
 import { AvansIcon, AvansModuleIcon } from "../brand";
@@ -50,6 +51,7 @@ export function ClientOperationNav({ client, active }: { client: OsClient; activ
           </ReturnLink>
         );
       })}
+    {sharedManager(client.slug)&&<AddServiceModuleButton client={client} label="+ Agregar módulo" variant="secondary" />}
     </nav>
     </>
   );

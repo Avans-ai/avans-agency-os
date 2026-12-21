@@ -5,23 +5,26 @@ import {
   getState,
 } from "../../../../../lib/content-workspace/access";
 import { piecesKey } from "../../../../../lib/content-workspace/model";
+import { readProfile } from "../../../../../lib/client-profile/access";
+import { selectSources } from "../../../../../lib/client-profile/suggest";
+import { burstLimited } from "../../../../../lib/content-ai/usage";
+import { strategySources } from "../../../../v2/os/knowledge/profile-draft";
 import {
-  readProfile,
-  reserveDraft,
-} from "../../../../../lib/client-profile/access";
-import {
-  draftProfile,
-  selectSources,
-} from "../../../../../lib/client-profile/suggest";
-import { burstLimited, dailyLimit } from "../../../../../lib/content-ai/usage";
-import { availableSources } from "../../../../v2/os/knowledge/profile-draft";
-import { createProvider } from "../../../../v2/os/assistant/providers";
+  pilotAllowed,
+  runStrategy,
+  remaining,
+} from "../../../../../lib/client-profile/strategy";
+import { createSupabaseAdminClient } from "../../../../../lib/supabase/admin";
+import { contentHash } from "../../../../v2/os/knowledge/sources";
+export const maxDuration = 75;
 import type { ModuleRecord } from "../../../../v2/os/modules/types";
 
 const schema = z
   .object({
     profileRevision: z.number().int().nonnegative(),
     revision: z.number().int().nonnegative(),
+    confirmed: z.literal(true).optional(),
+    fingerprint: z.string().length(64).optional(),
     ids: z.array(z.string().max(180)).min(1).max(12),
   })
   .strict();
@@ -60,16 +63,13 @@ export async function POST(
   try {
     const a = await getAccount(auth.ctx, slug);
     if (!a?.manage) return json({ error: "FORBIDDEN" }, 403);
-    const provider = createProvider();
-    if (
-      !provider ||
-      provider.id !== "anthropic" ||
-      process.env.AVANS_PROFILE_AI_ENABLED !== "true"
-    )
+    if (!pilotAllowed(auth.ctx, a))
       return json(
-        { message: "Claude no está habilitado para fichas en este entorno." },
+        { message: "Claude no está habilitado para esta ficha." },
         503,
       );
+    if (!input.data.confirmed || !input.data.fingerprint)
+      return json({ error: "CONFIRM_SELECTION" }, 400);
     const [state, profile] = await Promise.all([
       getState(a.id, a.org),
       readProfile(a),
@@ -79,7 +79,7 @@ export async function POST(
       profile.revision !== input.data.profileRevision
     )
       return conflict();
-    const sources = availableSources(
+    const sources = strategySources(
       slug,
       profile.document["knowledge:v1"],
       (state.document[piecesKey] ?? []) as ModuleRecord[],
@@ -98,26 +98,61 @@ export async function POST(
     }
     if (burstLimited("profile:" + auth.ctx.userId))
       return json({ message: "Esperá unos minutos antes de reintentar." }, 429);
-    const reserved = await reserveDraft(
-      a,
-      profile,
-      auth.ctx.userId,
-      Math.min(3, dailyLimit()),
-    );
-    if (reserved === "conflict") return conflict();
-    if (reserved === "limit")
-      return json(
-        { message: "Se alcanzó el límite diario de esta ficha." },
-        429,
-      );
-    try {
-      const result = await draftProfile(provider, selection);
-      return json(result);
-    } catch {
+    if (
+      (await contentHash(JSON.stringify(selection))) !== input.data.fingerprint
+    )
+      return conflict();
+    if (
+      selection.some((s) =>
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-ant-|sbp_|sb_secret_)[a-z0-9_-]{12,}|(?:password|contrase[nñ]a|api[ _-]?key|token)\s*[:=]\s*\S+/i.test(
+          s.text,
+        ),
+      )
+    )
       return json(
         {
           message:
-            "No se pudo obtener una propuesta con evidencia verificable. La ficha se conserva sin cambios.",
+            "Quitá las claves o credenciales de los textos seleccionados.",
+        },
+        422,
+      );
+    const db = createSupabaseAdminClient();
+    try {
+      const data = await runStrategy(db, {
+        ctx: auth.ctx,
+        org: a.org,
+        account: a,
+        sources: selection,
+      });
+      return json({
+        data,
+        attempts: await remaining(db, a.org)
+          .then((r) => r.slots.length)
+          .catch(() => 0),
+      });
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "";
+      const attempts = await remaining(db, a.org)
+        .then((r) => r.slots.length)
+        .catch(() => 0);
+      if (code === "BUSY" || code === "LIMIT")
+        return json(
+          {
+            message:
+              code === "BUSY"
+                ? "Ya hay un análisis en curso."
+                : "Se agotaron las pruebas de ACA.",
+            attempts,
+          },
+          429,
+        );
+      return json(
+        {
+          attempts,
+          message:
+            code === "SIZE"
+              ? "Elegí menos texto."
+              : "No pudimos verificar el análisis. Se conservaron las respuestas y los informes anteriores.",
         },
         502,
       );

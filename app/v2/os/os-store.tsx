@@ -347,7 +347,8 @@ export function OsStoreProvider({ children, identity: serverIdentity = null,shar
       activity: [now("pidió cambios"), ...item.activity],
     }), "Cambios pedidos: la tarea vuelve a En curso", "default", true); },
     createTask: (input) => {
-      const id = `T-${state.seq}`;
+      const privateService=sharedOpen()&&input.serviceId&&input.serviceId!=="contenidos";
+      const id = privateService?"SVC-"+crypto.randomUUID().slice(0,12):`T-${state.seq}`;
       const created: OsTask = {
         id, projectSlug: input.projectSlug, clientSlug: input.clientSlug ?? osProjects.find((project) => project.slug === input.projectSlug)?.clientSlug, createdAt: new Date().toISOString(),
         title: input.title, owner: ownerOrPending(input.owner), prio: input.prio, due: input.due, dueKind: input.dueKind,
@@ -357,7 +358,7 @@ export function OsStoreProvider({ children, identity: serverIdentity = null,shar
         approver: input.approver,
         status: "Por hacer", desc: input.desc?.trim() || "Sin descripción todavía.", files: [], comments: [], activity: [{ text: `${identity?.name ?? previewActor(state.role)} creó la tarea`, when: new Date().toISOString() }],
       };
-      dispatch({ type: "replace", tasks: [...state.tasks, created], notification: workflowNotification({ ...created, clientSlug: clientOfTask(created)?.slug }, `${id}-${Date.now()}`, new Date().toISOString(), "assignment"), seq: state.seq + 1, toast: { message: localMessage(`${id} creada en Por hacer`), tone: "default", undo: state.tasks } });
+      dispatch({ type: "replace", tasks: [...state.tasks, created], notification: workflowNotification({ ...created, clientSlug: clientOfTask(created)?.slug }, `${id}-${Date.now()}`, new Date().toISOString(), "assignment"), seq: privateService?state.seq:state.seq + 1, toast: { message: localMessage(`${id} creada en Por hacer`), tone: "default", undo: state.tasks } });
       return id;
     },
     editTask: (id, patch, activity) => update(id, (item) => ({ ...item, ...patch, activity: [now(activity), ...item.activity] }), "Tarea actualizada", "default", true),

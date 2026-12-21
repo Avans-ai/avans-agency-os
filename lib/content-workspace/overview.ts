@@ -25,10 +25,52 @@ export async function accountOverview(ctx: AuthContext) {
           row.tasks as unknown as OsTask[],
         );
   }
+  const managers = accounts.filter((a) => a.manage);
+  for (let i = 0; i < managers.length; i += 50) {
+    const batch = managers.slice(i, i + 50);
+    const { data, error } = await db
+      .from("client_discoveries")
+      .select(
+        'organization_id,client_id,settings:payload->workspaceV1->"service-modules"->modules,private_tasks:payload->workspaceV1->"service-tasks"',
+      )
+      .in(
+        "client_id",
+        batch.map((a) => a.id),
+      );
+    if (error) throw Error("SERVICE_TASKS");
+    for (const row of data ?? []) {
+      const account = batch.find(
+        (a) => a.org === row.organization_id && a.id === row.client_id,
+      );
+      if (!account) continue;
+      const key = account.org + "/" + account.id;
+      const active = row.settings as unknown as Record<
+        string,
+        { active: boolean }
+      > | null;
+      account.contentActive = active?.contenidos?.active !== false;
+      const extra = Array.isArray(row.private_tasks)
+        ? (row.private_tasks as unknown as OsTask[])
+        : [];
+      rows.set(key, [
+        ...(account.contentActive ? (rows.get(key) ?? []) : []),
+        ...extra.filter(
+          (t) =>
+            t?.serviceId &&
+            t.serviceId !== "contenidos" &&
+            active?.[t.serviceId]?.active,
+        ),
+      ]);
+    }
+  }
   return accounts.map((a) => ({
     ...a,
-    tasks: (rows.get(a.org + "/" + a.id) ?? []).filter(
-      (t) => t?.clientSlug === a.slug && t.status !== "Hecho" && !t.archivedAt,
-    ),
+    tasks:
+      !a.manage && !a.contentActive
+        ? []
+        : (rows.get(a.org + "/" + a.id) ?? []).filter(
+            (t) =>
+              t?.clientSlug === a.slug && t.status !== "Hecho" && !t.archivedAt,
+          ),
   }));
 }
