@@ -1,5 +1,6 @@
 "use client";
-import { sharedOpen } from "../shared-cache";
+import {editorialPlan, editorialRevision} from "./editorial-plan";
+import { sharedOpen, sharedEditorial, sharedManager } from "../shared-cache";
 
 /* Lineamientos de Contenidos del cliente abierto: documento editable, valores vigentes con su
  * origen, responsables por etapa y aprendizajes. Todo queda en este navegador (persistencia de la
@@ -39,7 +40,7 @@ export function contentRules(k: KnowledgeState): ContentRule[] {
   })).filter((item) => item.rule.trim());
 }
 
-const VALUE_EDITORS = ["admin", "pm", "content", "operativo"];
+const VALUE_EDITORS = ["admin", "pm"];
 export function useContentGuidelinesDoc(client: OsClient) {
   const store = useOsStore();
   const { role, notify } = store;
@@ -51,8 +52,9 @@ export function useContentGuidelinesDoc(client: OsClient) {
   const safeDoc: ContentGuidelinesDoc = useMemo(() => doc && typeof doc === "object" && doc.values ? { ...EMPTY_GUIDELINES, ...doc } : EMPTY_GUIDELINES, [doc]);
 
   const derived = useMemo(() => {
-    const rules = contentRules(k).filter(rule=>!sharedOpen()||rule.status==="Validado");
-    const glossary = glossaryOf(k);
+    const plan=sharedEditorial(client.slug)??editorialPlan(sharedManager(client.slug)===false?undefined:k,client.slug,!sharedOpen());
+    const rules=plan.rules;
+    const glossary={...glossaryOf(k),...plan.glossary};
     const origin = notes.demo ? "demo" as const : "notas" as const;
     const note = (key: string): GuidelineFallback | undefined => notes.values[key]?.trim() ? { value: notes.values[key], origin } : undefined;
     const siempre = rules.filter((rule) => rule.type === "Siempre").map((rule) => rule.rule).join("\n");
@@ -65,6 +67,7 @@ export function useContentGuidelinesDoc(client: OsClient) {
       processNotes: note("restricciones"),
     };
     const effective = effectiveGuidelines(safeDoc, fallbacks);
+    for(const [key,value] of Object.entries(plan.values))effective[key]={value,origin:"plan"};
     const team = client.team;
     const defaults = {
       content: team.find((member) => /Contenido/.test(member.role))?.name || "",
@@ -79,14 +82,14 @@ export function useContentGuidelinesDoc(client: OsClient) {
       fichaAvoid: glossary.avoid, fichaUse: glossary.use,
       donts: rules.filter((rule) => rule.type === "Nunca").map((rule) => ({ text: rule.rule, examples: rule.examples, source: "plan" as const })),
     };
-    return { effective, assignments, audit, glossary, rules, defaults };
+    return { plan, effective, assignments, audit, glossary, rules, defaults };
   }, [k, notes.demo, notes.values, safeDoc, client]);
 
   /** Valores vigentes en texto plano (lo que recibe la IA y lo que se muestra). */
   const values = useMemo(() => Object.fromEntries(Object.entries(derived.effective).map(([key, item]) => [key, item.value])), [derived.effective]);
-  const canEditValues = editable && VALUE_EDITORS.includes(role);
-  const canEditStages = editable && (role === "admin" || role === "pm");
-  const canDecide = editable && canDecideLearnings(role);
+  const canEditValues = editable && sharedManager(client.slug)!==false && VALUE_EDITORS.includes(role);
+  const canEditStages = canEditValues && (role === "admin" || role === "pm");
+  const canDecide = canEditValues && canDecideLearnings(role);
 
   function save(update: GuidelinesUpdate, note?: string) {
     try {
@@ -120,6 +123,7 @@ export function useContentGuidelinesDoc(client: OsClient) {
       if (!item) throw new Error("El aprendizaje ya no existe.");
       if (!(field in GUIDELINE_FIELD_LABEL)) throw new Error("Elegí un campo de los lineamientos.");
       if (!canDecide) throw new Error("Solo un PM o un administrador aplica cambios a los lineamientos.");
+      if(derived.plan.values[field])throw new Error("Este campo se modifica en la decisión validada del plan.");
       const current = safeDoc.values[field] || values[field] || "";
       const next = updateGuidelines(safeDoc, { values: { [field]: [current, item.text].filter(Boolean).join("\n") } }, previewActor(role), new Date().toISOString(), `Aplicó el aprendizaje ${item.id} en ${GUIDELINE_FIELD_LABEL[field]}`);
       setDoc(next);
@@ -130,7 +134,7 @@ export function useContentGuidelinesDoc(client: OsClient) {
   }
 
   return {
-    hydrated, doc: safeDoc, values, effective: derived.effective, assignments: derived.assignments, audit: derived.audit, glossary: derived.glossary, planRules: derived.rules,
+    hydrated, plan:derived.plan, reviewRevision:editorialRevision(safeDoc.revision,derived.plan), doc: safeDoc, values, effective: derived.effective, assignments: derived.assignments, audit: derived.audit, glossary: derived.glossary, planRules: derived.rules,
     ownerValues: () => stageOwnerValues(derived.assignments),
     learnings: learnings || [], approved: approvedLearnings(learnings || []),
     canEditValues, canEditStages, canDecide, save, addLearning, decide, applyLearning, legacyNotes: notes,

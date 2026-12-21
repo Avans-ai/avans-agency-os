@@ -1,4 +1,5 @@
 "use client";
+import { ContentHealthPanel } from "../modules/content-health-panel";
 import {SharedHome} from "./shared-home";
 import {sharedOpen,sharedManager} from "../shared-cache";
 
@@ -94,6 +95,7 @@ function ClientDailyHome({ client, activeServices }: { client: OsClient; activeS
 
   return (
     <div className={sc.stack}>
+      {activeServices.includes("contenidos") && <ContentHealthPanel slug={client.slug}/>}
       <div className={h.layout}>
         <section className={h.main} aria-labelledby="modules-summary-title">
           <div className={h.head}>

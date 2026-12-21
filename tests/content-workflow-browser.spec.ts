@@ -22,6 +22,8 @@ test("reusable axis from Lineamientos and full content cycle, both adjustment lo
   test.setTimeout(180000);
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/v2/clientes/epsa/contenido?area=lineamientos&tab=estrategia");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page).toHaveURL(/view=plan.*#plan-contenidos/);
   await page.getByRole("button", { name: "Nuevo eje temático", exact: true }).click();
   const axis = page.getByRole("dialog", { name: "Nuevo eje temático", exact: true });
   await axis.getByLabel(/^Eje/).fill("QA Procesos y diferenciales");

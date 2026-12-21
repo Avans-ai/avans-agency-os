@@ -1,3 +1,4 @@
+import {editorialPlan} from "../../app/v2/os/modules/editorial-plan";
 import type { KnowledgeState } from "../../app/v2/os/knowledge/types";
 import { discoveryOf } from "../../app/v2/os/knowledge/state";
 import { isValidated } from "../../app/v2/os/discovery/model";
@@ -53,6 +54,7 @@ export function editorialContext(k: KnowledgeState | undefined, slug: string) {
     }));
   return {
     documents,
+    plan:editorialPlan(k,slug),
     donts,
     glossary: k.brandGlossary,
     writingRules: rules

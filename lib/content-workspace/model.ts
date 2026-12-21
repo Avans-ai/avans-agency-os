@@ -1,3 +1,4 @@
+import { editorialRevision, editorialAxes } from "../../app/v2/os/modules/editorial-plan";
 import { isDeepStrictEqual as same } from "node:util";
 import { z } from "zod";
 import {
@@ -55,7 +56,7 @@ const envelope = z.object({
 export type SharedDoc = Record<string, unknown>;
 export const activeGuide = (doc: SharedDoc) =>
   guide.parse(doc[guideKey] || { revision: 0, values: {}, stages: {} });
-const records = (doc: SharedDoc, key: string): ModuleRecord[] =>
+export const records = (doc: SharedDoc, key: string): ModuleRecord[] =>
   entry
     .array()
     .max(3000)
@@ -93,7 +94,9 @@ function validTransition(
     );
     if (!same(rebuilt.exception, addition)) throw Error("EXCEPTION");
   }
-  const changesCopy = contentHash(prev.values) !== contentHash(next.values);
+  // En preproducción todavía se prepara el boceto. El copy queda congelado.
+  const pre=contentState(prev)==="Preproducción"&&contentState(next)==="Preproducción"&&role!=="designer";
+  const changesCopy = contentHash(pre?{...prev.values,wireframe:next.values.wireframe,wireframesPorCanal:next.values.wireframesPorCanal}:prev.values) !== contentHash(next.values);
   const mayWrite =
     contentState(prev) === "Borrador" ||
     (contentState(prev) === "Ajustes" && !isDesignReview(prev));
@@ -131,9 +134,9 @@ function validTransition(
   if (actionNeedsAudit(t.action, isDesignReview(prev))) {
     const g = activeGuide(doc),
       gate = auditGate(next.values);
-    if (gate.status !== "ok" || gate.run.guidelinesRevision !== g.revision)
+    if (gate.status !== "ok" || gate.run.guidelinesRevision !== editorialRevision(g.revision,profile?.plan))
       throw Error("AUDIT");
-    const v = g.values;
+    const v = {...g.values,...profile?.plan.values};
     const checked = runRuleAudit({
       values: next.values,
       guidelines: {
@@ -166,6 +169,7 @@ export function changeDocument(
   const { revision, changes } = envelope.parse(body);
   const next = { ...previous, ...changes };
   if (!Object.keys(changes).length || role === "client") throw Error("SCOPE");
+  if(!["pm","admin"].includes(role)&&[guideKey,"module:contenidos:ejes","service-guidelines:contenidos"].some(key=>key in changes)) throw Error("GUIDE");
   if (guideKey in changes) {
     const prior = activeGuide(previous),
       now = activeGuide(next);
@@ -295,11 +299,11 @@ export function withVerifiedContext(
 ): ContentAiRequest {
   const saved = activeGuide(doc),
     clientSlug = input.clientSlug;
-  if (saved.revision !== input.guidelines.revision) throw Error("STALE");
+  if (editorialRevision(saved.revision,profile?.plan) !== input.guidelines.revision) throw Error("STALE");
   const values = Object.fromEntries(
-    Object.entries(saved.values).map(([k, v]) => [k, v.slice(0, 4000)]),
+    Object.entries({...saved.values,...profile?.plan.values}).map(([k, v]) => [k, v.slice(0, 4000)]),
   );
-  const axes = records(doc, "module:contenidos:ejes")
+  const axes = editorialAxes(profile?.plan,clientSlug,records(doc, "module:contenidos:ejes"))
     .slice(0, 30)
     .map((a) => ({
       clientSlug,
@@ -355,7 +359,7 @@ export function withVerifiedContext(
   return {
     ...input,
     clientName: name.slice(0, 120),
-    guidelines: { clientSlug, revision: saved.revision, values },
+    guidelines: { clientSlug, revision: input.guidelines.revision, values },
     axes,
     peers,
     learnings,

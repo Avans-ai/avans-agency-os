@@ -151,17 +151,17 @@ test("the same task (same id) appears in module, client and general views; group
   await page.goto("/v2/clientes/epsa/contenido?seccion=tareas");
   // Contenidos no usa kanban: la vista por responsable es la predeterminada.
   await expect(page.getByLabel("Kanban de Contenidos")).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Por responsable" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Lista" }).click();
+  await expect(page.getByRole("group", { name: "Ver tareas" }).getByRole("button", { name: "Por rol / persona" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("group", { name: "Ver tareas" }).getByRole("button", { name: "Lista" }).click();
   await expect(page.getByRole("table").locator(`tr[data-task-id="${REVIEW}"]`)).toHaveCount(1);
-  await page.getByRole("group", { name: "Formato de tareas" }).getByRole("button", { name: "Por responsable" }).click();
+  await page.getByRole("group", { name: "Ver tareas" }).getByRole("button", { name: "Por rol / persona" }).click();
   // «Por responsable» es la vista predeterminada de Contenidos: la URL deja de fijar la lista.
   await expect(page).not.toHaveURL(/t-vista=lista/);
-  const moduleGroups = page.getByRole("list", { name: "Tareas de Contenidos por responsable" });
-  const valentina = moduleGroups.getByRole("listitem", { name: /^Valentina Ríos · \d+ abierta/ });
+  const moduleGroups = page.getByRole("list", { name: "Tareas de EPSA / Line Up por rol y persona" });
+  const valentina = moduleGroups.getByRole("listitem", { name: /^Valentina Ríos · / });
   await expect(valentina.locator(`[data-task-id="${REVIEW}"]`)).toContainText(`Revisar propuesta · ${TITLE}`);
   await expect(valentina.locator(`[data-task-id="${REVIEW}"]`)).toContainText("En aprobación");
-  await valentina.locator(`[data-task-id="${REVIEW}"]`).getByRole("button", { name: `Revisar propuesta · ${TITLE}` }).click();
+  await valentina.locator(`[data-task-id="${REVIEW}"]`).getByRole("link", { name: `Revisar propuesta · ${TITLE}` }).click();
   await expect(page.getByRole("dialog", { name: new RegExp(`${REVIEW} Revisar propuesta`) })).toBeVisible();
   await page.keyboard.press("Escape");
   await noOverflow(page, "modulo");
@@ -240,7 +240,7 @@ test("manual creation in each level lands in the shared store and shows everywhe
   await page.goto("/v2/clientes/epsa/contenido?seccion=tareas&t-vista=responsable");
   await page.getByRole("button", { name: "Nueva tarea" }).first().click();
   const fromModule = await create("QA manual desde el módulo", "Lucía Benítez");
-  await expect(page.getByRole("list", { name: "Tareas de Contenidos por responsable" }).locator(`[data-task-id="${fromModule.id}"]`)).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Tareas de EPSA / Line Up por rol y persona" }).locator(`[data-task-id="${fromModule.id}"]`)).toHaveCount(1);
   // Nivel B (cliente).
   await page.goto("/v2/clientes/epsa/tareas");
   await page.getByRole("button", { name: "Nueva tarea" }).first().click();

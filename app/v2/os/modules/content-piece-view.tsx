@@ -26,6 +26,7 @@ import { formatDateTime } from "./module-ui";
 import { useModuleRecords } from "./store";
 import type { ModuleRecord } from "./types";
 import { useContentAi, type AiMeta, type AiProposal } from "./use-content-ai";
+import {editorialAxes} from "./editorial-plan";
 import { useContentGuidelinesDoc } from "./use-content-guidelines";
 import { aiRuns, useContentOperations, type AiRunEntry } from "./use-content-operations";
 import { Check as StageCheck, ChevronDown as StageChevron, TriangleAlert as StageAlert } from "lucide-react";
@@ -51,7 +52,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const operations = useContentOperations(client);
   const guidelines = useContentGuidelinesDoc(client);
   const pieces = (data.piezas || []).filter((item) => item.client === client.slug);
-  const axes = (data.ejes || []).filter((item) => item.client === client.slug);
+  const axes = editorialAxes(guidelines.plan,client.slug,data.ejes||[]);
   const ai = useContentAi(client, guidelines, { pieces, axes });
   const v = record.values;
   const state = contentState(record);
@@ -74,13 +75,16 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const dirty = JSON.stringify(publicationFields(draft)) !== JSON.stringify(publicationFields(saved));
   const copyDirty = canEdit && dirty;
   const conflicts = dirty && pending?.base !== savedKey;
+  const [sketchDirty,setSketchDirty]=useState(false);
   const wirePanel = useRef<HTMLDetailsElement>(null);
   const reviewPanel = useRef<HTMLDetailsElement>(null);
   const aiPanel = useRef<HTMLDetailsElement>(null);
   const available = Array.from(new Set([...CONTENT_CHANNELS, ...channels]));
   const canUpload = canWireframe || (editable && getContentActions(record, workflowRole(role)).some(({ id }) =>
     id === "deliver-design" || (id === "resubmit" && designReturn)));
-  const gate = auditGate(v);
+  const gate = auditGate(v,guidelines.reviewRevision);
+  const [seenReview,setSeenReview]=useState("");
+  const reviewing=useRef(false);
   function update(fields: Partial<PublicationDraft>) {
     setPending((prev) => ({ base: prev?.base ?? savedKey, value: { ...(prev?.value ?? saved), ...fields } }));
   }
@@ -160,44 +164,58 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
     }
   }
   async function runAudit() {
+    if(reviewing.current)return null;
+    if(sketchDirty){showPanel(wirePanel.current);notify("Guardá o descartá el boceto antes de revisar.","error");return null;}
     if (copyDirty) { notify("Guardá el copy antes de revisar: la revisión se hace sobre la versión guardada.", "error"); return null; }
-    setAuditing(true);
+    reviewing.current=true;setAuditing(true);
     try {
       const run = await ai.audit(record, actor);
       operations.recordAudit(record, run);
       return run;
-    } finally { setAuditing(false); }
+    } finally { reviewing.current=false;setAuditing(false); }
   }
   async function act(action: ContentAction, extra: { comment: string; patch: Record<string, string> }) {
-    if (copyDirty || conflicts) { notify("Guardá o descartá los cambios antes de avanzar.", "error"); return false; }
+    if(sketchDirty){showPanel(wirePanel.current);notify("Guardá o descartá el boceto antes de avanzar.","error");return false;}
+    if(reviewing.current)return false;
+    const toManager=action==="submit"||(action==="resubmit"&&!designReturn);
+    if (conflicts || (copyDirty&&!toManager) || aiBusy || proposals) { notify("Guardá o descartá los cambios antes de avanzar.", "error"); return false; }
+    let target=record;
+    if(copyDirty){
+      const next=operations.savePublication(record,draft,pendingAi);
+      if(!next)return false;
+      target=next;setPending(null);setPendingAi(undefined);
+    }
     let audit;
-    if (actionNeedsAudit(action, isDesignReview(record))) {
-      // Si la última revisión corresponde al contenido vigente, se usa; si no, se corre una nueva.
-      const gate = auditGate(record.values);
-      if (gate.status === "missing" || gate.status === "stale" || gate.run.guidelinesRevision !== guidelines.doc.revision) {
+    if (actionNeedsAudit(action, isDesignReview(target))) {
+      const current=auditGate(target.values,guidelines.reviewRevision);
+      const acknowledged=current.status==="ok" && (current.run.id===seenReview || (!!current.exception && current.run.ai.status!=="no-solicitada"));
+      // Una consulta manual anterior no reemplaza el control al entregar.
+      // La confirmación de advertencias reutiliza exclusivamente esa versión.
+      if(current.status!=="ok" || (toManager&&!acknowledged)){
+        reviewing.current=true;
         setAuditing(true);
-        try { audit = await ai.audit(record, actor); } finally { setAuditing(false); }
-        const next = auditGate(withAuditRun(record.values, audit));
-        if (next.status !== "ok") {
-          operations.recordAudit(record, audit);
-          notify(`${next.status === "blocked" ? next.message : "No se pudo validar el contenido."} Revisá las observaciones antes de enviar.`, "error");
+        try { audit = await ai.audit(target, actor); } finally { reviewing.current=false;setAuditing(false); }
+        const result=auditGate(withAuditRun(target.values,audit),guidelines.reviewRevision);
+        if(result.status!=="ok" || (toManager && audit.findings.length>0)){
+          const savedReview=operations.recordAudit(target,audit);
+          if(!savedReview)return false;
+          if(result.status==="ok"){
+            setSeenReview(audit.id);
+            notify("Leé las sugerencias. Podés corregir la pieza o confirmar el envío.");
+          }else notify(result.message,"error");
           showPanel(reviewPanel.current);
           return false;
         }
-      } else if (gate.status === "blocked") {
-        notify(`${gate.message} Corregí el contenido o registrá una excepción autorizada.`, "error");
-        showPanel(reviewPanel.current);
-        return false;
       }
     }
-    const done = operations.transition(record, action, { comment: extra.comment, patch: extra.patch, audit, owners: guidelines.ownerValues() });
-    if (done) setPending(null);
+    const done=operations.transition(target,action,{comment:extra.comment,patch:extra.patch,audit,owners:guidelines.ownerValues()});
+    if (done){setPending(null);setSeenReview("");}
     return done;
   }
 
   return <div className={o.view}>
     <header className={o.viewHead}>
-      <button type="button" className={buttonClass("ghost", true)} onClick={onClose}>← Volver al calendario</button>
+      <button type="button" className={buttonClass("ghost", true)} onClick={onClose}>← Volver a planificación</button>
       <div className={o.viewTitle}>
         <h2>{v.titulo || "Contenido sin título"}</h2>
         <div className={o.chipRow}><StagePill state={state} /><ScheduleTag record={record} /><span className={o.muted}>{contentVersionLabel(record)}</span>{record.source === "demo" ? <span className={o.tag}>Ejemplo</span> : null}<span className={o.code} title="Código interno">{record.id}</span></div>
@@ -242,7 +260,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
                   {canEdit && channels.length > 1 ? <button type="button" disabled={channels.every((name) => copies[name] === copy)}
                     onClick={() => update({ copies: Object.fromEntries(channels.map((name) => [name, copy])) })}>Usar en todas</button> : null}
                 </div>
-                {canEdit ? <textarea aria-label="Copy del contenido" rows={6} maxLength={5000} value={copy} disabled={!active || Boolean(aiBusy || proposals)}
+                {canEdit ? <textarea aria-label="Copy del contenido" rows={6} maxLength={5000} value={copy} disabled={auditing || !active || Boolean(aiBusy || proposals)}
                   placeholder={`Escribí el texto para ${active || "la publicación"}…`}
                   onChange={(event) => setCopy(event.target.value)} /> : <p>{copy || "Sin copy."}</p>}
                 <div className={e.counter} data-over={limit && copy.length > limit ? "true" : undefined}>
@@ -285,8 +303,8 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           onException={(auditId, justification) => operations.registerException(record, auditId, justification)} />
             </details>
             <details ref={wirePanel} data-tool="wireframe">
-              <summary><PanelsTopLeft size={16} /> Estructura del wireframe<ChevronDown size={15} /></summary>
-              <WireframeEditor key={`${record.id}-${v.wireframe?.length || 0}`} record={record} channels={saved.channels} formats={saved.formats} preferred={active} editable={canWireframe} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
+              <summary><PanelsTopLeft size={16} /> Estructura del boceto<ChevronDown size={15} /></summary>
+              <WireframeEditor key={`${record.id}-${v.wireframe?.length || 0}`} record={record} channels={saved.channels} formats={saved.formats} preferred={active} onDirty={setSketchDirty} editable={canWireframe && !auditing} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
                 if (copyDirty) { notify("Guardá primero los cambios de la publicación.", "error"); return null; }
                 return operations.saveWireframe(record, wireframe, entry);
               }} onLog={(entry) => operations.logAiRun(record, entry)} />
@@ -339,7 +357,8 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
       </div>
 
       <aside className={o.sideCol} aria-label="Validación">
-        <ValidationTimeline date={date} time={time} setDate={(date) => update({date})} setTime={(time) => update({time})} client={client} record={record} editable={editable} guidelines={guidelines.assignments} busy={auditing} onAct={act} designRequest={designRequest} />
+        {canEdit&&<p className={o.muted} role="status">{auditing?"Revisando texto y boceto…":sketchDirty?"Guardá los cambios del boceto para enviar.":gate.status==="ok"&&gate.run.id===seenReview&&!copyDirty?"Revisá las sugerencias y confirmá el envío al gestor.":"Al enviar se guarda la pieza y se revisa automáticamente. Los errores críticos frenan la entrega."}</p>}
+        <ValidationTimeline confirming={gate.status==="ok"&&gate.run.id===seenReview&&!copyDirty&&!sketchDirty} date={date} time={time} setDate={(date) => update({date})} setTime={(time) => update({time})} client={client} record={record} editable={editable} guidelines={guidelines.assignments} busy={auditing} onAct={act} designRequest={designRequest} />
       </aside>
     </div>
     {editing ? <ContentPieceForm client={client} title="Editar contenido" submitLabel="Guardar cambios" initial={v} axes={axes} onClose={() => setEditing(false)} onSave={(values) => { if (operations.saveDraft(values, record)) { setEditing(false); notify("Contenido actualizado", "success"); } }} /> : null}
@@ -347,7 +366,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
 }
 
 type Assignments = ReturnType<typeof useContentGuidelinesDoc>["assignments"];
-function ValidationTimeline({ client, record, editable, guidelines, busy, onAct, designRequest, date, time, setDate, setTime }: { date: string; time: string; setDate: (value: string) => void; setTime: (value: string) => void; client: OsClient; record: ModuleRecord; editable: boolean; guidelines: Assignments; busy: boolean; onAct: (action: ContentAction, extra: { comment: string; patch: Record<string, string> }) => Promise<unknown> | unknown; designRequest?: ModuleRecord }) {
+function ValidationTimeline({ confirming,client, record, editable, guidelines, busy, onAct, designRequest, date, time, setDate, setTime }: { confirming:boolean;date: string; time: string; setDate: (value: string) => void; setTime: (value: string) => void; client: OsClient; record: ModuleRecord; editable: boolean; guidelines: Assignments; busy: boolean; onAct: (action: ContentAction, extra: { comment: string; patch: Record<string, string> }) => Promise<unknown> | unknown; designRequest?: ModuleRecord }) {
   const { role } = useOsStore();
   const operations = useContentOperations(client);
   const state = contentState(record);
@@ -424,7 +443,7 @@ function ValidationTimeline({ client, record, editable, guidelines, busy, onAct,
                 {scheduling ? <div className={o.fieldGrid}><label>Fecha<input className={s.input} type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label>Hora<input className={s.input} type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label><small className={o.muted}>Se registra en Avans. No hay integración de publicación conectada.</small></div> : null}
                 <label className={o.commentField}>Nota o comentario<textarea className={s.input} rows={2} value={comment} maxLength={1500} onChange={(event) => setComment(event.target.value)} placeholder={actions.some((action) => action.id === "request-changes") ? "Qué hay que ajustar y por qué" : "Notas para la próxima etapa"} /></label>
                 <div className={o.actions}>
-                  {actions.map((action) => <button key={action.id} type="button" className={buttonClass(action.id === "request-changes" ? "secondary" : "primary", true)} disabled={busy || (action.id === "request-changes" && !comment.trim())} title={action.id === "request-changes" && !comment.trim() ? "Escribí qué hay que ajustar" : undefined} onClick={() => run(action.id)}>{busy && actionNeedsAudit(action.id, isDesignReview(record)) ? "Revisando…" : action.label}</button>)}
+                  {actions.map((action) => <button key={action.id} type="button" className={buttonClass(action.id === "request-changes" ? "secondary" : "primary", true)} disabled={busy || (action.id === "request-changes" && !comment.trim())} title={action.id === "request-changes" && !comment.trim() ? "Escribí qué hay que ajustar" : undefined} onClick={() => run(action.id)}>{busy && actionNeedsAudit(action.id, isDesignReview(record)) ? "Revisando…" : confirming && ["submit","resubmit"].includes(action.id)?"Confirmar envío al gestor":action.label}</button>)}
                   <span className={o.toneGroup}><select className={s.input} aria-label="Visibilidad del comentario" value={visibility} onChange={(event) => setVisibility(event.target.value as "internal" | "client")} disabled={role === "client"}><option value="internal">Interno</option><option value="client">Compartido con el cliente</option></select><button type="button" className={buttonClass("ghost", true)} disabled={!comment.trim()} onClick={() => { if (operations.comment(record, { text: comment, visibility: role === "client" ? "client" : visibility, role: role === "client" ? "client" : undefined })) setComment(""); }}>Comentar</button></span>
                 </div>
                 {!actions.length ? <small className={o.muted}>Esta etapa la ejecuta {STAGE_ROLE_LABEL[stage.role].toLowerCase()} ({person}). Podés dejar un comentario.</small> : null}

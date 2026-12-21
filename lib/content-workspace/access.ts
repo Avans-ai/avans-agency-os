@@ -1,4 +1,7 @@
 import "server-only";
+import type { KnowledgeItem } from "../../app/v2/os/knowledge/types";
+import {emptyGlossary,type BrandGlossary} from "../../app/v2/os/knowledge/profile-model";
+import {editorialPlan} from "../../app/v2/os/modules/editorial-plan";
 import { identifyAca } from "../client-profile/pilot-scope";
 import { createSupabaseAdminClient } from "../supabase/admin";
 import {
@@ -93,4 +96,20 @@ export async function getState(id: string, org: string) {
     revision: Number(data?.revision || 0),
     document: (data?.document || {}) as SharedDoc,
   };
+}
+
+// Solo tras getAccount. Se leen las ramas editoriales con ambos filtros de
+// pertenencia. Al navegador llega exclusivamente la proyección validada.
+export async function readEditorial(account:NonNullable<Awaited<ReturnType<typeof getAccount>>>) {
+ if(!account.contentActive)return undefined;
+ const root='payload->workspaceV1->"knowledge:v1"';
+ const {data,error}=await createSupabaseAdminClient().from("client_discoveries")
+ .select(["clientSlug:"+root+"->clientSlug","strategy:"+root+"->plan->modules->estrategia","contents:"+root+"->plan->modules->contenidos","brandGlossary:"+root+"->brandGlossary"].join(","))
+ .eq("client_id",account.id).eq("organization_id",account.org).maybeSingle();
+ if(error)throw Error("EDITORIAL");
+ const row=data as unknown as {clientSlug:string;strategy:KnowledgeItem[];contents:KnowledgeItem[];brandGlossary:BrandGlossary}|null;
+ if(!row?.clientSlug)return undefined;
+ if(row.clientSlug!==account.slug)throw Error("SCOPE");
+ const plan=editorialPlan({clientSlug:row.clientSlug,plan:{modules:{estrategia:row.strategy,contenidos:row.contents}},brandGlossary:row.brandGlossary},account.slug);
+ return {plan,documents:[],glossary:{...emptyGlossary(),...plan.glossary},writingRules:plan.values.writingRules||"",donts:plan.rules.filter(r=>r.type==="Nunca").map(r=>({text:r.rule,examples:r.examples}))};
 }

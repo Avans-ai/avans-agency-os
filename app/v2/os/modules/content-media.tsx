@@ -191,10 +191,10 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
     </div> : null}
     <div className={m.tools}>
       <div className={m.switch}>
-        <button type="button" aria-pressed={!showArt} disabled={!frame} onClick={() => setPreferArt(false)}>Wireframe</button>
+        <button type="button" aria-pressed={!showArt} disabled={!frame} onClick={() => setPreferArt(false)}>Boceto</button>
         <button type="button" aria-pressed={Boolean(showArt)} disabled={!artwork} onClick={() => setPreferArt(true)}>{!original && artwork && record.source === "demo" ? "Ejemplo" : "Original"}</button>
       </div>
-      {onEditWireframe ? <button type="button" aria-label="Editar wireframe" title="Editar wireframe" onClick={onEditWireframe}><Pencil size={15} /></button> : null}
+      {onEditWireframe ? <button type="button" aria-label="Editar boceto" title="Editar boceto" onClick={onEditWireframe}><Pencil size={15} /></button> : null}
     </div>
     {canAdd ? <>
       <input ref={upload} type="file" hidden aria-label="Archivos originales" accept={(allowVideo ? [...IMAGES, ...MOVIES] : IMAGES).join(",")} multiple={maxFiles > 1} disabled={busy}

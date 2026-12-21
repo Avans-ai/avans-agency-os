@@ -1,3 +1,4 @@
+import {wireframeFor} from "./content-wireframe";
 import type { ModuleRecord } from "./types";
 import { channelProblems, formatDimensions, isContentChannel, pieceChannels, pieceFormats } from "./content-channels";
 
@@ -36,7 +37,7 @@ export type ContentStageId = "redaccion" | "revision-interna" | "cliente" | "pro
 export type ContentStageRole = "content" | "pm" | "client" | "designer";
 export const STAGE_ROLE_LABEL: Record<ContentStageRole, string> = { content: "Content Manager", pm: "Project Manager", client: "Cliente", designer: "Diseñador" };
 export const CONTENT_STAGES: { id: ContentStageId; label: string; role: ContentStageRole; does: string; states: ContentState[] }[] = [
-  { id: "redaccion", label: "Redacción", role: "content", does: "Escribe el copy, usa la IA si hace falta, corre la revisión inteligente y envía a revisión interna.", states: ["Borrador"] },
+  { id: "redaccion", label: "Redacción", role: "content", does: "Prepará el texto y el boceto. Al enviar, el sistema revisa ambos antes de que le lleguen al gestor.", states: ["Borrador"] },
   { id: "revision-interna", label: "Revisión interna", role: "pm", does: "Aprueba internamente o pide ajustes.", states: ["Revisión interna de producción"] },
   { id: "cliente", label: "Aprobación del cliente", role: "client", does: "Aprueba la propuesta, pide cambios o comenta.", states: ["Revisión preliminar del cliente", "Información del cliente"] },
   { id: "produccion", label: "Coordinación de producción", role: "content", does: "Prepara con Diseño la producción final y envía el pedido.", states: ["Preproducción"] },
@@ -131,7 +132,7 @@ export const PREPRODUCTION_FIELDS: { key: string; label: string; required?: bool
   { key: "preCopyFinal", label: "Copy definitivo", required: true, kind: "textarea" },
   { key: "preIndicaciones", label: "Indicaciones de diseño", required: true, kind: "textarea", hint: "Jerarquía, estilo, textos en placa y elementos obligatorios." },
   { key: "preDimensiones", label: "Dimensiones", required: true, kind: "text" },
-  { key: "preWireframe", label: "Wireframe o boceto", kind: "textarea", hint: "Orden de láminas o escenas. Puede ser un enlace." },
+  { key: "preWireframe", label: "Boceto", kind: "textarea", hint: "Orden de láminas o escenas. Puede ser un enlace." },
   { key: "preGuion", label: "Guion", video: true, kind: "textarea" },
   { key: "preReferencias", label: "Referencias visuales", kind: "textarea" },
   { key: "preMaterial", label: "Material fotográfico", kind: "textarea" },
@@ -191,8 +192,8 @@ export function addContentComment(record: ModuleRecord, input: Omit<ContentComme
 }
 
 export const CONTENT_FIELD_LABELS: Record<string, string> = {
-  titulo: "título", eje: "eje", plan: "plan", idea: "idea", bajada: "bajada", objetivo: "objetivo", mensaje: "mensaje", cta: "CTA", copy: "copy", copysPorCanal: "copy por canal", canal: "canal", formato: "formato", canales: "canales", formatos: "formatos", wireframe: "wireframe", fecha: "fecha", hora: "horario", referencia: "referencia", referencias: "referencias", materialNecesario: "material necesario", necesitaCliente: "pedidos al cliente", clientRequests: "pedidos al cliente", responsable: "responsable",
-  preCopyFinal: "copy definitivo", preIndicaciones: "indicaciones de diseño", preDimensiones: "dimensiones", preWireframe: "wireframe", preGuion: "guion", preReferencias: "referencias visuales", preMaterial: "material fotográfico", preRecursos: "recursos", fechaEntregaDiseno: "entrega del diseño",
+  titulo: "título", eje: "eje", plan: "plan", idea: "idea", bajada: "bajada", objetivo: "objetivo", mensaje: "mensaje", cta: "CTA", copy: "copy", copysPorCanal: "copy por canal", canal: "canal", formato: "formato", canales: "canales", formatos: "formatos", wireframe: "boceto", fecha: "fecha", hora: "horario", referencia: "referencia", referencias: "referencias", materialNecesario: "material necesario", necesitaCliente: "pedidos al cliente", clientRequests: "pedidos al cliente", responsable: "responsable",
+  preCopyFinal: "copy definitivo", preIndicaciones: "indicaciones de diseño", preDimensiones: "dimensiones", preWireframe: "boceto", preGuion: "guion", preReferencias: "referencias visuales", preMaterial: "material fotográfico", preRecursos: "recursos", fechaEntregaDiseno: "entrega del diseño",
 };
 /** Registra qué cambió entre dos versiones y, si el contenido estaba en ajustes, quién lo pidió. */
 export function recordContentChange(before: ModuleRecord, values: Record<string, string>, actor: string, at: string): Record<string, string> {
@@ -240,7 +241,7 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
       // La aprobación inicial abre la preproducción: se precargan los datos ya validados.
       values.preCopyFinal ||= values.copy || "";
       values.preDimensiones ||= pieceChannels(values).map((channel) => `${channel} · ${pieceFormats(values)[channel] || "formato a definir"}: ${isContentChannel(channel) ? formatDimensions(channel, pieceFormats(values)[channel]) : FORMAT_DIMENSIONS[pieceFormats(values)[channel]] || "a definir"}`).join("\n") || FORMAT_DIMENSIONS[values.formato] || "";
-      values.preWireframe ||= wireframeSummary(values.wireframe);
+      values.preWireframe ||= sketchSummary(values);
       values.preReferencias ||= [values.referencia, values.referencias].filter(Boolean).join("\n");
       to = "Preproducción"; break;
     case "send-to-design": {
@@ -384,11 +385,20 @@ export function linkedMaterials(values: Record<string, string>): LinkedMaterial[
   return readArray<LinkedMaterial>(values[MATERIALS_FIELD]).filter((item) => item && typeof item.id === "string" && Boolean(item.id));
 }
 
-/** Resumen en texto del wireframe guardado (para la preproducción y el pedido de diseño). */
+/** Resumen en texto del boceto guardado (para la preproducción y el pedido de diseño). */
 export function wireframeSummary(raw?: string) {
   try {
     const parsed = JSON.parse(raw || "null") as { channel?: string; format?: string; frames?: { title?: string; text?: string; visual?: string }[] } | null;
     if (!parsed || !Array.isArray(parsed.frames) || !parsed.frames.length) return "";
     return [`${parsed.channel || ""} · ${parsed.format || ""}`.trim(), ...parsed.frames.map((frame, index) => `${index + 1}. ${[frame.title, frame.text, frame.visual ? `Visual: ${frame.visual}` : ""].filter(Boolean).join(" — ")}`)].join("\n");
   } catch { return ""; }
+}
+
+/** El pedido de diseño conserva el texto de todos los canales activos. */
+export function sketchSummary(values:Record<string,string>){
+  const formats=pieceFormats(values);
+  return pieceChannels(values).map(channel=>{
+    const sketch=wireframeFor(values,channel,formats[channel]);
+    return sketch?wireframeSummary(JSON.stringify(sketch)):"";
+  }).filter(Boolean).join("\n\n");
 }

@@ -1,5 +1,6 @@
 "use client";
 import {sharedOpen} from "../shared-cache";
+import { PlanEditorialSettings } from "../modules/content-guidelines";
 import {serviceLabel} from "../os-data";
 import {useOsStore} from "../os-store";
 import { useState, type ReactNode } from "react";
@@ -42,7 +43,7 @@ export function PlanView({
 }) {
   const { k, editable, invalid, mutate, context } = useKnowledge(client);
   const {servicesOf}=useOsStore();
-  const active = sharedOpen()?servicesOf(client.slug):[GENERAL_PLAN_SERVICE];
+  const active = servicesOf(client.slug).filter(id=>sharedOpen()||id==="contenidos"||id===GENERAL_PLAN_SERVICE);
   const modules = visiblePlan(k, active);
   const [editor, setEditor] = useState<{
     item: KnowledgeItem;
@@ -181,6 +182,7 @@ export function PlanView({
               state={moduleState(module)}
             >
               <ReviewBanner client={client} type="marketing-plan" id={module.service} />
+              {module.service==="contenidos" && <PlanEditorialSettings client={client}/>}
               {module.templatePending ? (
                 <section className={m.block}>
                   <p>Plantilla estratégica pendiente de definición</p>
@@ -202,7 +204,7 @@ export function PlanView({
                     </div>
                   ) : null}
                   {module.blueprints.map((bp) => (
-                    <div className={m.block} key={bp.id}>
+                    <div className={m.block} key={bp.id} id={"decision-"+module.service+"-"+bp.id} style={{scrollMarginTop:100}}>
                       <div className={m.blockHead}>
                         <h4>{bp.label}</h4>
                         <div className={m.actions}>

@@ -259,7 +259,7 @@ test("Plan de marketing general y lineamientos específicos dentro de cada módu
     "Implementación de CRM": true,
   });
   const index = page.getByRole("navigation", { name: "Índice de Plan de Marketing" });
-  await expect(index.getByRole("link")).toHaveText(["Estrategia general"]);
+  await expect(index.getByRole("link")).toHaveText(["Estrategia general","Contenidos"]);
   await expect(index.getByRole("link", { name: "Desarrollo web", exact: true })).toHaveCount(0);
   await planBlock(page, "lineamientos-generales", "Objetivos del plan").getByRole("button", { name: "+ Agregar", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Enunciado").fill("Objetivo persistente QA");

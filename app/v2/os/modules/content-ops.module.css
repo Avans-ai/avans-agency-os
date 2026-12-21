@@ -180,3 +180,8 @@
   .inlineField { width: 100%; }
   .inlineField select, .inlineField input { flex: 1; min-width: 0; }
 }
+
+.frameCanvas:has(textarea){grid-template-columns:minmax(0,1fr);width:100%;min-height:215px;align-content:center;background:linear-gradient(150deg,#f9f7f2,#f3eee9);gap:8px}
+.frameCanvas textarea{display:block;resize:vertical;min-width:0;width:100%;max-height:152px;padding:6px;border:1px solid transparent;color:#24262a;font:inherit;line-height:1.35;font-size:13px;background:#ffffff80;border-radius:6px;text-align:center}
+.frameCanvas textarea:first-of-type{font-size:15px;font-weight:650}
+.frameCanvas textarea:is(:hover,:focus){background:#fff;border-color:#cd6947}

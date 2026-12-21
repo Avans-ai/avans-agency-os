@@ -119,7 +119,7 @@ test("module Kanban shows only its own tasks; a task created in a module is the 
   // Contenidos no usa kanban: vista directa por responsable, solo con sus tareas.
   await page.goto("/v2/clientes/epsa/contenido?seccion=tareas");
   await expect(page.getByLabel("Kanban de Contenidos")).toHaveCount(0);
-  const contentTasks = page.getByRole("list", { name: "Tareas de Contenidos por responsable" });
+  const contentTasks = page.getByRole("list", { name: "Tareas de EPSA / Line Up por rol y persona" });
   for (const id of ["T-142", "T-144", "T-147"]) await expect(contentTasks.locator(`[data-task-id="${id}"]`)).toHaveCount(1);
   await expect(contentTasks.locator('[data-task-id="T-143"]')).toHaveCount(0);
 
@@ -209,8 +209,8 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   const errors = errorsOf(page);
   await page.goto("/v2/clientes/epsa/contenido");
   const contentNav = sectionNav(page, "Contenidos");
-  await expect(contentNav.getByRole("link")).toHaveText([/^Calendario/, /^Ideas/, /^Tareas/, /^Resultados/]);
-  await expect(page.getByRole("navigation", { name: "Áreas de Contenidos" }).getByRole("link")).toHaveText(["Operación mensual", "Lineamientos"]);
+  await expect(contentNav.getByRole("link")).toHaveText(["Planificación", "Ideas", "Lineamientos"]);
+  await expect(contentNav.getByRole("link",{name:"Tareas"})).toHaveCount(0);
   await expect(page.getByRole("grid", { name: /Calendario editorial · /i })).toBeVisible();
   // La validación vive en la ficha: un enlace anterior a «Validaciones» lleva al calendario.
   await page.goto("/v2/clientes/epsa/contenido?seccion=aprobaciones");
@@ -246,7 +246,7 @@ test("contenidos, estrategia, web and audiovisual workspaces show their own obje
   const persistedPiece = await page.evaluate(() => JSON.parse(localStorage.getItem("avans-os:preview:v1:client:epsa:module:contenidos:piezas")!).value.find((record: { id: string }) => record.id === "PZA-EPSA-01"));
   expect(persistedPiece.values).toMatchObject({ copy: "Algo nuevo llega a la línea técnica.", estado: "Programado", version: "v3", archivoDiseno: "https://example.com/line-up-v3.pdf" });
   expect(JSON.parse(persistedPiece.values.contentTransitions).map((entry: { to: string }) => entry.to)).toEqual(["Ajustes", "Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado"]);
-  await page.getByRole("button", { name: "← Volver al calendario" }).click();
+  await page.getByRole("button", { name: "← Volver a planificación" }).click();
   await page.getByRole("group", { name: "Vista del calendario" }).getByRole("button", { name: "Semana" }).click();
   await expect(page.getByText(/Semana del/)).toBeVisible();
 

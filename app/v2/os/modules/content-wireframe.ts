@@ -1,4 +1,4 @@
-/* Wireframe preliminar de un contenido (puro). No es el diseño final: ordena qué va en cada
+/* Boceto preliminar de un contenido (puro). No es el diseño final: ordena qué va en cada
  * imagen, lámina o escena para que Diseño produzca la pieza. Se arma por formato:
  *   post / publicación → imagen + título + texto;  carrusel → secuencia de láminas;
  *   historia → pantallas verticales;  reel / video → escenas con texto en pantalla y duración.
@@ -62,7 +62,7 @@ export function readWireframe(raw?: string): Wireframe | null {
     return { ...value, shape: value.shape || formatShape(value.format), aspect: value.aspect || formatAspect(value.format), frames: value.frames.filter((frame) => frame && typeof frame.title === "string").slice(0, 20) };
   } catch { return null; }
 }
-/** Normaliza un wireframe editado o recibido (límites de tamaño y cantidad de cuadros). */
+/** Normaliza un boceto editado o recibido (límites de tamaño y cantidad de cuadros). */
 export function cleanWireframe(input: Wireframe): Wireframe {
   const frames = input.frames.slice(0, 20).map((frame, index) => ({
     id: frame.id || `f${index + 1}`,
@@ -70,12 +70,12 @@ export function cleanWireframe(input: Wireframe): Wireframe {
     title: String(frame.title || "").slice(0, 120), text: String(frame.text || "").slice(0, 400), visual: String(frame.visual || "").slice(0, 300),
     ...(frame.duration ? { duration: String(frame.duration).slice(0, 20) } : {}),
   }));
-  if (!frames.length) throw new Error("El wireframe necesita al menos un cuadro.");
+  if (!frames.length) throw new Error("El boceto necesita al menos un cuadro.");
   return { ...input, shape: formatShape(input.format), aspect: formatAspect(input.format), frames, notes: input.notes?.slice(0, 600) };
 }
 
 /** Conserva la última estructura por red y formato además del campo histórico de Diseño. */
-export function wireframeFor(values: Record<string, string>, channel: string, format: string) {
+export function wireframeFor(values: Record<string, string | undefined>, channel: string, format: string) {
   const last = readWireframe(values.wireframe);
   if (last?.channel === channel && last.format === format) return last;
   try {

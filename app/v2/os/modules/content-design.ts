@@ -4,7 +4,7 @@
  * Usa `upsertDesignRequest` (un pedido por contenido, id `DIS-<contenidoId>`) sin
  * modificarlo: solo completa campos del mismo registro. */
 import { upsertDesignRequest, type DesignContext } from "./design-model";
-import { clientRequests, VIDEO_FORMATS } from "./content-workflow";
+import { clientRequests, VIDEO_FORMATS, sketchSummary } from "./content-workflow";
 import type { ModuleRecord } from "./types";
 
 const join = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join("\n\n");
@@ -18,6 +18,7 @@ export function contentDesignValues(content: ModuleRecord, system: ModuleRecord[
   const v = content.values;
   const resources = designSystemResources(system, content.client);
   const requests = clientRequests(v);
+  const sketch=sketchSummary(v);
   return {
     detalle: join(v.preCopyFinal ? `Copy definitivo:\n${v.preCopyFinal}` : v.copy ? `Copy aprobado:\n${v.copy}` : "", v.idea && `Idea: ${v.idea}`, v.bajada && `Bajada: ${v.bajada}`, v.cta && `CTA: ${v.cta}`),
     concepto: v.conceptoVisual || v.mensaje || "",
@@ -30,7 +31,7 @@ export function contentDesignValues(content: ModuleRecord, system: ModuleRecord[
       requests.length ? `Material del cliente:\n${requests.map((item) => `· ${item.type}: ${item.detail} (${item.status})`).join("\n")}` : "",
       resources.length ? `Design System:\n${resources.map((item) => `· ${item}`).join("\n")}` : "Design System: sin recursos cargados para esta cuenta; usar los materiales de la Ficha.",
     ),
-    consideraciones: join(v.preIndicaciones, v.preDimensiones && `Dimensiones: ${v.preDimensiones}`, v.preWireframe && `Wireframe: ${v.preWireframe}`, VIDEO_FORMATS.includes(v.formato) && v.preGuion ? `Guion:\n${v.preGuion}` : ""),
+    consideraciones: join(v.preIndicaciones, v.preDimensiones && `Dimensiones: ${v.preDimensiones}`, v.preWireframe && `Boceto: ${v.preWireframe}`, sketch&&sketch!==v.preWireframe?`Cuadros por canal · ${sketch}`:"", VIDEO_FORMATS.includes(v.formato) && v.preGuion ? `Guion:\n${v.preGuion}` : ""),
     fechaObjetivo: v.fechaEntregaDiseno || v.fecha || "",
     recursosSistema: String(resources.length),
     ejeNombre: axis?.values.nombre || "",

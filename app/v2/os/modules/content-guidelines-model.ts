@@ -28,7 +28,7 @@ export const GUIDELINE_SECTIONS: { id: GuidelineSectionId; label: string; descri
     { key: "forbiddenWords", label: "Palabras prohibidas", hint: "Una por línea. Su uso es un incumplimiento crítico.", list: true },
     { key: "avoidExpressions", label: "Expresiones a evitar", hint: "Una por línea. Su uso genera una advertencia.", list: true },
   ] },
-  { id: "visual", label: "Identidad visual", description: "Criterios que siguen el wireframe y el diseño.", fields: [
+  { id: "visual", label: "Identidad visual", description: "Criterios que siguen el boceto y el diseño.", fields: [
     { key: "visualCriteria", label: "Criterios visuales" },
     { key: "photoStyle", label: "Estilo fotográfico" },
     { key: "designCriteria", label: "Criterios de diseño" },

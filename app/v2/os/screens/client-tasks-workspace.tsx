@@ -95,7 +95,7 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
       title: serviceLabel(serviceId),
       subtitle: activeIds.includes(serviceId) ? "Módulo activo" : "Módulo inactivo",
       tasks: visible.filter((task) => serviceForTask(task) === serviceId),
-      href: activeIds.includes(serviceId) ? `${serviceHref(client.slug, serviceId)}?seccion=tareas` : undefined,
+      href: activeIds.includes(serviceId) ? serviceId==="contenidos"?"/v2/clientes/"+client.slug+"/tareas?modulo=contenidos":`${serviceHref(client.slug, serviceId)}?seccion=tareas` : undefined,
       hrefLabel: `Abrir tareas de ${serviceLabel(serviceId)}`,
       inactive: !activeIds.includes(serviceId),
     })).filter((group) => group.tasks.length || !group.inactive)
@@ -272,7 +272,7 @@ export function ClientTasksWorkspace({ client }: { client: OsClient }) {
         {!canCreate ? <p className={s.demoNote}>Tu rol puede visualizar todas las tareas, pero solo modifica módulos permitidos de clientes asignados. Los permisos son visuales: todavía no se aplican en servidor.</p> : null}
       </div>
 
-      {selected ? <TaskSidePanel key={selected.id} item={selected} readOnly onClose={closePanel} /> : null}
+      {selected ? <TaskSidePanel key={selected.id} item={selected} readOnly={serviceForTask(selected)!=="contenidos"||!canEditService(role,client.slug,"contenidos")} onClose={closePanel} /> : null}
       {creating ? <NewTaskModal clientSlug={client.slug} serviceId={moduleFilter === "todos" ? undefined : moduleFilter} onClose={() => setCreating(false)} onCreated={() => clearFilters({ scope: "", archived: false })} /> : null}
     </>
   );

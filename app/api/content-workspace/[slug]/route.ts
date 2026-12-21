@@ -1,3 +1,4 @@
+import {requiresClaude,verifyDeliveries} from "../../../../lib/content-workspace/review";
 import { editorialContext } from "../../../../lib/client-profile/editorial";
 import {
   readProfile,
@@ -14,7 +15,7 @@ import {
 import { NextResponse } from "next/server";
 import { isSameOrigin, requireApiAuth } from "../../../../lib/auth/session";
 import { createSupabaseAdminClient } from "../../../../lib/supabase/admin";
-import { getAccount, getState } from "../../../../lib/content-workspace/access";
+import { getAccount, getState, readEditorial } from "../../../../lib/content-workspace/access";
 import {
   changeDocument,
   documentLimit,
@@ -50,6 +51,7 @@ async function workspace(req: Request, { params }: Route) {
       : 0;
     return json({
       ...current,
+      editorial: account.manage?undefined:(await readEditorial(account))?.plan,
       profileAi,
       attempts,
       contentActive: account.contentActive,
@@ -104,13 +106,14 @@ async function workspace(req: Request, { params }: Route) {
   const current = await getState(account.id, account.org);
   if (input?.revision !== current.revision)
     return json({ error: "CONFLICT" }, 409);
+  if(!account.manage && ["content-guidelines:v2","service-guidelines:contenidos","module:contenidos:ejes"].some(k=>Object.hasOwn(input.changes??{},k)))
+    return json({error:"FORBIDDEN"},403);
   const editorial =
-    account.manage &&
     Object.hasOwn(input.changes ?? {}, "module:contenidos:piezas")
-      ? editorialContext(
+      ? account.manage ? editorialContext(
           (await readProfile(account)).document["knowledge:v1"],
           account.slug,
-        )
+        ) : await readEditorial(account)
       : undefined;
   let document;
   try {
@@ -126,6 +129,17 @@ async function workspace(req: Request, { params }: Route) {
     return json({ error: "INVALID_CHANGE" }, 422);
   }
   const db = createSupabaseAdminClient();
+  if(requiresClaude(auth.ctx,account,process.env.AVANS_CONTENT_REVIEW_SCOPE)&&Object.hasOwn(input.changes,"module:contenidos:piezas")){
+    try{
+      await verifyDeliveries(current.document,document,async(id,piece,revision)=>{
+        const {data,error}=await db.from("content_ai_runs").select("result")
+        .eq("id",id).eq("action","audit").eq("provider","anthropic").eq("status","ok")
+        .eq("organization_id",account.org).eq("client_id",account.id).eq("content_key",piece)
+        .eq("guidelines_revision",revision).maybeSingle();
+        return error?null:data?.result??null;
+      });
+    }catch{return json({error:"AUDIT_REQUIRED"},422);}
+  }
   const patch = {
     revision: current.revision + 1,
     document,

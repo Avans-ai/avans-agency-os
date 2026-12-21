@@ -30,9 +30,8 @@ const learningsDef = collectionDef(SERVICE, "aprendizajes")!;
  * El plan de contenidos por período, el tablero por etapa y las validaciones separadas se
  * retiraron: los ejes viven en Lineamientos y la validación, en la ficha de cada contenido. */
 export const CONTENT_OPERATION_SECTIONS = [
-  { id: "calendario", label: "Calendario" },
+  { id: "calendario", label: "Planificación" },
   { id: "ideas", label: "Ideas" },
-  { id: "tareas", label: "Tareas" },
   { id: "resultados", label: "Resultados" },
 ] as const;
 /** Secciones anteriores y a dónde llevan (conservando el resto de la query). */
@@ -57,7 +56,7 @@ export function ContentIdeasSection({ client, editable }: { client: OsClient; ed
   const navigate = useReturnNavigation();
   const thumbs = useContentThumbs(client);
   const base = serviceHref(client.slug, SERVICE);
-  return <div className={c.section}><section className={c.workPanel} aria-labelledby="content-ideas"><header className={c.workHead}><div><h2 id="content-ideas">Ideas</h2><p>Oportunidades, referencias y contenidos futuros. Planificá una idea para llevarla al calendario.</p></div></header>
+  return <div className={c.section}><section className={c.workPanel} aria-labelledby="content-ideas"><header className={c.workHead}><div><h2 id="content-ideas">Ideas</h2><p>Oportunidades, referencias y contenidos futuros. Planificá una idea para sumarla a la planificación.</p></div></header>
     <IdeasBlock client={client} pieces={[]} refs={data} thumbs={thumbs} canPlan={editable && CONTENT_PLANNERS.includes(role)} editable={editable} onOpenPiece={(record) => navigate(pieceHref(base, record.id, record.values.fecha))} />
   </section></div>;
 }

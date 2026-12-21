@@ -10,6 +10,7 @@
  * el contenido cambiado) o una persona autorizada registre una excepción. Nunca se aprueba solo. */
 import { CHANNEL_COPY_LIMIT, channelCopy, channelProblems, channelValues, INSTAGRAM_MAX_HASHTAGS, pieceChannels, pieceFormats } from "./content-channels";
 import { checkContentGuidelines, normalizeText, type GuidelineDont } from "./content-guideline-check";
+import { wireframeFor } from "./content-wireframe";
 import { readArray } from "./content-workflow";
 
 export type AuditSeverity = "info" | "warning" | "critical";
@@ -51,6 +52,13 @@ export type AuditGuidelines = {
 export type AuditPeer = { id: string; title: string; copy: string; idea?: string };
 export type AuditInput = { values: Record<string, string>; guidelines: AuditGuidelines; peers: AuditPeer[] };
 
+export function sketchTexts(values:Record<string,string|undefined>){
+ const formats=pieceFormats(values);
+ return pieceChannels(values).flatMap(channel=>{
+  const wire=wireframeFor(values,channel,formats[channel]);
+  return (wire?.frames??[]).map((frame,index)=>({channel,frame:index+1,title:frame.title||"",text:frame.text||""}));
+ });
+}
 const AUDITED_FIELDS = ["titulo", "eje", "idea", "copy", "canales", "formatos", "canal", "formato", "referencia"] as const;
 /** Huella del contenido revisado: si cambia el texto o los canales, la revisión anterior deja de valer. */
 export function contentHash(values: Record<string, string | undefined>) {
@@ -60,6 +68,8 @@ export function contentHash(values: Record<string, string | undefined>) {
     const copies = pieceChannels(values).map((channel) => channelCopy(values, channel).trim());
     if (copies.some((copy) => copy !== (values.copy || "").trim())) text += "\u001fcopysPorCanal=" + JSON.stringify(copies);
   }
+  const sketch=sketchTexts(values);
+  if(sketch.length)text+="\u001fboceto="+JSON.stringify(sketch);
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index++) { hash ^= text.charCodeAt(index); hash = Math.imul(hash, 0x01000193) >>> 0; }
   return hash.toString(16).padStart(8, "0");
@@ -139,11 +149,16 @@ function auditText({ values, guidelines, peers }: AuditInput) {
   if (copy && channels.every((channel) => !CHANNEL_COPY_LIMIT[channel] || copy.length <= CHANNEL_COPY_LIMIT[channel]!)) compliances.push("Extensión dentro del límite de cada canal.");
 
   // Palabras prohibidas (Lineamientos + Ficha) = crítico; expresiones a evitar y don'ts = advertencia.
-  const check = checkContentGuidelines(values, {
+  const sources = {
     avoid: Array.from(new Set([...guidelines.forbiddenWords, ...guidelines.fichaAvoid])),
     use: [...guidelines.allowedWords, ...guidelines.fichaUse],
     donts: [...guidelines.avoidExpressions.map((text) => ({ text: `«${text}»`, source: "notes" as const, examples: "" })), ...guidelines.donts],
-  });
+  };
+  const check=checkContentGuidelines(values,sources);
+  for(const sketch of sketchTexts(values)){
+    const part=checkContentGuidelines({titulo:sketch.title,copy:sketch.text},sources);
+    for(const warning of part.warnings)check.warnings.push({...warning,field:"boceto",fieldLabel:"Boceto · "+sketch.channel+" · cuadro "+sketch.frame+" · "+(warning.field==="titulo"?"Título":"Texto")});
+  }
   for (const warning of check.warnings) {
     const forbidden = warning.severity === "avoid";
     const fromDoc = forbidden && guidelines.forbiddenWords.some((word) => normalizeText(word) === normalizeText(warning.term));
@@ -224,9 +239,11 @@ export type AuditGate =
   | { status: "blocked"; run: AuditRun; critical: AuditFinding[]; message: string }
   | { status: "ok"; run: AuditRun; exception?: AuditException; warnings: AuditFinding[] };
 /** ¿Se puede enviar a la próxima etapa de aprobación? Requiere una revisión del contenido vigente. */
-export function auditGate(values: Record<string, string | undefined>): AuditGate {
+export function auditGate(values: Record<string, string | undefined>,revision?:number): AuditGate {
   const run = auditRuns(values).at(-1);
   if (!run) return { status: "missing", message: "Falta la revisión inteligente de este contenido." };
+  if (revision!==undefined && run.guidelinesRevision!==revision) return {status:"stale",run,message:"Cambió el plan. Al enviar se revisará la versión vigente."};
+  if (run.ai?.status==="error")return {status:"stale",run,message:"La revisión quedó incompleta. Volvé a intentarlo antes de enviar."};
   if (run.contentHash !== contentHash(values)) return { status: "stale", run, message: "El contenido cambió después de la última revisión." };
   const critical = run.findings.filter((item) => item.severity === "critical");
   const warnings = run.findings.filter((item) => item.severity === "warning");
@@ -243,7 +260,7 @@ export function actionNeedsAudit(action: string, designReview: boolean) {
 
 /** Une la corrida de reglas con lo que devolvió la IA (si participó), sin duplicar observaciones. */
 export function buildAuditRun(input: { id: string; at: string; actor: string; contentVersion: string; values: Record<string, string>; guidelinesRevision: number; rules: { findings: AuditFinding[]; compliances: string[] }; ai: AuditAiInfo; aiFindings?: AuditFinding[]; aiCompliances?: string[] }): AuditRun {
-  const aiFindings = (input.aiFindings || []).filter((item) => !input.rules.findings.some((rule) => rule.field === item.field && normalizeText(rule.element) === normalizeText(item.element)));
+  const aiFindings = (input.aiFindings || []).filter((item) => !input.rules.findings.some((rule) => rule.severity===item.severity && rule.field === item.field && normalizeText(rule.element) === normalizeText(item.element)));
   const findings = [...input.rules.findings, ...aiFindings];
   return {
     id: input.id, at: input.at, actor: input.actor, contentVersion: input.contentVersion, contentHash: contentHash(input.values), guidelinesRevision: input.guidelinesRevision,

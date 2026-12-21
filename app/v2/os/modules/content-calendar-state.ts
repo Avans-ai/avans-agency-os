@@ -56,7 +56,7 @@ export function readCalendarState(params: URLSearchParams, defaultView: Calendar
     axis: clean(params.get("eje")) || "todos",
     owner: clean(params.get("resp")) || "todos",
     plan: clean(params.get("plan")) || "todos",
-    period: period === "sin-fecha" || MONTH.test(period) ? period : "todos",
+    period: period === "sin-fecha" || MONTH.test(period) ? period : view==="lista" && !period && rawView!=="tablero" ? date.slice(0,7) : "todos",
     query: clean(params.get("q"), 80),
     piece: clean(params.get("pieza")) || clean(params.get("registro")) || null,
   };
@@ -71,7 +71,7 @@ export function calendarQuery(params: URLSearchParams, patch: Partial<CalendarSt
   const state: CalendarState = { ...current, ...patch };
   for (const [key, name] of Object.entries(PARAM) as [Exclude<keyof CalendarState, "piece">, string][]) {
     const value = state[key];
-    const isDefault = key === "view" ? value === defaultView : key === "date" ? false : key === "query" ? !value : value === "todos" || !value;
+    const isDefault = key === "period" && state.view==="lista" ? false : key === "view" ? value === defaultView : key === "date" ? false : key === "query" ? !value : value === "todos" || !value;
     if (isDefault) next.delete(name); else next.set(name, String(value));
   }
   next.set("mes", state.date.slice(0, 7));

@@ -101,7 +101,7 @@ test("una pieza recorre el proceso desde el calendario: ajustes, aprobaciones po
   expect(workspace.notifications.length).toBeGreaterThan(notificationsBefore);
 
   // «Volver» recupera la semana del calendario y la pieza aparece con su marca de programación local.
-  await page.getByRole("button", { name: "← Volver al calendario" }).click();
+  await page.getByRole("button", { name: "← Volver a planificación" }).click();
   await expect(page).toHaveURL(/vista=semana/);
   await expect(page).toHaveURL(/fecha=2026-12-07/);
   await expect(page).not.toHaveURL(/pieza=/);
@@ -120,7 +120,7 @@ test("«Volver» desde una pieza restaura mes, vista, filtros y búsqueda; cambi
   const title = page.getByRole("heading", { level: 2, name: "Carrusel: beneficios en comercios adheridos" });
   await expect(title).toBeVisible();
   await expect(page).toHaveURL(/pieza=PZA-ACA-D06/);
-  const back = page.getByRole("button", { name: "← Volver al calendario" });
+  const back = page.getByRole("button", { name: "← Volver a planificación" });
 
   // Cambios sin guardar: «Volver» pide confirmación; si se cancela, la ficha queda abierta.
   const validation = timeline(page);
@@ -211,7 +211,7 @@ test("materiales vinculados desde Archivos y documentos: se consultan sin copiar
   await expect(page.getByRole("complementary", { name: "Validación" })).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("comercios adheridos");
   await page.goto("/v2/clientes/epsa/contenido?seccion=calendario&vista=lista");
-  await page.getByRole("list", { name: "Contenidos planificados" }).getByRole("button").first().click();
+  await page.getByRole("table", { name: "Contenidos planificados" }).getByRole("button").first().click();
   await page.getByRole("region", { name: "Materiales vinculados" }).getByRole("button", { name: "Vincular material" }).click();
   const epsaPicker = page.getByRole("dialog", { name: "Vincular material" });
   await epsaPicker.getByLabel("Buscar material").fill("Brief QA");
@@ -228,7 +228,7 @@ test("programación local vs. confirmada, publicaciones sin verificar y 390 px s
   await expect(page.locator("main")).not.toContainText("confirmada por Metricool");
 
   await page.goto("/v2/clientes/aca/contenido?seccion=calendario&vista=lista&periodo=2026-10");
-  const published = page.getByRole("listitem").filter({ hasText: "Reel: asistencia en ruta" });
+  const published = page.getByRole("row").filter({ hasText: "Reel: asistencia en ruta" });
   await expect(published).toContainText("sin verificar", { ignoreCase: true });
   await published.getByRole("button", { name: "Reel: asistencia en ruta", exact: true }).click();
   await expect(head(page).getByText("Publicación sin verificar")).toBeVisible();
