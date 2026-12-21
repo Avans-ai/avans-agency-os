@@ -20,6 +20,7 @@ type Account = {
   slug: string;
   name: string;
   manage: boolean;
+  acaPilot: { id: string; slug: string; org: string } | null;
 };
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 // Cuatro reservas totales de ACA entre todos los administradores, sin reinicio diario.
@@ -40,10 +41,14 @@ export function pilotAllowed(
     !!account.org &&
     account.org === trialOrganization(ctx) &&
     account.manage &&
-    account.slug === "aca" &&
+    !!account.id &&
+    !!account.slug &&
+    account.acaPilot?.id === account.id &&
+    account.acaPilot.slug === account.slug &&
+    account.acaPilot.org === account.org &&
     account.name.trim().toLowerCase() === "aca" &&
     env.VERCEL_ENV === "production" &&
-    env.AVANS_ACA_STRATEGY_ENABLED !== "false" &&
+    env.AVANS_ACA_STRATEGY_ENABLED?.trim().toLowerCase() !== "false" &&
     trialEnabled(env)
   );
 }
@@ -155,18 +160,16 @@ export async function runStrategy(
     if (!budget.slots.length) throw Error("LIMIT");
     id = budget.slots[0];
   }
-  const { error } = await db
-    .from("agent_runs")
-    .insert({
-      id,
-      organization_id: org,
-      entity_type: account
-        ? "avans_aca_strategy_v1"
-        : "avans_strategy_example_v1",
-      status: "running",
-      model,
-      input: { sourceCount: sources.length },
-    });
+  const { error } = await db.from("agent_runs").insert({
+    id,
+    organization_id: org,
+    entity_type: account
+      ? "avans_aca_strategy_v1"
+      : "avans_strategy_example_v1",
+    status: "running",
+    model,
+    input: { sourceCount: sources.length },
+  });
   if (error) throw Error(error.code === "23505" ? "BUSY" : "STORE");
   const finish = (x: Record<string, unknown>) =>
     db

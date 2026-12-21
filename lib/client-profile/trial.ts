@@ -23,7 +23,7 @@ type TrialResult =
 // attachments, identity, database text or customer information enter the prompt.
 export function trialEnabled(env: NodeJS.ProcessEnv) {
   return (
-    env.AVANS_PROFILE_TRIAL_ENABLED !== "false" &&
+    env.AVANS_PROFILE_TRIAL_ENABLED?.trim().toLowerCase() !== "false" &&
     env.AVANS_AUTH_REQUIRED === "true" &&
     env.VERCEL === "1" &&
     (env.VERCEL_ENV === "production" ||
@@ -31,10 +31,10 @@ export function trialEnabled(env: NodeJS.ProcessEnv) {
         env.VERCEL_GIT_COMMIT_REF === "avans-ai")) &&
     env.VERCEL_GIT_REPO_OWNER?.toLowerCase() === "avans-ai" &&
     env.VERCEL_GIT_REPO_SLUG === "avans-agency-os" &&
-    env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ===
+    env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, "") ===
       "https://pxppohtfbbkbodjqqfqb.supabase.co" &&
-    env.AI_MODEL === model &&
-    env.AI_PROVIDER === "anthropic" &&
+    env.AI_MODEL?.trim() === model &&
+    env.AI_PROVIDER?.trim() === "anthropic" &&
     !!env.ANTHROPIC_API_KEY?.trim()
   );
 }
@@ -97,16 +97,14 @@ export async function generateTrial(
   );
   if (!provider || provider.id !== "anthropic") return { state: "off" };
   // Atomic reservation across preview and production, including concurrent clicks.
-  const { error } = await db
-    .from("agent_runs")
-    .insert({
-      id: trialRun,
-      organization_id: org,
-      entity_type: tag,
-      status: "running",
-      model,
-      input: { sourceCount: 3 },
-    });
+  const { error } = await db.from("agent_runs").insert({
+    id: trialRun,
+    organization_id: org,
+    entity_type: tag,
+    status: "running",
+    model,
+    input: { sourceCount: 3 },
+  });
   if (error?.code === "23505") return readTrial(db, org);
   if (error) throw Error("RESERVE");
   const finish = (values: Record<string, unknown>) =>

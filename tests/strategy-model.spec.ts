@@ -1,3 +1,4 @@
+import { identifyAca } from "../lib/client-profile/pilot-scope";
 import { test, expect } from "@playwright/test";
 import { strategyFixture } from "./strategy-fixture";
 import { strategyExample } from "../lib/client-profile/strategy-example";
@@ -146,13 +147,18 @@ test("Piloto · solo ACA, producción, organización y administrador correctos",
       { organizationId: "org", organizationSlug: "avans", role: "admin" },
     ],
   };
-  const account = {
+  const entry = {
     id: "id",
     org: "org",
     manage: true,
     name: "ACA",
-    slug: "aca",
+    slug: "nombre-de-ruta-interno",
   };
+  const account = { ...entry, acaPilot: identifyAca([entry], entry) };
+  expect(
+    identifyAca([entry, { ...entry, id: "segunda", slug: "otra" }], entry),
+  ).toBeNull();
+  expect(identifyAca([{ ...entry, id: "segunda" }], entry)).toBeNull();
   const env = {
     NODE_ENV: "production",
     AVANS_AUTH_REQUIRED: "true",
@@ -166,9 +172,23 @@ test("Piloto · solo ACA, producción, organización y administrador correctos",
     ANTHROPIC_API_KEY: "test-only",
   } as NodeJS.ProcessEnv;
   expect(pilotAllowed(ctx, account, env)).toBe(true);
+  expect(
+    pilotAllowed(ctx, account, {
+      ...env,
+      NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL + "  ",
+    }),
+  ).toBe(true);
+  expect(
+    pilotAllowed(ctx, account, {
+      ...env,
+      AVANS_ACA_STRATEGY_ENABLED: "false ",
+    }),
+  ).toBe(false);
   expect(new Set(pilotSlots).size).toBe(4);
   for (const diff of [
     { slug: "otro" },
+    { id: "otra" },
+    { acaPilot: null },
     { name: "otro" },
     { org: "otra" },
     { manage: false },

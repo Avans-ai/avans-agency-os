@@ -1,4 +1,5 @@
 import "server-only";
+import { identifyAca } from "../client-profile/pilot-scope";
 import { createSupabaseAdminClient } from "../supabase/admin";
 import {
   canManageClient,
@@ -73,8 +74,11 @@ export async function workspaceAccounts(ctx: AuthContext) {
   }));
 }
 export async function getAccount(ctx: AuthContext, slug: string) {
-  const choices = (await workspaceAccounts(ctx)).filter((x) => x.slug === slug);
-  return choices.length === 1 ? choices[0] : null;
+  const accounts = await workspaceAccounts(ctx);
+  const choices = accounts.filter((x) => x.slug === slug);
+  if (choices.length !== 1) return null;
+  const current = choices[0];
+  return { ...current, acaPilot: identifyAca(accounts, current) };
 }
 export async function getState(id: string, org: string) {
   const db = await createSupabaseServerClient();
