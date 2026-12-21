@@ -180,7 +180,7 @@ export function changeDocument(
     const workflow = z
       .object({
         tasks: z
-          .array(z.object({ id: z.string(), clientSlug: z.literal(slug) }))
+          .array(z.object({ id: z.string().refine(id=>!id.startsWith("SVC-")), clientSlug: z.literal(slug) }))
           .max(3000),
         seq: z.number().int(),
         ideas: z.array(z.unknown()).max(0),

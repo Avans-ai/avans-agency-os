@@ -1,12 +1,16 @@
 /* Sólo existe en el navegador, entre el montaje y la salida de la cuenta.
    Nunca se hace fallback a la copia de demostración ante un error de red. */
+import type {ServiceModuleState} from "./service-modules";
+import type {OsTask,ServiceId} from "./os-data";
 type Change = { key: string; value: unknown };
 type Status = "saved" | "saving" | "conflict" | "error" | "invalid" | "expired";
 type Data = {
   revision: number;
   document: Record<string, unknown>;
   editable: boolean;
+  contentActive?:boolean;
   profileAi?: boolean;
+  attempts?: number;
   manage?: boolean;
   profile?: { revision: number; document: Record<string, unknown> } | null;
 };
@@ -18,6 +22,7 @@ type Cache = {
   profileRevision: number;
   profileError: boolean;
   profileAi: boolean;
+  attempts: number;
   revision: number;
   entries: Map<string, string>;
   queue: { scope: "profile" | "content"; changes: Record<string, unknown> }[];
@@ -32,9 +37,10 @@ const prefix = (slug: string) => "client:" + slug + ":";
 const stored = (v: unknown) => JSON.stringify({ version: 1, value: v });
 const sharedKey =
   /^(?:module:contenidos:[a-z0-9-]{1,60}|content-guidelines:(?:v2|learnings)|service-guidelines:contenidos)$/;
-const privateKey = /^(?:knowledge:v1|channels|reports:v1|report-reviews)$/;
+const privateKey = /^(?:knowledge:v1|channels|reports:v1|report-reviews|service-modules|module:(?!contenidos:)[a-z0-9-]+:[a-z0-9-]+)$/;
 export const sharedManager = (slug: string) =>
   current ? current.slug === slug && current.manage : undefined;
+export const sharedAttempts = () => current?.attempts ?? 0;
 export const sharedProfileAi = () => current?.profileAi === true;
 export const profileUnavailable = () => current?.profileError === true;
 export const sharedRevisions = () =>
@@ -66,14 +72,17 @@ export async function openShared(
   for (const [key, value] of Object.entries(data.profile?.document ?? {})) {
     if (privateKey.test(key)) entries.set(prefix(slug) + key, stored(value));
   }
+  const contracts=data.profile?.document["service-modules"] as ServiceModuleState|undefined;
+  const ids:ServiceId[]=contracts?Object.values(contracts.modules).filter(m=>m.active).map(m=>m.serviceId):data.contentActive===false?[]:["contenidos"];
   const workflow = data.document.workflow as
     { tasks: unknown[]; seq: number } | undefined;
+  const extraTasks=(data.profile?.document["service-tasks"]??[]) as OsTask[];
   entries.set(
     "workspace",
     stored({
-      tasks: workflow?.tasks || [],
+      tasks: [...(workflow?.tasks??[]),...extraTasks],
       seq: workflow?.seq || 150,
-      services: { [slug]: ["contenidos"] },
+      services: { [slug]: ids },
       ideas: [],
       ideaSeq: 40,
       role: "admin",
@@ -87,6 +96,7 @@ export async function openShared(
     edit: data.editable,
     manage: !!data.manage && !!data.profile,
     profileAi: !!data.profileAi,
+    attempts: data.attempts ?? 0,
     profileError: !!data.manage && !data.profile,
     profileRevision: data.profile?.revision ?? 0,
     revision: data.revision,
@@ -161,16 +171,19 @@ export function sharedWrite(writes: Change[]) {
     if (sharedKey.test(k)) changes[k] = value;
     if (privateKey.test(k)) profile[k] = value;
     if (key === "workspace") {
-      const v = value as { tasks: { clientSlug?: string }[]; seq: number };
+      const v = value as { tasks: OsTask[]; seq: number };
+      const privateTask=(task:OsTask)=>task.id.startsWith("SVC-");
+      const privateTasks=v.tasks.filter(privateTask);
+      const old = JSON.parse(c.entries.get(key)!).value;
+      if(JSON.stringify(privateTasks)!==JSON.stringify(old.tasks.filter(privateTask)))profile["service-tasks"]=privateTasks;
       const wf = {
-        tasks: v.tasks.filter((t) => t.clientSlug === c.slug),
+        tasks: v.tasks.filter((t) => t.clientSlug === c.slug&&!privateTask(t)),
         seq: v.seq,
         services: { [c.slug]: ["contenidos"] },
         ideas: [],
       };
-      const old = JSON.parse(c.entries.get(key)!).value;
       if (
-        JSON.stringify(wf.tasks) !== JSON.stringify(old.tasks) ||
+        JSON.stringify(wf.tasks) !== JSON.stringify(old.tasks.filter((t:OsTask)=>!privateTask(t))) ||
         wf.seq !== old.seq
       )
         changes.workflow = wf;

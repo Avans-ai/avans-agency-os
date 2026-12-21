@@ -106,8 +106,8 @@ export function ClientManagementHub({ client }: { client: OsClient }) {
             <h2 id="account-title">Información de la cuenta</h2>
           </div>
           <div className={s.actions}>
-            {!sharedOpen()&&<AddServiceModuleButton client={client} label="Gestionar módulos" variant="secondary" />}
-            <Link className={s.link} href={`/v2/clientes/${client.slug}?view=ficha`}>Canales y plataformas en la Ficha</Link>
+            {<AddServiceModuleButton client={client} label="Gestionar módulos" variant="secondary" />}
+            <Link className={s.link} href={`/v2/clientes/${client.slug}?view=ficha`}>Ver ficha del cliente</Link>
           </div>
         </div>
         <dl className={h.facts}>

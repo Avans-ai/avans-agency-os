@@ -3,6 +3,7 @@
 /* Vista genérica de una colección de objetos del módulo: listado con filtros,
  * alta, detalle con edición, aprobación, tareas vinculadas e historial.
  * Cada módulo la usa con sus propias definiciones (collections.ts). */
+import {sharedOpen} from "../shared-cache";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -117,6 +118,7 @@ export function RecordForm({
           let control: ReactNode;
           if (field.type === "textarea") control = <textarea {...common} rows={3} maxLength={1200} placeholder={field.placeholder} />;
           else if (field.type === "select") control = <select {...common}><option value="">Elegir…</option>{(field.options ?? []).map((option) => <option key={option}>{option}</option>)}</select>;
+          else if (field.type === "person"&&sharedOpen()) control=<input {...common} placeholder="Nombre de la persona"/>;
           else if (field.type === "person") control = <select {...common}><option value="">Sin asignar</option>{PEOPLE.map((person) => <option key={person}>{person}</option>)}</select>;
           else if (field.type === "ref" && field.ref) control = <select {...common}><option value="">Sin vincular</option>{(refs[field.ref] ?? []).filter((record) => record.id !== excludeId).map((record) => <option key={record.id} value={record.id}>{record.values[titleKeyOf(field.ref!)] || record.id}</option>)}</select>;
           else control = <input {...common} type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"} inputMode={field.type === "number" ? "decimal" : undefined} maxLength={200} placeholder={field.placeholder} />;
@@ -163,7 +165,7 @@ export function CollectionView({
   const params = useSearchParams();
   // ?registro=<id> abre el detalle (enlaces desde el asistente u otras vistas).
   const [openId, setOpenId] = useState<string | null>(() => params.get("registro"));
-  const profile = assistantProfile(serviceId, def.id);
+  const profile = sharedOpen()?null:assistantProfile(serviceId, def.id);
   const statusField = def.fields.find((field) => field.key === def.statusKey);
   const columns = def.fields.filter((field) => field.list && field.key !== def.titleKey).slice(0, 6);
   const titleKeyOf = (collection: string) => (collection === def.id ? def.titleKey : FALLBACK_TITLE[collection] ?? "nombre");
@@ -179,9 +181,9 @@ export function CollectionView({
 
   function handleCreate(values: Record<string, string>, note?: string) {
     const record = create(def, values, note);
-    if (!record) { notify("No se pudo guardar en este navegador", "error"); return null; }
+    if (!record) { notify("No se pudo guardar el registro", "error"); return null; }
     setCreating(false);
-    notify(`${newLabel(def).replace(/^Nuev[oa] /, "").replace(/^./, (letter) => letter.toUpperCase())} guardado en este navegador`, "success");
+    notify(sharedOpen()?"Sincronizando registro…":`${newLabel(def).replace(/^Nuev[oa] /, "").replace(/^./, (letter) => letter.toUpperCase())} guardado en este navegador`, "success");
     return record;
   }
   /** Enlace a un registro existente que se abre en otra pestaña, sin perder el borrador. */
@@ -200,7 +202,7 @@ export function CollectionView({
       title={def.label}
       description={def.description}
       actions={<>{extraActions}<button type="button" className={buttonClass("primary", true)} disabled={!editable} title={!editable ? "Tu rol puede consultar este módulo, pero no modificarlo" : undefined} onClick={() => setCreating(true)}>{newLabel(def)}</button></>}
-      footer={<>Guardado en este navegador · {records.filter((record) => record.source === "demo").length} registros de demostración · {records.filter((record) => record.source === "manual").length} manuales</>}
+      footer={sharedOpen()?<>Registros de {client.name} · {records.length}</>:<>Guardado en este navegador · {records.filter((record) => record.source === "demo").length} registros de demostración · {records.filter((record) => record.source === "manual").length} manuales</>}
     >
       {intro}
       <div className={m.toolbar} role="search" aria-label={`Filtrar ${def.label.toLowerCase()}`}>
@@ -281,10 +283,10 @@ export function CollectionView({
           title={newLabel(def)}
           titleId={`${def.id}-new-title`}
           onClose={() => setCreating(false)}
-          footer={<><button type="button" className={buttonClass("ghost")} onClick={() => setCreating(false)}>Cancelar</button><button type="submit" form={`${def.id}-new-form`} className={buttonClass("primary")}>Guardar en este navegador</button></>}
+          footer={<><button type="button" className={buttonClass("ghost")} onClick={() => setCreating(false)}>Cancelar</button><button type="submit" form={`${def.id}-new-form`} className={buttonClass("primary")}>{sharedOpen()?"Guardar en la cuenta":"Guardar en este navegador"}</button></>}
         >
           <RecordForm def={def} initial={{}} refs={data} titleKeyOf={titleKeyOf} formId={`${def.id}-new-form`} onSubmit={handleCreate} />
-          <p className={s.demoNote} style={{ margin: 0 }}>Se guarda con cliente, módulo, usuario, origen «manual», fecha e historial. Sin sincronización entre usuarios.</p>
+          <p className={s.demoNote} style={{ margin: 0 }}>{sharedOpen()?"Se guarda en la cuenta con tu nombre y fecha.":"Se guarda con cliente, módulo, usuario, origen «manual», fecha e historial. Sin sincronización entre usuarios."}</p>
         </OSModal>
       ) : null}
 
@@ -352,8 +354,8 @@ export function RecordPanel({
 
   function save(values: Record<string, string>) {
     const text = describeChanges(def, record.values, values) || "Guardó sin cambios";
-    if (onSave(values, text)) { setEditing(false); notify("Cambios guardados en este navegador", "success"); }
-    else notify("No se pudo guardar en este navegador", "error");
+    if (onSave(values, text)) { setEditing(false); notify(sharedOpen()?"Sincronizando cambios…":"Cambios guardados en este navegador", "success"); }
+    else notify("No se pudo guardar el registro", "error");
   }
 
   function decide(approved: boolean) {
@@ -361,7 +363,7 @@ export function RecordPanel({
     const patch: Record<string, string> = { [def.statusKey]: approved ? def.approval.approved : def.approval.changes };
     if (!approved && note.trim() && def.fields.some((field) => field.key === "feedback")) patch.feedback = [note.trim(), record.values.feedback].filter(Boolean).join("\n");
     const ok = onSave(patch, approved ? `Aprobó (${def.approval.approved})` : `Pidió cambios${note.trim() ? `: ${note.trim()}` : ""}`);
-    if (ok) { setNote(""); notify(approved ? "Aprobado · guardado en este navegador" : "Cambios pedidos · guardado en este navegador", "success"); }
+    if (ok) { setNote(""); notify(sharedOpen()?"Sincronizando decisión…":approved ? "Aprobado · guardado en este navegador" : "Cambios pedidos · guardado en este navegador", "success"); }
   }
 
   return (
@@ -415,7 +417,7 @@ export function RecordPanel({
           <section aria-label="Tareas vinculadas" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <p className={cx(s.rotulo, s.rotuloInk)}>Tareas vinculadas · {linkedTasks.length}</p>
-              {editable ? <button type="button" className={buttonClass("ghost")} onClick={() => setTaskOpen(true)}>Nueva tarea vinculada</button> : null}
+              {editable && !sharedOpen() ? <button type="button" className={buttonClass("ghost")} onClick={() => setTaskOpen(true)}>Nueva tarea vinculada</button> : null}
             </div>
             {linkedTasks.length ? (
               <div className={m.rows} style={{ border: "1px solid var(--av-border)" }}>

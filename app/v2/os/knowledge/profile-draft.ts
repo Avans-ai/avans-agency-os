@@ -201,3 +201,11 @@ export function stageSuggestions(
     ],
   };
 }
+
+// Los datos completados desde otras fuentes no vuelven a salir mezclados con
+// respuestas manuales. Cada material debe seleccionarse por separado.
+export function strategySources(slug:string,k:KnowledgeState|undefined,pieces:ModuleRecord[]){
+ if(!k)return availableSources(slug,k,pieces);
+ const responses=Object.fromEntries(Object.entries(k.questionnaire.responses).filter(([,r])=>r.origin!=="source"&&!r.demo&&!r.clarification));
+ return availableSources(slug,{...k,questionnaire:{...k.questionnaire,responses}},pieces);
+}

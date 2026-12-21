@@ -1,266 +1,454 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  Files,
+  Check,
+  ArrowRight,
+  FileText,
+  ScanLine,
+  Sparkles,
+  NotebookPen,
+} from "lucide-react";
 import type { OsClient } from "../os-data";
 import {
   ensureSharedSaved,
   sharedRevisions,
   sharedProfileAi,
+  sharedAttempts,
 } from "../shared-cache";
 import { useModuleRecords } from "../modules/store";
+import { OSSidePanel } from "../overlays";
 import { buttonClass } from "../ui";
-import {
-  availableSources,
-  stageSuggestions,
-  type Suggestion,
-} from "./profile-draft";
+import { strategySources } from "./profile-draft";
 import { useKnowledge } from "./use-knowledge";
+import { IntakeView } from "./intake/intake-view";
 import { ProposalsView } from "./proposal-view";
-import type { QuestionnaireResponse } from "./questionnaire";
-import flow from "./profile-flow.module.css";
-import { FileText, MessageSquareText, SquarePen, Sparkles } from "lucide-react";
-import Link from "next/link";
+import type { QuestionnaireInstance } from "./questionnaire";
+import { contentHash } from "./sources";
+import {
+  explicitAnswers,
+  ingestLabeled,
+  startStrategy,
+  editStrategy,
+  questions,
+} from "./strategy";
+import { incorporate } from "./strategy-publish";
+import {
+  StrategyDeck,
+  Overview,
+  AnswerGuide,
+  AnalysisPanel,
+} from "./strategy-view";
+import s from "./strategy.module.css";
 
+type Props = {
+  client: OsClient;
+  responses: QuestionnaireInstance["responses"];
+  save: () => boolean;
+  dirty: boolean;
+  onChange: (id: string, text: string) => void;
+  sendForReview: () => void;
+  refresh: () => void;
+};
 export function ProfileAssistant({
   client,
   save,
   responses,
   sendForReview,
-}: {
-  responses: Record<string, QuestionnaireResponse>;
-  sendForReview: () => void;
-  client: OsClient;
-  save: () => boolean;
-}) {
+  dirty,
+  onChange,
+  refresh,
+}: Props) {
   const { k, latest, mutate } = useKnowledge(client);
   const { data } = useModuleRecords(client.slug, "contenidos", ["piezas"]);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), [client.slug]);
-  const [selected, select] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [panel, show] = useState<"questions" | "sources" | "confirm" | null>(
+    null,
+  );
+  const [reading, read] = useState(false);
+  const [busy, setBusy] = useState("");
   const [message, tell] = useState("");
-  const sources = availableSources(
+  const [selected, choose] = useState<string[]>([]);
+  const [left, setLeft] = useState(sharedAttempts);
+  const [advanced, more] = useState(false);
+  const trigger = useRef<AbortController | null>(null);
+  const enabled = sharedProfileAi();
+  useEffect(() => () => trigger.current?.abort(), [client.slug]);
+  useEffect(() => {
+    if (!busy) return;
+    const leave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    const link = (e: MouseEvent) => {
+      if (
+        e.target instanceof Element &&
+        e.target.closest("a,button[role=tab]")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", leave);
+    document.addEventListener("click", link, true);
+    return () => {
+      window.removeEventListener("beforeunload", leave);
+      document.removeEventListener("click", link, true);
+    };
+  }, [busy]);
+  const sources = strategySources(
     client.slug,
     { ...k, questionnaire: { ...k.questionnaire, responses } },
     data.piezas ?? [],
   );
-  const ids = sources.filter((s) => selected.includes(s.id)).map((s) => s.id);
-  const hasAnswers = sources.some((s) => s.id === "answers");
-  const enabled = sharedProfileAi();
-  const size = sources
-    .filter((s) => ids.includes(s.id))
-    .reduce((n, s) => n + s.text.length, 0);
+  const chosen = sources.filter((x) => selected.includes(x.id));
+  const characters = chosen.reduce((n, x) => n + x.text.length, 0);
+  const ready =
+    enabled &&
+    left > 0 &&
+    chosen.length > 0 &&
+    chosen.length <= 12 &&
+    characters <= 32000;
+  const conflicts = Array.from(explicitAnswers(sources).conflicts);
   const pending = k.proposals.filter(
     (p) => p.status === "pending" && p.targetModule === "discovery",
   ).length;
-  async function generate() {
-    if (!enabled || busy || !ids.length || !save()) return;
-    const controller = new AbortController();
-    request.current = controller;
-    const submitted = latest();
-    setBusy(true);
+  function openSources() {
+    if (!save()) return;
+    choose([]);
     tell("");
+    show("sources");
+  }
+  async function analyze() {
+    if (!ready || busy || trigger.current || panel !== "confirm" || !save())
+      return;
+    const ctrl = new AbortController();
+    trigger.current = ctrl;
+    show(null);
+    setBusy("Comprobando las fuentes…");
+    tell("");
+    const submitted = latest().revision;
     try {
       await ensureSharedSaved();
-      if (controller.signal.aborted) return;
+      if (ctrl.signal.aborted) return;
       const version = sharedRevisions();
-      if (!version || latest().revision !== submitted.revision)
-        throw Error("Revisá las últimas respuestas antes de continuar.");
-      const response = await fetch(
+      if (!version || latest().revision !== submitted)
+        throw Error("La cuenta cambió. Revisá las fuentes de nuevo.");
+      const fingerprint = await contentHash(JSON.stringify(chosen));
+      setBusy("Claude está analizando la ficha y los tres informes…");
+      const res = await fetch(
         "/api/client-profile/" + client.slug + "/suggest",
         {
           method: "POST",
-          signal: controller.signal,
+          signal: ctrl.signal,
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ...version, ids }),
+          body: JSON.stringify({
+            ...version,
+            ids: chosen.map((x) => x.id),
+            confirmed: true,
+            fingerprint,
+          }),
         },
       );
-      const result = (await response.json()) as {
-        suggestions?: Suggestion[];
-        message?: string;
-      };
-      if (!response.ok || !result.suggestions)
-        throw Error(result.message || "No se pudo preparar la ficha.");
-      if (controller.signal.aborted) return;
+      const result = await res.json();
+      if (ctrl.signal.aborted) return;
+      if (Number.isInteger(result.attempts)) setLeft(result.attempts);
+      if (!res.ok || !result.data)
+        throw Error(
+          result.message ||
+            "No se pudo generar la estrategia. Verificá los permisos y la conexión.",
+        );
       const current = sharedRevisions();
       if (
         !current ||
         current.profileRevision !== version.profileRevision ||
         current.revision !== version.revision
       )
-        throw Error("La ficha o el contenido cambió. Revisá las fuentes.");
-      const chosen = sources.filter((s) => ids.includes(s.id));
-      let count = 0;
+        throw Error(
+          "Cambió la cuenta durante el análisis. Conservamos los últimos datos guardados.",
+        );
+      setBusy("Verificando las citas y guardando los borradores…");
       if (
-        !mutate((state, ctx) => {
-          const next = stageSuggestions(
-            state,
-            result.suggestions!,
-            chosen,
-            ctx,
-          );
-          count = next.proposals.length - state.proposals.length;
-          return next;
-        }, submitted.revision)
+        !mutate(
+          (state, ctx) =>
+            startStrategy(state, result.data, chosen, ctx, client.name),
+          submitted,
+        )
       )
         throw Error(
-          "No se guardaron las sugerencias. Revisá el estado de la cuenta.",
+          "La cuenta cambió o la respuesta no es válida. No se aplicó la propuesta.",
         );
+      refresh();
       await ensureSharedSaved();
       tell(
-        count
-          ? count +
-              " propuestas nuevas. Revisá cada cambio y su fuente antes de aprobar."
-          : "No surgieron datos nuevos con evidencia suficiente.",
+        "Análisis listo. Revisá las respuestas y abrí cada informe para editarlo o incorporarlo al módulo.",
       );
-    } catch (error) {
-      tell(
-        error instanceof Error ? error.message : "No pudimos generar la ficha.",
-      );
+      choose([]);
+    } catch (e) {
+      if (!ctrl.signal.aborted)
+        tell(e instanceof Error ? e.message : "No se pudo analizar la ficha.");
     } finally {
-      setBusy(false);
+      trigger.current = null;
+      if (!ctrl.signal.aborted) setBusy("");
     }
   }
-  const limited = size > 32000 || ids.length > 12;
+  const review = () => show("questions");
   return (
-    <>
-      <section className={flow.card} aria-label="Fuentes de la ficha">
-        <header className={flow.head}>
-          <h3>Fuentes disponibles · {sources.length}</h3>
-          {enabled && sources.length > 1 && (
-            <button
-              type="button"
-              className={flow.link}
-              disabled={busy}
-              onClick={() =>
-                select(
-                  ids.length === sources.length ? [] : sources.map((s) => s.id),
-                )
-              }
-            >
-              {ids.length === sources.length
-                ? "Desmarcar todas"
-                : "Elegir todas"}
-            </button>
-          )}
-        </header>
-        {sources.length === 0 && (
-          <p>
-            Acá vas a ver las respuestas, los documentos con texto y las piezas
-            aprobadas de esta cuenta.
+    <section className={s.stack} aria-label="Preparar ficha">
+      <AnalysisPanel status={busy} busy={!!busy}>
+        <div className={s.hero}>
+          <div className={s.start}>
+            <div>
+              <span className={s.eyebrow}>
+                <ScanLine size={16} />
+                Ficha de {client.name}
+              </span>
+              <h3>
+                {k.strategyDraft
+                  ? "Actualizá la estrategia"
+                  : "Empezá con tus documentos"}
+              </h3>
+              <p>
+                {enabled
+                  ? "Completá el cuestionario y prepará los tres informes con Claude."
+                  : "Las respuestas con rótulos claros se completan al importar el texto."}
+              </p>
+            </div>
+            <IntakeView
+              client={client}
+              quick
+              beforeReview={save}
+              onReading={read}
+              onResponsesChanged={refresh}
+            />
+            <div className={s.tools}>
+              {enabled && (
+                <button
+                  className={buttonClass("primary")}
+                  type="button"
+                  disabled={!left || reading || !sources.length}
+                  onClick={openSources}
+                >
+                  <Sparkles size={17} />
+                  {left ? "Analizar con Claude" : "Pruebas agotadas"}
+                </button>
+              )}
+              {sources.length > 0 && (
+                <button
+                  className={s.plain}
+                  type="button"
+                  onClick={openSources}
+                  disabled={reading}
+                >
+                  <Files size={16} />
+                  Fuentes disponibles · {sources.length}
+                </button>
+              )}
+              {!enabled && !sources.length && (
+                <button type="button" className={s.plain} onClick={review}>
+                  <NotebookPen size={17} />
+                  Completar cuestionario
+                </button>
+              )}
+            </div>
+            {enabled && (
+              <small>
+                {left} de 4 análisis disponibles para ACA. Solo se envían los
+                textos que elijas y confirmes.
+              </small>
+            )}
+          </div>
+          <Overview responses={responses} open={review} />
+        </div>
+        {message && (
+          <div className={s.notice} role="status">
+            {message}
+          </div>
+        )}
+        {conflicts.length > 0 && (
+          <p className={s.notice}>
+            Hay datos distintos entre documentos. Revisá{" "}
+            {conflicts
+              .map((id) => questions.find((q) => q.id === id)?.label)
+              .join(" · ")}
           </p>
         )}
-        {!!sources.length && (
-          <div className={flow.list}>
-            {sources.map((s) => {
-              const Icon =
-                s.id === "answers"
-                  ? MessageSquareText
-                  : s.id.startsWith("piece-")
-                    ? SquarePen
-                    : FileText;
-              return (
-                <div key={s.id} className={flow.row}>
-                  {enabled && (
+        <StrategyDeck
+          draft={k.strategyDraft}
+          slug={client.slug}
+          edit={(part, info) =>
+            mutate((state, c) => editStrategy(state, part, info, c), k.revision)
+          }
+          apply={(part) =>
+            mutate((state, c) => incorporate(state, part, c), k.revision)
+          }
+        />
+        {Object.values(responses).some((r) => !!r.value) && (
+          <div className={s.tools}>
+            <button type="button" className={s.plain} onClick={sendForReview}>
+              Enviar respuestas a revisión <ArrowRight size={15} />
+            </button>
+          </div>
+        )}
+        {k.proposals.length > 0 && (
+          <section className={s.start} aria-label="Revisión de la ficha">
+            <div className={s.heading}>
+              <h3>
+                {pending
+                  ? pending + " propuestas para revisar"
+                  : "Revisión completada"}
+              </h3>
+              <Link
+                href={
+                  "/v2/clientes/" + client.slug + "?view=ficha&ficha=discovery"
+                }
+              >
+                Ver Discovery
+              </Link>
+            </div>
+            <ProposalsView client={client} compact />
+          </section>
+        )}
+        <details
+          className={s.advanced}
+          onToggle={(e) => more(e.currentTarget.open)}
+        >
+          <summary>Opciones avanzadas de importación</summary>
+          {advanced && (
+            <IntakeView
+              client={client}
+              beforeReview={save}
+              onResponsesChanged={refresh}
+            />
+          )}
+        </details>
+        {!enabled && (
+          <small>
+            Claude está desactivado para esta cuenta o tu rol. Podés editar la
+            información y trabajar en cada módulo.
+          </small>
+        )}
+        {panel === "questions" && (
+          <AnswerGuide
+            responses={responses}
+            dirty={dirty}
+            onChange={onChange}
+            save={save}
+            close={() => {
+              refresh();
+              show(null);
+            }}
+            disabled={reading}
+          />
+        )}
+        {(panel === "sources" || panel === "confirm") && (
+          <OSSidePanel
+            label="Fuentes de la ficha"
+            heading={
+              <h2>
+                {panel === "confirm"
+                  ? "Revisá el envío a Claude"
+                  : enabled
+                    ? "Elegí las fuentes"
+                    : "Fuentes de la ficha"}
+              </h2>
+            }
+            wide
+            persistentFooter
+            onClose={() => show(null)}
+            footer={
+              <div className={s.footer}>
+                <button
+                  type="button"
+                  className={buttonClass("ghost")}
+                  onClick={() => show(panel === "confirm" ? "sources" : null)}
+                >
+                  {panel === "confirm" ? "Volver" : "Cerrar"}
+                </button>
+                {enabled && (
+                  <button
+                    type="button"
+                    disabled={!ready}
+                    className={buttonClass("primary")}
+                    onClick={
+                      panel === "confirm" ? analyze : () => show("confirm")
+                    }
+                  >
+                    {panel === "confirm"
+                      ? "Enviar a Claude y generar"
+                      : "Revisar selección"}
+                    <ArrowRight size={16} />
+                  </button>
+                )}
+              </div>
+            }
+          >
+            <div className={s.stack}>
+              {enabled && (
+                <p>
+                  {panel === "confirm"
+                    ? "Se enviarán solo estos textos. No incluyas información personal ni credenciales. Se consume un análisis compartido de ACA."
+                    : "Marcá los textos que querés usar. Las respuestas manuales tienen su propia selección."}
+                </p>
+              )}
+              {enabled && panel === "confirm" && k.strategyDraft && (
+                <p className={s.notice}>
+                  Se reemplazarán los borradores de la ficha. Los documentos
+                  incorporados a los módulos y las respuestas existentes se
+                  conservan.
+                </p>
+              )}
+              {enabled && (
+                <p role="status">
+                  {chosen.length} de 12 fuentes ·{" "}
+                  {characters.toLocaleString("es-AR")} de 32.000 caracteres
+                </p>
+              )}
+              {(panel === "confirm" ? chosen : sources).map((x) => (
+                <div key={x.id} className={s.source}>
+                  {enabled && panel === "sources" ? (
                     <input
                       type="checkbox"
-                      aria-label={"Usar " + s.label}
-                      disabled={busy}
-                      checked={ids.includes(s.id)}
+                      checked={selected.includes(x.id)}
+                      aria-label={"Usar " + x.label}
                       onChange={(e) =>
-                        select(
+                        choose(
                           e.target.checked
-                            ? [...ids, s.id]
-                            : ids.filter((i) => i !== s.id),
+                            ? [...selected, x.id]
+                            : selected.filter((y) => y !== x.id),
                         )
                       }
                     />
+                  ) : panel === "confirm" ? (
+                    <Check size={16} />
+                  ) : (
+                    <FileText size={17} />
                   )}
-                  <Icon size={17} aria-hidden="true" />
-                  <details>
-                    <summary>{s.label}</summary>
-                    <p className={flow.excerpt}>{s.text}</p>
+                  <details open={panel === "confirm"}>
+                    <summary>{x.label}</summary>
+                    <p>{x.text}</p>
                   </details>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+              {panel === "sources" &&
+                sources.some((s) => s.id.startsWith("source-")) && (
+                  <button
+                    type="button"
+                    className={s.plain}
+                    onClick={() => {
+                      if (mutate(ingestLabeled)) {
+                        refresh();
+                        show("questions");
+                      }
+                    }}
+                  >
+                    Buscar respuestas con rótulos sin usar IA
+                  </button>
+                )}
+            </div>
+          </OSSidePanel>
         )}
-        {!sources.some((s) => s.id.startsWith("piece-")) && (
-          <p>
-            <Link
-              className={flow.link}
-              href={"/v2/clientes/" + client.slug + "/contenido"}
-            >
-              Abrir Contenidos
-            </Link>{" "}
-            para preparar o aprobar una pieza.
-          </p>
-        )}
-        {enabled ? (
-          <p>
-            Claude recibe solo lo que marcás. Revisá el texto antes de enviarlo.{" "}
-            {ids.length} de 12 fuentes · {size.toLocaleString("es-AR")} de
-            32.000 caracteres.
-          </p>
-        ) : (
-          <p>
-            Claude está desactivado para esta cuenta. Podés revisar y aplicar
-            las respuestas manualmente.
-          </p>
-        )}
-        {limited && (
-          <p role="alert">
-            Reducí la selección a 12 fuentes y 32.000 caracteres en total.
-          </p>
-        )}
-        <div className={flow.actions}>
-          {enabled && (
-            <button
-              type="button"
-              className={buttonClass("primary", true)}
-              disabled={busy || !size || limited}
-              onClick={generate}
-            >
-              <Sparkles size={16} />
-              {busy ? "Preparando la ficha…" : "Generar ficha con Claude"}
-            </button>
-          )}
-          {hasAnswers && (
-            <button
-              type="button"
-              className={buttonClass(enabled ? "secondary" : "primary", true)}
-              disabled={busy}
-              onClick={sendForReview}
-            >
-              Enviar respuestas a revisión
-            </button>
-          )}
-        </div>
-        {message && <p role="status">{message}</p>}
-      </section>
-      {k.proposals.length > 0 && (
-        <section className={flow.card} aria-label="Revisión de la ficha">
-          <header className={flow.head}>
-            <h3>
-              {pending
-                ? "Revisá la ficha · " +
-                  pending +
-                  " pendiente" +
-                  (pending === 1 ? "" : "s")
-                : "Revisión completada"}
-            </h3>
-            <Link
-              className={flow.link}
-              href={
-                "/v2/clientes/" + client.slug + "?view=ficha&ficha=discovery"
-              }
-            >
-              Ver Discovery
-            </Link>
-          </header>
-          <ProposalsView client={client} compact />
-        </section>
-      )}
-    </>
+      </AnalysisPanel>
+    </section>
   );
 }

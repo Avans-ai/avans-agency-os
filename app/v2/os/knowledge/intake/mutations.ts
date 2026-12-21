@@ -37,6 +37,7 @@ export function addIntakeSource(
     );
   return {
     ...k,
+    strategyDraft: k.strategyDraft ? { ...k.strategyDraft, outdated: true } : undefined,
     sources: [...k.sources, source],
     audit: [
       ...k.audit,

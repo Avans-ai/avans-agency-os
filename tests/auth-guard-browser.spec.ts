@@ -118,7 +118,12 @@ test.beforeAll(async () => {
         const criterion=url.searchParams.get(key);
         return !criterion||criterion==="eq."+row[key]||(criterion.startsWith("in.(")&&criterion.slice(4,-1).split(",").includes(String(row[key])));
       });
+      if(request.method==="GET"&&table==="client_discoveries"&&url.searchParams.get("select")?.includes("active:payload")&&bearer==="private-stub")return json(200,records.filter(match).map(row=>({organization_id:row.organization_id,client_id:row.client_id,active:(row.payload as {workspaceV1:{"service-modules"?:{modules:{contenidos:{active:boolean}}}}}).workspaceV1?.["service-modules"]?.modules.contenidos.active})));
       if(request.method==="GET"&&authorized)return json(200,records.filter(match).map(row=>{
+        if(table==="client_discoveries"&&url.searchParams.get("select")?.includes("private_tasks:")){
+          const data=(row.payload as {workspaceV1:{"service-modules"?:{modules:unknown},"service-tasks"?:unknown}}).workspaceV1;
+          return {organization_id:row.organization_id,client_id:row.client_id,settings:data?.["service-modules"]?.modules,private_tasks:data?.["service-tasks"]};
+        }
         if(!url.searchParams.get("select")?.includes("tasks:"))return row;
         return {...row,tasks:(row.document as {workflow?:{tasks:unknown[]}}).workflow?.tasks??[]}
       }));
@@ -363,19 +368,26 @@ test("shared clients · Inicio, Gestión, fuentes, tareas y contenido conservan 
   await nav.getByText("Gestión y estrategia").click();
   await page.getByRole("link",{name:"Ficha del cliente",exact:true}).click();
   const q=page.getByLabel("¿Cómo describirías la empresa en una o dos frases?",{exact:true});
+  await page.getByText("Responder a mano",{exact:true}).click();
   await q.fill("Fabricamos telares para pequeñas empresas");
   await page.getByRole("button",{name:"Guardar respuestas",exact:true}).click();
   await saved();
   await page.reload();
+  await page.getByText("Revisar respuestas",{exact:true}).click();
+  await page.getByRole("combobox",{name:"Ir a una pregunta"}).selectOption("companyProfile.definition");
   await expect(q).toHaveValue("Fabricamos telares para pequeñas empresas");
+  await page.getByRole("button",{name:"Cerrar",exact:true}).last().click();
   await page.getByRole("button",{name:"Enviar respuestas a revisión",exact:true}).click();
   await saved();
   await page.getByRole("button",{name:"Aprobar propuesta",exact:true}).click();
   await saved();
-  await expect(page.getByRole("region",{name:"Preparar ficha"}).getByRole("textbox")).toHaveCount(3);
-  await page.getByText("Ver las demás preguntas",{exact:false}).click();
-  await expect(page.getByRole("region",{name:"Preparar ficha"}).getByRole("textbox")).toHaveCount(37);
-  await page.getByText("Ver las demás preguntas",{exact:false}).click();
+  await page.getByText("Revisar respuestas",{exact:true}).click();
+  const guide=page.getByRole("dialog",{name:"Editar cuestionario"});
+  await expect(guide.getByRole("textbox")).toHaveCount(1);
+  await expect(guide.getByRole("option")).toHaveCount(37);
+  await guide.getByRole("button",{name:/Sin respuesta/}).click();
+  await expect(guide.getByRole("option")).toHaveCount(36);
+  await page.keyboard.press("Escape");
   await page.getByText("Pegar texto de un documento o reunión",{exact:true}).click();
   await page.getByLabel("Título de la fuente",{exact:true}).fill("Manual QA");
   await page.getByLabel("Texto disponible",{exact:true}).fill("Terminología específica de los telares.");
@@ -390,8 +402,10 @@ test("shared clients · Inicio, Gestión, fuentes, tareas y contenido conservan 
   await expect(page.getByText("Fuentes disponibles · 3")).toBeVisible();
   await saved();
   await page.reload();
-  await page.getByRole("region",{name:"Fuentes de la ficha"}).getByText("Marca.txt",{exact:true}).click();
+  await page.getByText("Fuentes disponibles · 3").click();
+  await page.getByRole("dialog",{name:"Fuentes de la ficha"}).getByText("Marca.txt",{exact:true}).click();
   await expect(page.getByText("Telares artesanales de la línea Horizonte.",{exact:true})).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.setViewportSize({width:390,height:844});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBeTruthy();
   await page.setViewportSize({width:1280,height:800});
@@ -430,6 +444,7 @@ test("shared clients · Inicio, Gestión, fuentes, tareas y contenido conservan 
   await page.goto(REQUIRED+"/v2");
   await expect(page.getByText("Revisar paleta",{exact:true})).toBeVisible();
   await page.goto(REQUIRED+"/v2/clientes/epsa?view=ficha&ficha=cuestionario");
+  await page.getByText("Responder a mano",{exact:true}).click();
   await expect(q).toHaveValue("");
   await expect(page.locator("body")).not.toContainText("Revisar paleta");
   await page.setViewportSize({width:390,height:844});
@@ -529,4 +544,101 @@ test("prueba de ficha · solo administración, tres fuentes, decisiones locales,
   await page.reload();
   await expect(approve).toHaveCount(3);
   expect(writes()).toBe(before);
+});
+
+test("Ficha compartida · importa datos explícitos y preserva la corrección manual con nuevos documentos",async({context,page})=>{
+ await signIn(context,trialAdmin);
+ const root=REQUIRED+"/v2/clientes/"+another.slug;
+ await page.goto(root+"?view=ficha");
+ const push=async(name:string,body:string)=>{
+  const synced=page.waitForResponse(r=>r.url().includes("/api/content-workspace/")&&r.request().method()==="PUT");
+  await page.getByLabel("Subir documentos",{exact:true}).setInputFiles({name,mimeType:"text/plain",buffer:Buffer.from(body)});
+  expect((await synced).ok()).toBe(true);
+  await expect(page.getByText("Sincronizado").first()).toBeVisible();
+ };
+ await push("Material.txt","Actividad: Fabricación de pantallas\nCobertura: CABA\nPúblico objetivo: arquitectos");
+ await page.reload();
+ await page.getByText("Revisar respuestas",{exact:true}).click();
+ const guide=page.getByRole("dialog",{name:"Editar cuestionario"});
+ await guide.getByRole("combobox").selectOption("companyProfile.coverage");
+ await expect(guide.getByRole("textbox")).toHaveValue("CABA");
+ await guide.getByRole("textbox").fill("CABA y La Plata");
+ await guide.getByRole("button",{name:"Guardar respuestas"}).click();
+ await expect(page.getByText("Sincronizado").first()).toBeVisible();
+ await push("Otra.txt","Cobertura: Córdoba\nLema: Luz y raíces");
+ await expect(page.getByText(/Hay datos distintos/)).toBeVisible();
+ await page.reload();
+ await page.getByText("Revisar respuestas",{exact:true}).click();
+ await guide.getByRole("combobox").selectOption("companyProfile.coverage");
+ await expect(guide.getByRole("textbox")).toHaveValue("CABA y La Plata");
+ await guide.getByRole("combobox").selectOption("companyProfile.tagline");
+ await expect(guide.getByRole("textbox")).toHaveValue("Luz y raíces");
+ await page.keyboard.press("Escape");
+ await expect(page.getByText("Analizar con Claude")).toHaveCount(0);
+});
+test("Servicios compartidos · alta, registro, tarea, recarga, aislamiento, baja y reactivación",async({context,page})=>{
+ await signIn(context,trialAdmin);
+ const root=REQUIRED+"/v2/clientes/"+another.slug,url=REQUIRED+"/api/content-workspace/"+another.slug;
+ const nav=page.getByRole("navigation",{name:"Navegación de "+another.name});
+ const api=async()=>await (await page.request.get(url)).json();
+ const errors:string[]=[];
+ page.on("response",r=>{if(r.url()===url&&r.status()>=400)errors.push(String(r.status()))});
+ const sync=async()=>{await expect(page.getByText("Sincronizado").first()).toBeVisible()};
+ const toggle=async(enabled:boolean)=>{
+  await page.goto(root);
+  await nav.getByRole("button",{name:"+ Agregar módulo",exact:true}).click();
+  const panel=page.getByRole("dialog",{name:/Módulos de servicio/});
+  const row=panel.getByRole("listitem").filter({has:page.getByText("Desarrollo web",{exact:true})}).first();
+  await row.getByRole("checkbox").setChecked(enabled);
+  if(enabled){
+   await row.getByLabel("Alcance contratado",{exact:false}).fill("Rediseño y mantenimiento");
+   await row.getByLabel("Responsable o líder").fill("Equipo web");
+  }
+  await panel.getByRole("checkbox",{name:/Confirmo/}).check();
+  await panel.getByRole("button",{name:/Guardar 1 cambio/}).click();
+  await expect(panel).toHaveCount(0);
+  await sync();
+  await page.reload();
+  await expect(nav.getByRole("link",{name:/Desarrollo web/})).toHaveCount(enabled?1:0);
+ };
+ await toggle(true);
+ await nav.getByRole("link",{name:/Desarrollo web/}).click();
+ await expect(page.getByRole("heading",{name:"Proyectos web",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Nuevo proyecto web"}).click();
+ const modal=page.getByRole("dialog",{name:"Nuevo proyecto web"});
+ await modal.getByLabel(/^Proyecto/).fill("Tienda de prueba");
+ await modal.getByLabel(/^Tipo/).selectOption({label:"Ecommerce"});
+ await modal.getByLabel(/^Etapa/).selectOption({label:"Desarrollo"});
+ await modal.getByLabel(/^Estado/).selectOption({label:"Planificado"});
+ await modal.getByRole("button",{name:"Guardar en la cuenta"}).click();
+ await sync();
+ await page.reload();
+ await expect(page.getByText("Tienda de prueba",{exact:true}).first()).toBeVisible();
+ await page.getByRole("navigation",{name:"Secciones de Desarrollo web"}).getByRole("link",{name:"Tareas"}).click();
+ await page.getByRole("button",{name:"Nueva tarea"}).click();
+ await page.getByRole("dialog").getByLabel("Título").fill("Maquetar catálogo");
+ await page.getByRole("button",{name:"Guardar tarea"}).click();
+ await expect.poll(async()=> (await api()).profile.document["service-tasks"]?.[0]?.title).toBe("Maquetar catálogo");
+ await page.reload();
+ await expect(page.getByText("Maquetar catálogo").first()).toBeVisible();
+ await page.goto(REQUIRED+"/v2/mis-tareas");
+ await expect(page.getByText("Maquetar catálogo",{exact:true}).first()).toBeVisible();
+ await page.goto(root+"?view=plan");
+ await expect(page.getByRole("heading",{name:"Desarrollo web",exact:true}).first()).toBeVisible();
+ await toggle(false);
+ await page.goto(root+"/desarrollo-web");
+ await expect(page.getByText(/está inactivo/)).toBeVisible();
+ await toggle(true);
+ await nav.getByRole("link",{name:/Desarrollo web/}).click();
+ await expect(page.getByText("Tienda de prueba",{exact:true}).first()).toBeVisible();
+ expect(errors).toEqual([]);
+ await page.goto(REQUIRED+"/v2/clientes/"+account.slug);
+ await expect(page.getByRole("heading",{name:account.name,exact:true}).first()).toBeVisible();
+ await expect(page.getByRole("link",{name:/Desarrollo web/})).toHaveCount(0);
+ await signIn(context,reader);
+ expect((await page.request.get(url)).status()).toBe(403);
+ const readerView=await (await page.request.get(REQUIRED+'/api/content-workspace/'+account.slug)).json();
+ expect(readerView.profile).toBeNull();
+ expect(JSON.stringify(readerView)).not.toContain("Maquetar catálogo");
+ expect((await page.request.put(url,{headers:{origin:REQUIRED},data:{scope:"profile",revision:0,changes:{"service-modules":{}}}})).status()).toBe(403);
 });

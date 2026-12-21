@@ -5,7 +5,8 @@ import { getAccount } from "../../../lib/content-workspace/access";
 import { V2Chrome } from "../components/v2-chrome";
 import { SharedContent } from "../os/shared-content";
 import { ClientWorkspace } from "../os/screens/client-workspace";
-import { ClientServiceWorkspace } from "../os/screens/client-service-workspace";
+
+import { ContractWorkspace } from "../os/screens/contract-workspace";
 import { SharedTasks } from "../os/screens/shared-tasks";
 import { serviceWorkspaceByRoute } from "../os/service-workspace-data";
 import { OSSkeletonRows } from "../os/ui";
@@ -31,7 +32,8 @@ export function SharedClientPage({
   const url = "/v2/clientes/" + account.slug;
   if (["gestion", "ficha", "reportes", "documentos", "plan"].includes(section))
     redirect(url + "?view=" + section);
-  if (!["inicio", "contenido", "tareas", "print"].includes(section)) notFound();
+  const service=serviceWorkspaceByRoute(section);
+  if (!["inicio","tareas","print"].includes(section)&&(!service||service.id!=="contenidos"&&!account.manage))notFound();
   const client: OsClient = {
     slug: account.slug,
     name: account.name,
@@ -55,12 +57,11 @@ export function SharedClientPage({
     contacts: [],
     nextSteps: [],
   };
-  const label =
-    section === "contenido"
+  const label = service?.label ?? (section === "contenido"
       ? "Contenidos"
       : section === "tareas"
         ? "Tareas"
-        : "Inicio";
+        : "Inicio");
   const page = (
     <Suspense fallback={<OSSkeletonRows rows={5} label="Abriendo cuenta…" />}>
       <SharedContent
@@ -74,11 +75,8 @@ export function SharedClientPage({
             client={client}
             mode={filled ? "filled" : "blank"}
           />
-        ) : section === "contenido" ? (
-          <ClientServiceWorkspace
-            client={client}
-            service={serviceWorkspaceByRoute("contenido")!}
-          />
+        ) : service ? (
+          <ContractWorkspace client={client} service={service}/>
         ) : section === "tareas" ? (
           <SharedTasks client={client} />
         ) : (

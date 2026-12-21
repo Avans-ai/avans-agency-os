@@ -1,4 +1,5 @@
 import "server-only";
+import { createSupabaseAdminClient } from "../supabase/admin";
 import {
   canManageClient,
   canReadService,
@@ -18,7 +19,7 @@ export async function workspaceAccounts(ctx: AuthContext) {
     .is("archived_at", null)
     .order("name");
   if (error) throw Error("CLIENTS");
-  return (data || []).flatMap((row) => {
+  const accounts = (data || []).flatMap((row) => {
     const org = String(row.organization_id),
       id = String(row.id),
       slug = String(row.slug || "");
@@ -46,6 +47,30 @@ export async function workspaceAccounts(ctx: AuthContext) {
       },
     ];
   });
+  // Sólo para personal sin acceso al perfil. Se consulta exclusivamente el
+  // indicador de Contenidos de las cuentas ya autorizadas. No se lee la ficha.
+  const inactive = new Set<string>();
+  const scoped = accounts.filter((a) => !a.manage);
+  for (let i = 0; i < scoped.length; i += 50) {
+    const batch = scoped.slice(i, i + 50);
+    const { data: flags, error } = await createSupabaseAdminClient()
+      .from("client_discoveries")
+      .select(
+        'organization_id,client_id,active:payload->workspaceV1->"service-modules"->modules->contenidos->active',
+      )
+      .in(
+        "client_id",
+        batch.map((a) => a.id),
+      );
+    if (error) throw Error("CONTRACT");
+    for (const row of flags ?? [])
+      if (row.active === false)
+        inactive.add(row.organization_id + "/" + row.client_id);
+  }
+  return accounts.map((a) => ({
+    ...a,
+    contentActive: !inactive.has(a.org + "/" + a.id),
+  }));
 }
 export async function getAccount(ctx: AuthContext, slug: string) {
   const choices = (await workspaceAccounts(ctx)).filter((x) => x.slug === slug);

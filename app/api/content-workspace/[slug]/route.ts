@@ -7,7 +7,10 @@ import {
   changeProfile,
   profileLimit,
 } from "../../../../lib/client-profile/model";
-import { providerStatus } from "../../../v2/os/assistant/providers";
+import {
+  pilotAllowed,
+  remaining,
+} from "../../../../lib/client-profile/strategy";
 import { NextResponse } from "next/server";
 import { isSameOrigin, requireApiAuth } from "../../../../lib/auth/session";
 import { createSupabaseAdminClient } from "../../../../lib/supabase/admin";
@@ -34,19 +37,23 @@ async function workspace(req: Request, { params }: Route) {
   if (!account) return json({ error: "UNAVAILABLE" }, 403);
   if (req.method === "GET") {
     const [current, profile] = await Promise.all([
-      getState(account.id, account.org),
+      account.contentActive
+        ? getState(account.id, account.org)
+        : { revision: 0, document: {} },
       account.manage ? readProfile(account).catch(() => null) : null,
     ]);
-    const provider = providerStatus();
-    const profileAi =
-      !!profile &&
-      provider.configured &&
-      provider.provider === "anthropic" &&
-      process.env.AVANS_PROFILE_AI_ENABLED === "true";
+    const profileAi = !!profile && pilotAllowed(auth.ctx, account);
+    const attempts = profileAi
+      ? await remaining(createSupabaseAdminClient(), account.org)
+          .then((r) => r.slots.length)
+          .catch(() => 0)
+      : 0;
     return json({
       ...current,
       profileAi,
-      editable: account.edit,
+      attempts,
+      contentActive: account.contentActive,
+      editable: account.edit && account.contentActive,
       manage: account.manage,
       profile: profile
         ? { revision: profile.revision, document: profile.document }
@@ -70,6 +77,11 @@ async function workspace(req: Request, { params }: Route) {
     .catch(() => null);
   if (input?.scope === "profile") {
     if (!account.manage) return json({ error: "FORBIDDEN" }, 403);
+    if (
+      Object.hasOwn(input.changes ?? {}, "service-modules") &&
+      !["admin", "pm"].includes(account.role)
+    )
+      return json({ error: "FORBIDDEN" }, 403);
     const profile = await readProfile(account);
     if (input.revision !== profile.revision)
       return json({ error: "CONFLICT" }, 409);
@@ -87,7 +99,8 @@ async function workspace(req: Request, { params }: Route) {
     const revision = await saveProfile(account, profile, next, auth.ctx.userId);
     return revision ? json({ revision }) : json({ error: "CONFLICT" }, 409);
   }
-  if (!account.edit) return json({ error: "FORBIDDEN" }, 403);
+  if (!account.edit || !account.contentActive)
+    return json({ error: "FORBIDDEN" }, 403);
   const current = await getState(account.id, account.org);
   if (input?.revision !== current.revision)
     return json({ error: "CONFLICT" }, 409);

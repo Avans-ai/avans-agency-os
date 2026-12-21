@@ -237,3 +237,8 @@
 .sheetTools{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;min-width:0}
 .sheetTools>.managementTabs{max-width:100%;overflow:auto;flex-wrap:nowrap;scrollbar-width:thin}
 .sheetTools>.managementTabs button{flex-shrink:0}
+
+.serviceRow{grid-template-columns:minmax(0,1fr) auto;align-items:center;text-decoration:none}
+.serviceRow:hover{background:var(--av-accent-soft)}
+.serviceHeading{flex-wrap:wrap;gap:12px}
+.operationNav>button{flex:none;white-space:nowrap}

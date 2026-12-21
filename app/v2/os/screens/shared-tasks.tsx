@@ -1,11 +1,12 @@
 "use client";
+import { serviceLabel, type ServiceId } from "../os-data";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useOsStore } from "../os-store";
 import type { OsClient, OsTask, Priority, TaskStatus } from "../os-data";
 import { TASK_STATUSES } from "../os-data";
-import { sharedAccess, sharedActor } from "../shared-cache";
+import { sharedManager, sharedAccess, sharedActor } from "../shared-cache";
 import { todayIso } from "../metrics/period";
 import { ClientOperationNav } from "./client-operation-nav";
 import { buttonClass, OSEmptyState } from "../ui";
@@ -17,13 +18,30 @@ import c from "./shared-tasks.module.css";
 export function SharedTasks({
   client,
   embedded = false,
+  service,
 }: {
   client: OsClient;
   embedded?: boolean;
+  service?: ServiceId;
 }) {
-  const { tasks, createTask, editTask, setStatus, setPriority, localHydrated } =
-    useOsStore();
-  const editable = sharedAccess(client.slug) && localHydrated;
+  const {
+    servicesOf,
+    tasks,
+    createTask,
+    editTask,
+    setStatus,
+    setPriority,
+    localHydrated,
+  } = useOsStore();
+  const active = servicesOf(client.slug);
+  const allowed = active.filter(
+    (id) =>
+      (!service || id === service) &&
+      (id === "contenidos"
+        ? sharedAccess(client.slug)
+        : sharedManager(client.slug)),
+  );
+  const editable = allowed.length > 0 && localHydrated;
   const [form, show] = useState<OsTask | "new" | null>(null);
   const [filter, select] = useState("Abiertas");
   const id = useSearchParams().get("task");
@@ -32,6 +50,8 @@ export function SharedTasks({
     .filter(
       (t) =>
         t.clientSlug === client.slug &&
+        active.includes(t.serviceId ?? "contenidos") &&
+        (!service || (t.serviceId ?? "contenidos") === service) &&
         (t.id === id ||
           filter === "Todas" ||
           (filter === "Abiertas" ? t.status !== "Hecho" : t.status === filter)),
@@ -76,15 +96,15 @@ export function SharedTasks({
         </div>
         {!list.length ? (
           <OSEmptyState title="Sin tareas en esta vista" icon="registro">
-            Acá aparecen las tareas manuales y las que se generan desde
-            Contenidos.
+            Las tareas del equipo aparecen acá según el filtro elegido.
           </OSEmptyState>
         ) : (
           list.map((t) => (
             <article className={c.row} key={t.id} data-active={t.id === id}>
               <div>
                 <span className={s.rotulo}>
-                  {t.id} · {t.workflow?.stage || "Manual"}
+                  {t.id} · {serviceLabel(t.serviceId ?? "contenidos")} ·{" "}
+                  {t.workflow?.stage || "Manual"}
                 </span>
                 <h3>{t.title}</h3>
                 <span>
@@ -106,7 +126,9 @@ export function SharedTasks({
                   ))}
                 </details>
               </div>
-              {editable && !t.workflow ? (
+              {editable &&
+              allowed.includes(t.serviceId ?? "contenidos") &&
+              !t.workflow ? (
                 <>
                   <select
                     aria-label={"Prioridad de " + t.title}
@@ -208,7 +230,10 @@ export function SharedTasks({
                     ...patch,
                     title,
                     clientSlug: client.slug,
-                    serviceId: "contenidos",
+                    serviceId:
+                      service ??
+                      allowed.find((id) => id === read("service")) ??
+                      allowed[0],
                     projectSlug: client.slug,
                     prio: read("priority") as Priority,
                   });
@@ -216,6 +241,24 @@ export function SharedTasks({
                 select("Abiertas");
               }}
             >
+              {!service && !current && allowed.length > 1 && (
+                <label>
+                  Servicio
+                  <select
+                    className={s.input}
+                    name="service"
+                    defaultValue={
+                      allowed.includes("contenidos") ? "contenidos" : allowed[0]
+                    }
+                  >
+                    {allowed.map((id) => (
+                      <option key={id} value={id}>
+                        {serviceLabel(id)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Título
                 <input

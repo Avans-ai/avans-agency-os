@@ -128,6 +128,7 @@ export async function SharedList({
             >
               Probar ficha con Claude
             </Link>
+            <Link className={buttonClass("primary", true)} href="/v2/prueba-ficha/estrategia">Probar estrategia con Taller Nube</Link>
           </div>
         )}
         {!accounts ? (
@@ -276,12 +277,12 @@ export async function SharedList({
                                 )}
                               </>
                             )}
-                            <Link
+                            {a.contentActive&&<Link
                               className={s.link}
                               href={url + "/contenido?fecha=" + today}
                             >
                               Contenidos
-                            </Link>
+                            </Link>}
                           </div>
                         </div>
                       );

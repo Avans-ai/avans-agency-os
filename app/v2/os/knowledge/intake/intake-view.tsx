@@ -1,4 +1,5 @@
 "use client";
+import {ingestLabeled} from "../strategy";
 import { sharedOpen } from "../../shared-cache";
 import { useEffect, useRef, useState } from "react";
 import type { OsClient } from "../../os-data";
@@ -48,10 +49,12 @@ export function IntakeView({
   client,
   beforeReview,
   quick = false,
+  onReading,
   onResponsesChanged,
 }: {
   client: OsClient;
   quick?: boolean;
+  onReading?:(value:boolean)=>void;
   beforeReview: () => boolean;
   onResponsesChanged: () => void;
 }) {
@@ -91,7 +94,8 @@ export function IntakeView({
       notify("El lote admite hasta 6 archivos.", "error");
       return;
     }
-    setBusy(true);
+    if(quick&&!beforeReview())return;
+    setBusy(true);onReading?.(true);
     const batch = list.map((file) => ({
       file,
       id: newId(),
@@ -176,7 +180,10 @@ export function IntakeView({
           );
       }
     }
-    if (alive.current) setBusy(false);
+    if (alive.current){
+     if(quick&&mutate(ingestLabeled))onResponsesChanged();
+     setBusy(false);onReading?.(false)
+    }
   }
   async function register() {
     if (!editable || busy) return;
@@ -216,7 +223,9 @@ export function IntakeView({
           originalStored: false as const,
         },
       };
+      if(quick&&!beforeReview())return;
       if (mutate((s, c) => addIntakeSource(s, source, c))) {
+        if(quick&&mutate(ingestLabeled))onResponsesChanged();
         setTitle("");
         setText("");
         setUrl("");
@@ -337,8 +346,7 @@ export function IntakeView({
           <span>
             <strong>{busy ? "Leyendo archivos…" : "Subir documentos"}</strong>
             <small>
-              Arrastrá o elegí hasta 6 archivos de 10 MB cada uno. PDF con
-              texto, Word, Excel, PowerPoint, CSV o TXT.
+              Arrastrá o elegí hasta 6 archivos · 10 MB por archivo<br/>PDF con texto, Word, PowerPoint, Excel, CSV y TXT
             </small>
           </span>
           <input
@@ -355,6 +363,7 @@ export function IntakeView({
         </label>
         {jobs.length > 0 && (
           <div role="status">
+            <small>La ficha guarda el texto. Para conservar el original, subilo en Archivos y documentos.</small>
             {jobs.map((job) => (
               <p key={job.id}>
                 {job.name} · {job.error || processingLabels[job.status]}

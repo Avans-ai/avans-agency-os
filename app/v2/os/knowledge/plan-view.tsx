@@ -1,4 +1,7 @@
 "use client";
+import {sharedOpen} from "../shared-cache";
+import {serviceLabel} from "../os-data";
+import {useOsStore} from "../os-store";
 import { useState, type ReactNode } from "react";
 import type { OsClient, ServiceId } from "../os-data";
 import { buttonClass, ContextHelp } from "../ui";
@@ -38,8 +41,9 @@ export function PlanView({
   headerActions?: ReactNode;
 }) {
   const { k, editable, invalid, mutate, context } = useKnowledge(client);
-  const active = [GENERAL_PLAN_SERVICE];
-  const modules = visiblePlan(k, []);
+  const {servicesOf}=useOsStore();
+  const active = sharedOpen()?servicesOf(client.slug):[GENERAL_PLAN_SERVICE];
+  const modules = visiblePlan(k, active);
   const [editor, setEditor] = useState<{
     item: KnowledgeItem;
     bp: Blueprint;
@@ -136,7 +140,7 @@ export function PlanView({
   const completedBlocks = new Set(generalItems.map((item) => item.section)).size;
   const validatedItems = generalItems.filter((item) => item.status === "Validado").length;
   const pendingReviews = k.reviews.filter((review) => !review.resolvedAt && review.entityType === "marketing-plan" && (review.entityId === GENERAL_PLAN_SERVICE || review.entityId === "all")).length;
-  const index = [{ id: "plan-lineamientos-generales", label: "Estrategia general" }];
+  const index = modules.map(m=>m.general?{id:"plan-lineamientos-generales",label:"Estrategia general"}:{id:"plan-"+m.service,label:serviceLabel(m.service)});
   return (
     <div className={m.root}>
       <DocumentShell
@@ -169,11 +173,11 @@ export function PlanView({
       >
         {modules.map((module) => (
             <DocumentSection
-              key="general"
-              id="plan-lineamientos-generales"
-              number="Estrategia de la empresa"
-              title="Estrategia general de la cuenta"
-              hint="Posicionamiento, storytelling, objetivos y ecosistema digital. Es la referencia común que orienta a todos los servicios."
+              key={module.service}
+              id={module.general?"plan-lineamientos-generales":"plan-"+module.service}
+              number={module.general?"Estrategia de la empresa":"Servicio contratado"}
+              title={module.general?"Estrategia general de la cuenta":serviceLabel(module.service)}
+              hint={module.general?"Posicionamiento, storytelling, objetivos y ecosistema digital. Es la referencia común que orienta a todos los servicios.":"Decisiones y lineamientos específicos del servicio."}
               state={moduleState(module)}
             >
               <ReviewBanner client={client} type="marketing-plan" id={module.service} />

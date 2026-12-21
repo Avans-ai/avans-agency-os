@@ -1,5 +1,6 @@
 "use client";
 
+import { sharedActor, sharedOpen, ensureSharedSaved } from "../shared-cache";
 import { useMemo, useState } from "react";
 import { AvansModuleIcon } from "../brand";
 import { people, serviceCatalog, serviceLabel, type OsClient, type ServiceId } from "../os-data";
@@ -55,6 +56,8 @@ function ServiceModulesDialog({ client, onClose }: { client: OsClient; onClose: 
       }),
     ),
   );
+  const shared=sharedOpen();
+  const [busy,setBusy]=useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const changed = serviceCatalog.map((service) => drafts[service.id]).filter((draft) => {
@@ -64,11 +67,14 @@ function ServiceModulesDialog({ client, onClose }: { client: OsClient; onClose: 
   const contractual = changed.filter((draft) => changesContract(current, draft));
 
   function update(serviceId: ServiceId, patch: Partial<ModuleDraft>) {
+    if (busy) return;
+    if (shared && ("scope" in patch || "active" in patch || "startDate" in patch)) setConfirmed(false);
     setDrafts((value) => ({ ...value, [serviceId]: { ...value[serviceId], ...patch } }));
     setError("");
   }
 
-  function submit() {
+  async function submit() {
+    if(busy)return;
     if (!changed.length) { onClose(); return; }
     const missingScope = changed.filter((draft) => draft.active && draft.kind === "contracted" && !draft.scope.trim());
     if (missingScope.length) {
@@ -79,11 +85,15 @@ function ServiceModulesDialog({ client, onClose }: { client: OsClient; onClose: 
       setError("Confirmá que los cambios de alcance contractual fueron acordados con el cliente.");
       return;
     }
-    const { modules, changes } = applyModuleDrafts(current, changed);
-    save(modules);
+    const { modules, changes } = applyModuleDrafts(current, changed,sharedActor());
+    if(!save(modules)){setError("No pudimos guardar los módulos. Revisá el estado de la cuenta.");return}
+    if(shared){
+      setBusy(true);
+      try {await ensureSharedSaved()}catch{setError("Los cambios no se sincronizaron. Recargá la última versión antes de reintentar.");setBusy(false);return}
+    }
     const nextActive = serviceCatalog.map((service) => service.id).filter((id) => drafts[id].active);
     setServices(client.slug, nextActive);
-    notify(`${changes.length} módulo(s) actualizados · guardado en este navegador`, "success");
+    notify(shared?"Servicios actualizados en la cuenta":`${changes.length} módulo(s) actualizados · guardado en este navegador`, "success");
     onClose();
   }
 
@@ -91,7 +101,7 @@ function ServiceModulesDialog({ client, onClose }: { client: OsClient; onClose: 
     <OSSidePanel
       label={`Módulos de servicio de ${client.name}`}
       heading={<h2 className={d.title}>Módulos de servicio · {client.name}</h2>}
-      onClose={onClose}
+      onClose={()=>{if(!busy)onClose()}}
       persistentFooter
       wide
       footer={
@@ -104,15 +114,15 @@ function ServiceModulesDialog({ client, onClose }: { client: OsClient; onClose: 
           ) : null}
           {error ? <p className={d.error} role="alert">{error}</p> : null}
           <div className={d.footerActions}>
-            <button type="button" className={buttonClass("ghost")} onClick={onClose}>Cancelar</button>
-            <button type="button" className={buttonClass("primary")} onClick={submit}>{changed.length ? `Guardar ${changed.length} cambio(s)` : "Cerrar"}</button>
+            <button type="button" className={buttonClass("ghost")} disabled={busy} onClick={onClose}>Cancelar</button>
+            <button type="button" className={buttonClass("primary")} disabled={busy} onClick={submit}>{busy?"Guardando…":changed.length ? `Guardar ${changed.length} cambio${shared?(changed.length===1?"":"s"):"(s)"}` : "Cerrar"}</button>
           </div>
         </div>
       }
     >
       <div className={d.dialog}>
         <p className={s.demoNote} style={{ margin: 0 }}>
-          Al activar un módulo se suma a la navegación del cliente, se habilitan sus secciones del Plan de Marketing y se prepara su espacio de {MODULE_WORKSPACE_AREAS.join(", ").toLowerCase()}. Desactivarlo lo oculta sin borrar datos ni historial. Persistencia local de la preview: no se sincroniza entre usuarios.
+          {shared?"Elegí los servicios contratados. Podés desactivarlos sin perder el trabajo ni el historial. El cambio no modifica la facturación.":<>Al activar un módulo se suma a la navegación del cliente, se habilitan sus secciones del Plan de Marketing y se prepara su espacio de {MODULE_WORKSPACE_AREAS.join(", ").toLowerCase()}. Desactivarlo lo oculta sin borrar datos ni historial. Persistencia local de la preview: no se sincroniza entre usuarios.</>}
         </p>
         {invalid ? <p className={d.error} role="alert">La configuración guardada tiene un formato incompatible. No se sobrescribe hasta que guardes.</p> : null}
         <ul className={d.list}>
@@ -123,29 +133,29 @@ function ServiceModulesDialog({ client, onClose }: { client: OsClient; onClose: 
             return (
               <li key={service.id} className={d.item} data-active={draft.active}>
                 <label className={d.itemHead}>
-                  <input type="checkbox" checked={draft.active} onChange={(event) => update(service.id, { active: event.target.checked })} aria-describedby={`module-${service.id}-desc`} />
+                  <input type="checkbox" disabled={busy} checked={draft.active} onChange={(event) => update(service.id, { active: event.target.checked })} aria-describedby={`module-${service.id}-desc`} />
                   <span className={d.icon} aria-hidden="true"><AvansModuleIcon name={service.icon} size={32} /></span>
                   <span className={d.itemTitle}>
                     <strong>{service.label}</strong>
                     <span id={`module-${service.id}-desc`}>{SERVICE_DESCRIPTIONS[service.id]}</span>
                   </span>
                   <span className={d.badges}>
-                    {saved?.active ? <Badge tone="cool">Activo · {saved.kind === "contracted" ? "Contratado" : "Demostración"}</Badge> : saved ? <Badge tone="stone">Inactivo · datos conservados</Badge> : <Badge tone="stone">No activo</Badge>}
+                    {shared&&draft.active!==!!saved?.active?<Badge tone="stone">{draft.active?"Por activar":"Por desactivar"}</Badge>:saved?.active ? <Badge tone="cool">Activo · {saved.kind === "contracted" ? "Contratado" : "Demostración"}</Badge> : saved ? <Badge tone="stone">Inactivo · datos conservados</Badge> : <Badge tone="stone">No activo</Badge>}
                   </span>
                 </label>
                 {draft.active ? (
                   <div className={d.config}>
-                    <div className={d.kind} role="group" aria-label={`Tipo de módulo de ${service.label}`}>
+                    {!shared&&<div className={d.kind} role="group" aria-label={`Tipo de módulo de ${service.label}`}>
                       <button type="button" aria-pressed={draft.kind === "contracted"} onClick={() => update(service.id, { kind: "contracted" })}>Contratado</button>
                       <button type="button" aria-pressed={draft.kind === "demo"} onClick={() => update(service.id, { kind: "demo" })}>Demostración</button>
-                    </div>
+                    </div>}
                     <div className={d.grid}>
                       <label className={s.field}>
                         <span>Responsable o líder</span>
-                        <select className={`${s.input} ${s.inputSm}`} value={draft.leader} onChange={(event) => update(service.id, { leader: event.target.value })}>
+                        {shared?<input maxLength={150} className={s.input} placeholder="Nombre del responsable" value={draft.leader} onChange={e=>update(service.id,{leader:e.target.value})}/>:<select className={`${s.input} ${s.inputSm}`} value={draft.leader} onChange={(event) => update(service.id, { leader: event.target.value })}>
                           <option value="">Sin asignar</option>
                           {people.map((person) => <option key={person.name}>{person.name}</option>)}
-                        </select>
+                        </select>}
                       </label>
                       <label className={s.field}>
                         <span>Fecha de inicio</span>
@@ -154,7 +164,7 @@ function ServiceModulesDialog({ client, onClose }: { client: OsClient; onClose: 
                     </div>
                     <label className={s.field}>
                       <span>Alcance contratado{draft.kind === "contracted" ? <span className={s.req} aria-hidden="true"> *</span> : null}</span>
-                      <textarea className={`${s.input} ${s.inputSm}`} rows={2} value={draft.scope} placeholder={draft.kind === "contracted" ? "Entregables, frecuencia y límites acordados" : "Opcional en módulos de demostración"} onChange={(event) => update(service.id, { scope: event.target.value })} />
+                      <textarea className={`${s.input} ${s.inputSm}`} rows={2} maxLength={4000} value={draft.scope} placeholder={draft.kind === "contracted" ? "Entregables, frecuencia y límites acordados" : "Opcional en módulos de demostración"} onChange={(event) => update(service.id, { scope: event.target.value })} />
                     </label>
                     <p className={d.meta}>
                       <strong>Plan de Marketing:</strong> {plan.length ? plan.join(" · ") : "plantilla estratégica pendiente de definición"}

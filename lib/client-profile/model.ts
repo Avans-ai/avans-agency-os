@@ -1,3 +1,11 @@
+import {
+  checkedRecords,
+  privateCollection,
+  validateContracts,
+} from "./modules";
+import type { ServiceModuleState } from "../../app/v2/os/service-modules";
+import type { ModuleRecord } from "../../app/v2/os/modules/types";
+import { campaignSchema } from "../../app/v2/os/knowledge/strategy";
 import { z } from "zod";
 import { isKnowledge } from "../../app/v2/os/knowledge/state";
 import type { KnowledgeState } from "../../app/v2/os/knowledge/types";
@@ -7,6 +15,9 @@ import { isDeepStrictEqual } from "node:util";
 
 export const profileLimit = 2800000;
 export type ProfileDocument = {
+  "service-modules"?: ServiceModuleState;
+  "service-tasks"?: unknown[];
+  [key: `module:${string}`]: ModuleRecord[];
   "knowledge:v1"?: KnowledgeState;
   channels?: unknown[];
   "reports:v1"?: unknown;
@@ -14,6 +25,23 @@ export type ProfileDocument = {
 };
 const changesSchema = z
   .object({
+    "service-tasks": z
+      .array(
+        z
+          .object({
+            id: z.string().regex(/^SVC-[a-f0-9-]{12}$/),
+            clientSlug: z.string(),
+            serviceId: z.string(),
+            title: z.string().min(1).max(180),
+            owner: z.string().max(120),
+            status: z.enum(["Por hacer", "En curso", "En aprobación", "Hecho"]),
+            due: z.iso.date(),
+            prio: z.enum(["Alta", "Media", "Baja"]),
+          })
+          .passthrough(),
+      )
+      .max(2000)
+      .optional(),
     "knowledge:v1": z.unknown().optional(),
     channels: z
       .array(
@@ -73,7 +101,57 @@ export function changeProfile(
   actor: string,
 ) {
   checkScope(changes, slug);
-  const patch = changesSchema.parse(changes);
+  const base = z.record(z.string(), z.unknown()).parse(changes);
+  const patch: Record<string, unknown> = changesSchema.parse(
+    Object.fromEntries(
+      Object.entries(base).filter(
+        ([key]) => key !== "service-modules" && !privateCollection.test(key),
+      ),
+    ),
+  );
+  if (Object.hasOwn(base, "service-modules"))
+    patch["service-modules"] = validateContracts(
+      previous["service-modules"],
+      base["service-modules"],
+      actor,
+    );
+  for (const [key, value] of Object.entries(base))
+    if (privateCollection.test(key))
+      patch[key] = checkedRecords(
+        key,
+        value,
+        previous[key as `module:${string}`] ?? [],
+        previous["service-modules"],
+        slug,
+        actor,
+      );
+  if (patch["service-tasks"]) {
+    const tasks = patch["service-tasks"] as {
+      id: string;
+      serviceId: keyof ServiceModuleState["modules"];
+    }[];
+    const prior = (previous["service-tasks"] ?? []) as typeof tasks;
+    if (new Set(tasks.map((t) => t.id)).size !== tasks.length)
+      throw Error("TASKS");
+    for (const task of tasks) {
+      const before = prior.find((t) => t.id === task.id);
+      if (before && isDeepStrictEqual(before, task)) continue;
+      if (
+        task.serviceId === "contenidos" ||
+        !previous["service-modules"]?.modules[task.serviceId]?.active ||
+        (before && task.serviceId !== before.serviceId)
+      )
+        throw Error("INACTIVE");
+    }
+    if (
+      prior.some(
+        (t) =>
+          !previous["service-modules"]?.modules[t.serviceId]?.active &&
+          !tasks.some((x) => x.id === t.id),
+      )
+    )
+      throw Error("HISTORY");
+  }
   if (!Object.keys(patch).length) throw Error("EMPTY");
   if (
     patch["reports:v1"] &&
@@ -98,6 +176,19 @@ export function changeProfile(
       new Set(value.sources.map((s) => s.id)).size !== value.sources.length
     )
       throw Error("SOURCES");
+    if (value.strategyDraft !== undefined) {
+      const { strategyDraft: r } = value;
+      if (
+        r.clientSlug !== slug ||
+        !r.edited ||
+        !r.applied ||
+        !r.labels ||
+        typeof r.at !== "string" ||
+        Object.values(r.labels).some((v) => typeof v !== "string")
+      )
+        throw Error("STRATEGY");
+      campaignSchema.parse(r.data);
+    }
     for (const s of value.sources)
       if (
         !s.id ||

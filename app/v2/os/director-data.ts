@@ -436,7 +436,7 @@ export function canManageClient(role: import("./preview-roles").PreviewRole, cli
 
 export function canEditService(role: import("./preview-roles").PreviewRole, clientSlug: string, serviceId: ServiceId) {
   const edit=sharedAccess(clientSlug);
-  if(edit!==undefined)return serviceId==="contenidos"&&edit;
+  if(edit!==undefined)return serviceId==="contenidos"?edit:!!sharedManager(clientSlug);
   if (role === "admin") return true;
   if (role === "client" || role === "provider") return false;
   const peopleByRole = { content: "Lucía Benítez", designer: "Tomás Aguirre", technical: "Martín Ledesma", pm: "Valentina Ríos" };
