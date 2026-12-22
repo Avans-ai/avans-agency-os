@@ -27,6 +27,11 @@ let codeUsed = false;
 
 const account = {id:"cuenta-a",name:"Taller Nube",slug:"taller-nube",organization_id:"org-a"};
 const another = {...account,id:"cuenta-b",slug:"epsa",name:"Cliente sin ejemplos"};
+const campaigns=[
+  {id:"104b1231-e012-4bcd-b4ef-dcdd76d6743c",organization_id:another.organization_id,client_id:another.id,name:"Campaña de verano"},
+  {id:"204b1231-e012-4bcd-b4ef-dcdd76d6743c",organization_id:another.organization_id,client_id:another.id,name:"Semana de diseño"},
+  {id:"304b1231-e012-4bcd-b4ef-dcdd76d6743c",organization_id:"org-b",client_id:another.id,name:"Cuenta ajena"},
+];
 const tables: Record<string,Record<string,unknown>[]>={content_workspaces:[],client_discoveries:[],knowledge_sources:[]};
 const reader="solo-lectura-local";
 const trialAdmin="administracion-local";
@@ -123,6 +128,13 @@ test.beforeAll(async () => {
     const authorized = bearer === VALID_TOKEN || bearer===trialAdmin || bearer===reader;
     if(url.pathname==="/rest/v1/client_files")return json(200,[]);
     if(url.pathname==="/rest/v1/clients")return json(200,authorized?[account,another]:[]);
+    if(url.pathname==="/rest/v1/projects"){
+      const q=url.searchParams;
+      if(!authorized||request.method!=="GET"||q.get("archived_at")!=="is.null"||q.get("status")!=="eq.activo"||
+        q.get("or")!=="(service_id.is.null,service_id.eq.contenidos)")return json(403,{});
+      const ids=q.get("client_id")?.slice(4,-1).split(",")??[];
+      return json(200,campaigns.filter(row=>ids.includes(row.client_id)&&(!q.has("id")||q.get("id")==="eq."+row.id)));
+    }
     const table=url.pathname.slice("/rest/v1/".length);
     if(table==="agent_runs" && request.method==="GET" && (bearer===trialAdmin||bearer==="private-stub")){
       return json(200,[{created_at:"2026-12-21T12:00:00Z",status:"succeeded",output:{suggestions:exampleSuggestions}}]);
@@ -960,7 +972,8 @@ test("Lamparita global · destino explícito, persistencia, aislamiento y solo l
   const note="Idea desde la cartera del equipo";
   await field.fill(note);
   await expect(save).toBeDisabled();
-  const selector=modal.getByRole("combobox",{name:"Cliente"});
+  const selector=modal.getByRole("combobox",{name:"Proyecto",exact:true});
+  await expect(selector).toHaveValue("");
   await selector.selectOption(account.slug);
   await selector.selectOption(another.slug);
   await expect(field).toHaveValue(note);
@@ -983,4 +996,80 @@ test("Lamparita global · destino explícito, persistencia, aislamiento y solo l
   await page.goto(root);
   expect((await (await feed).json()).ideaClients).toEqual([]);
   await expect(fab).toHaveCount(0);
+});
+
+test("Inicio · exige elegir proyecto aunque solo haya uno y respeta la cuenta al entrar",async({page,context},info)=>{
+  await signIn(context,trialAdmin);
+  await page.route(REQUIRED+"/api/content-attention",async route=>{
+    const response=await route.fetch();
+    const feed=await response.json();
+    feed.ideaClients=feed.ideaClients.filter((c:{id:string})=>c.id===account.id);
+    await route.fulfill({response,json:feed});
+  });
+  const root=REQUIRED+"/v2";
+  const fab=page.getByRole("button",{name:"Nueva idea",exact:true});
+  const modal=page.getByRole("dialog",{name:"Nueva idea"});
+  const selector=modal.getByRole("combobox",{name:"Proyecto",exact:true});
+  const save=modal.getByRole("button",{name:"Guardar idea"});
+  const note="Una idea desde Inicio para un solo proyecto";
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(root);
+  await expect(fab).toHaveAttribute("title","Anotar o grabar una idea");
+  await fab.click();
+  await expect(selector).toBeVisible();
+  await expect(selector).toHaveValue("");
+  await expect(selector.locator("option")).toHaveText(["Seleccioná un proyecto",account.name]);
+  await expect(modal.getByRole("button",{name:"Grabar audio"})).toBeEnabled();
+  await page.screenshot({path:info.outputPath("inicio-proyecto-390.png")});
+  const field=modal.getByRole("textbox",{name:"Idea"});
+  await field.fill(note);
+  await expect(save).toBeDisabled();
+  await selector.selectOption(account.slug);
+  await expect(field).toHaveValue(note);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(modal).toHaveCount(0);
+  await fab.click();
+  await expect(selector).toHaveValue("");
+  await modal.getByRole("button",{name:"Cancelar"}).click();
+  await page.goto(root+"/clientes/"+account.slug+"/contenido?seccion=ideas");
+  await expect(page.getByRole("article").filter({hasText:note})).toBeVisible();
+  await fab.click();
+  await expect(modal).toContainText(account.name);
+  await expect(modal.getByRole("combobox")).toHaveCount(0);
+});
+
+test("Ideas · dos proyectos del mismo cliente, guardado y rechazo de destinos ajenos",async({page,context})=>{
+  await signIn(context,trialAdmin);
+  const root=REQUIRED+"/v2";
+  const api=REQUIRED+"/api/content-workspace/";
+  await page.goto(root);
+  await page.getByRole("button",{name:"Nueva idea",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"Nueva idea"});
+  const selector=dialog.getByRole("combobox",{name:"Proyecto",exact:true});
+  const choices=selector.locator("option");
+  await expect(choices).toHaveText(["Seleccioná un proyecto",account.name,another.name+" · General",
+    campaigns[0].name+" · "+another.name,campaigns[1].name+" · "+another.name]);
+  const note="Una idea para la semana de diseño";
+  await selector.selectOption(another.slug+"/"+campaigns[0].id);
+  await dialog.getByLabel("Idea",{exact:true}).fill(note);
+  await selector.selectOption(another.slug+"/"+campaigns[1].id);
+  await dialog.getByRole("button",{name:"Guardar idea"}).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto(root+"/clientes/"+another.slug+"/contenido?seccion=ideas");
+  const card=page.getByRole("article").filter({hasText:note});
+  await expect(card).toContainText(campaigns[1].name);
+  await expect(card).not.toContainText(campaigns[0].name);
+  const state=async(slug:string)=>(await (await page.request.get(api+slug)).json()).document;
+  expect((await state(another.slug))["module:contenidos:ideas"][0].values).toMatchObject({
+    projectId:campaigns[1].id,proyecto:campaigns[1].name,idea:note
+  });
+  const upload=(client:typeof account,projectId:string)=>page.request.post(api+client.slug+"/ideas",{
+    headers:{origin:REQUIRED},multipart:{id:"IDE-345fa882-1d5d-4382-80a3-e5c6dc9b7631",text:"Intento inválido",target:client.id,projectId}
+  });
+  expect((await upload(account,campaigns[1].id)).status()).toBe(403);
+  expect((await upload(another,campaigns[2].id)).status()).toBe(403);
+  expect((await upload(another,"desconocido")).status()).toBe(422);
+  expect(JSON.stringify(await state(account.slug))).not.toContain(note);
+  expect(JSON.stringify(await state(another.slug))).not.toContain("Intento inválido");
 });

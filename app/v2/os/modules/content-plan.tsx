@@ -241,6 +241,7 @@ export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editab
         <span>{audio?<Mic size={16} aria-hidden/>:<Lightbulb size={16} aria-hidden/>}{v.origen||"Equipo"} · {dateLabel}</span>
         <StatusBadge status={v.estado}/>
       </div>
+      {v.proyecto&&<span className={q.byline}>{v.proyecto}</span>}
       <h3>{v.idea}</h3>
       {v.detalle&&!v.detalle.startsWith(v.idea)&&<p className={q.mini}>{v.detalle}</p>}
       {audio&&<audio aria-label="Escuchar nota de voz" controls preload="none" src={audio}/>}

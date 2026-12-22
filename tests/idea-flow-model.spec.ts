@@ -1,5 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {captureRecord,ideaKey,validVoice,voicePath} from "../lib/content-workspace/idea";
+import {changeDocument} from "../lib/content-workspace/model";
 import {pcm16} from "../app/v2/os/modules/idea-voice";
 import {attentionFor,ideaDestinations} from "../lib/content-workspace/attention";
 import {ideaContext,ideaPrompt,ideaProposal,verifiedIdea} from "../lib/content-workspace/idea-plan";
@@ -71,4 +72,15 @@ test("Captura global · destinos editables únicos sin tareas ni otras organizac
     {...account,id:"e",slug:"inactiva",contentActive:false},
     {...account,id:"f",slug:"lectura",edit:false}];
   expect(ideaDestinations(ctx,clients)).toEqual([{id:account.id,name:account.name,slug:account.slug}]);
+});
+
+test("Ideas · la edición manual respeta el proyecto validado por el servidor",()=>{
+  const project={id:"p1",name:"Lanzamiento"};
+  const {record,document}=captureRecord({},"a",id,"Equipo","Idea inicial",false,at,project);
+  const edit=(values:Record<string,string>)=>changeDocument(document,{
+    revision:1,changes:{[ideaKey]:[{...record,values:{...record.values,...values}}]}
+  },"a","admin","Equipo");
+  expect(()=>edit({idea:"Texto revisado"})).not.toThrow();
+  expect(()=>edit({projectId:"p2"})).toThrow("SCOPE");
+  expect(()=>edit({proyecto:"Otro proyecto"})).toThrow("SCOPE");
 });
