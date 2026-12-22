@@ -23,40 +23,74 @@ export async function voiceFile(input:Blob){
   return new Blob([pcm16(decoded.getChannelData(0))],{type:"audio/wav"});
 }
 
-interface LocalSpeech{
-  processLocally:boolean;lang:string;continuous:boolean;interimResults:boolean;
+interface LocalSpeech {
+  processLocally:boolean; lang:string; continuous:boolean; interimResults:boolean;
   onresult:(event:{resultIndex:number;results:ArrayLike<{isFinal:boolean;0:{transcript:string}}>})=>void;
-  start:(track:MediaStreamTrack)=>void;stop:()=>void;
+  onerror:()=>void; onend:()=>void; onstart:()=>void;
+  start:(track:MediaStreamTrack)=>void; stop:()=>void; abort:()=>void;
 }
-
-// Nunca volver al reconocimiento remoto si falta el paquete local.
-type SpeechConstructor = {
-  new(): LocalSpeech;
+type SpeechConstructor={
+  new():LocalSpeech;
   available?:(options:{langs:string[];processLocally:true})=>Promise<string>;
 };
-export function localSpeech(track:MediaStreamTrack,onText:(text:string)=>void){
+
+// La captura no depende del dictado. Solo se transcribe una nota ya guardada
+// cuando el administrador lo pide. Nunca se descarga un modelo ni se usa voz remota.
+export async function transcribeNote(url:string,cancel:AbortSignal):Promise<string>{
   const w=window as unknown as {SpeechRecognition?:SpeechConstructor;webkitSpeechRecognition?:SpeechConstructor};
-  const Constructor=w.SpeechRecognition||w.webkitSpeechRecognition;
-  if(!Constructor?.available)return;
-  let closed=false;
-  const speech=new Constructor();
-  if(!("processLocally" in speech))return;
-  speech.processLocally=true;
-  speech.continuous=true;speech.interimResults=false;
-  speech.onresult=e=>{
-    for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onText(e.results[i][0].transcript.trim());
-  };
-  const recognize=async()=>{
+  const Speech=w.SpeechRecognition||w.webkitSpeechRecognition;
+  // Chromium sin servicios de escritorio expone la API pero cierra la pestaña
+  // incluso al consultar available(). El audio y el ingreso manual siguen disponibles.
+  if(!Speech?.available||!window.AudioContext||!window.isSecureContext||/HeadlessChrome\//.test(navigator.userAgent))throw Error("UNAVAILABLE");
+  const rec=new Speech();
+  if(!("processLocally" in rec))throw Error("UNAVAILABLE");
+  rec.processLocally=true;
+  if(!rec.processLocally)throw Error("UNAVAILABLE");
+  rec.continuous=true;rec.interimResults=false;
+  const ctx=new AudioContext();
+  const dest=ctx.createMediaStreamDestination();
+  const track=dest.stream.getAudioTracks()[0];
+  try{
+    const timeout=AbortSignal.timeout(80000);
+    const signal=AbortSignal.any([cancel,timeout]);
+    await ctx.resume();
+    let selected="";
     for(const lang of ["es-AR","es-ES"]){
-      const state=await Constructor.available!({langs:[lang],processLocally:true});
-      if(closed||track.readyState!=="live")return;
-      if(state==="available"&&speech.processLocally){
-        speech.lang=lang;
-        speech.start(track);
-        return;
-      }
+      const pack=await Speech.available({langs:[lang],processLocally:true}).catch(()=>"unavailable");
+      signal.throwIfAborted();
+      if(pack==="available"){selected=lang;break;}
     }
-  };
-  void recognize().catch(()=>{ /* Se guarda el audio aunque no haya dictado. */ });
-  return ()=>{closed=true;try{speech.stop();}catch{/* sin reconocimiento activo */}};
+    if(!selected||!rec.processLocally)throw Error("UNAVAILABLE");
+    rec.lang=selected;
+    const res=await fetch(url,{signal,mode:"same-origin",redirect:"error",cache:"no-store"});
+    if(!res.ok||!res.headers.get("content-type")?.startsWith("audio/wav"))throw Error("AUDIO");
+    const source=ctx.createBufferSource();
+    source.buffer=await ctx.decodeAudioData(await res.arrayBuffer());
+    source.connect(dest);
+    signal.throwIfAborted();
+    const parts:string[]=[];
+    let finished=false;
+    await new Promise<void>((resolve,reject)=>{
+      const fail=()=>reject(Error("SPEECH"));
+      signal.addEventListener("abort",fail,{once:true});
+      rec.onresult=e=>{
+        for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)parts.push(e.results[i][0].transcript);
+      };
+      rec.onerror=fail;
+      rec.onstart=()=>{if(!signal.aborted)source.start();};
+      source.onended=()=>{
+        finished=true;
+        try{rec.stop();}catch{fail();}
+      };
+      rec.onend=()=>{signal.removeEventListener("abort",fail);if(finished)resolve();else fail();};
+      rec.start(track);
+    });
+    const text=parts.join(" ").trim();
+    if(!text)throw Error("EMPTY");
+    return text.slice(0,3000);
+  }finally{
+    try{rec.abort();}catch{ /* se cerró antes del inicio */ }
+    track?.stop();
+    void ctx.close();
+  }
 }

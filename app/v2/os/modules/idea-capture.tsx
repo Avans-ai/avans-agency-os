@@ -9,7 +9,7 @@ import type { OsClient } from "../os-data";
 import { saveSharedIdea, sharedOpen } from "../shared-cache";
 import { useModuleRecords } from "./store";
 import { ideas } from "./content-collections";
-import { localSpeech,voiceFile } from "./idea-voice";
+import { voiceFile } from "./idea-voice";
 import q from "./ideas.module.css";
 import s from "../os.module.css";
 
@@ -66,7 +66,6 @@ function QuickNote({client,close}:{client:OsClient;close:()=>void}){
       const parts: Blob[]=[];
       const start=Date.now();
       let ended=false;
-      const voiceRecognition:{stop?:()=>void}={};
       const timer=window.setInterval(()=>{
         const elapsed=Math.floor((Date.now()-start)/1000);
         setSeconds(Math.min(elapsed,60));
@@ -76,7 +75,6 @@ function QuickNote({client,close}:{client:OsClient;close:()=>void}){
         if(ended)return;
         ended=true;
         window.clearInterval(timer);
-        voiceRecognition.stop?.();
         if(!stopped.current)setPhase("processing");
         if(recorder.state!=="inactive")recorder.stop();
         tracks.forEach(track=>track.stop());
@@ -95,9 +93,6 @@ function QuickNote({client,close}:{client:OsClient;close:()=>void}){
         }finally{if(!stopped.current)setPhase("ready");}
       };
       recorder.start();
-      try{
-        voiceRecognition.stop=localSpeech(tracks[0],part=>{if(!stopped.current)setText(old=>(old+" "+part).trim().slice(0,3000));});
-      }catch{ /* La captura de audio es independiente del dictado. */ }
       setPhase("recording");
     }catch{
       release.current();stream?.getTracks().forEach(track=>track.stop());
@@ -140,7 +135,7 @@ function QuickNote({client,close}:{client:OsClient;close:()=>void}){
       </div>:<button className={q.mic} data-active={recording} disabled={!recording&&phase!=="ready"} onClick={recording?()=>release.current():record}>
         {recording?<><Square size={16} fill="currentColor"/>Detener · {seconds} s</>:<><Mic size={20}/>{phase==="starting"?"Abriendo micrófono…":phase==="processing"?"Preparando nota…":"Grabar audio"}</>}
       </button>}
-      <small>{voice?"Podés guardar solo el audio. Para ampliarlo con IA, revisá o agregá una frase en el texto.":"Hasta 1 minuto. La idea queda en esta cuenta hasta que decidas planificarla."}</small>
+      <small>{voice?"Podés guardar solo el audio. El texto es opcional.":"Hasta 1 minuto. La idea queda en esta cuenta hasta que decidas planificarla."}</small>
       {error&&<div role="alert" className={s.fieldError}>{error} {voice&&<a href={voice.url} download="idea.wav">Descargar audio</a>}</div>}
     </div>
   </OSModal>;

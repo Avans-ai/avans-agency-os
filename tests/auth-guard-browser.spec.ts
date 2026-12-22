@@ -811,6 +811,26 @@ test("Captura en una cuenta · texto, audio privado, recarga, restricciones y av
   await page.screenshot({path:info.outputPath("ideas-390.png")});
   await page.setViewportSize({width:1440,height:900});
   await page.screenshot({path:info.outputPath("ideas-1440.png")});
+  // Solo se ofrece la transcripción de un audio guardado, dentro del diálogo autorizado.
+  await page.route(api,async route=>{
+    const r=await route.fetch();
+    await route.fulfill({response:r,json:{...await r.json(),profileAi:true,attempts:1}});
+  });
+  await page.reload();
+  const soundCard=page.getByRole("article").filter({hasText:"Nota de voz"}).first();
+  await soundCard.getByRole("button",{name:"Ampliar con IA"}).click();
+  const expansion=page.getByRole("dialog",{name:"Ampliar con Claude"});
+  await expect(expansion.getByRole("button",{name:"Generar propuesta"})).toBeDisabled();
+  // El navegador de prueba no cuenta con paquetes locales. Simulá explícitamente esa falta.
+  await page.evaluate(()=>{
+    for(const field of ["SpeechRecognition","webkitSpeechRecognition"])Object.defineProperty(window,field,{value:undefined,configurable:true});
+  });
+  await expansion.getByRole("button",{name:"Transcribir en este dispositivo"}).click();
+  await expect(expansion.getByRole("alert")).toContainText("El audio sigue guardado");
+  await expansion.getByLabel("Texto para Claude").fill("Cómo se teje la tela");
+  await expect(expansion.getByRole("button",{name:"Generar propuesta"})).toBeEnabled();
+  await expansion.getByRole("button",{name:"Cancelar"}).click();
+  await page.unroute(api);
   await card.getByRole("button",{name:"Planificar contenido"}).click();
   const editor=page.getByRole("dialog",{name:"Planificar idea como contenido"});
   await editor.getByRole("checkbox",{name:"Instagram"}).check();

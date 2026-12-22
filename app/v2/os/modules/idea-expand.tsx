@@ -4,6 +4,7 @@ import { useEffect,useRef,useState } from "react";
 import { OSModal } from "../overlays";
 import { buttonClass } from "../ui";
 import { ensureSharedSaved,sharedOpen,sharedRevisions,sharedAttempts,updateSharedAttempts,sharedProfileAi } from "../shared-cache";
+import { transcribeNote } from "./idea-voice";
 import type { ModuleRecord } from "./types";
 import q from "./ideas.module.css";
 import s from "../os.module.css";
@@ -17,13 +18,26 @@ export function ExpandIdea({item,onProposal,onClose}:{item:ModuleRecord;onPropos
   const v=item.values;
   const [text,setText]=useState(()=>[v.audio&&v.idea==="Nota de voz"?"":v.detalle?.startsWith(v.idea)?"":v.idea,v.detalle].filter(Boolean).join("\n").slice(0,3000));
   const [include,setInclude]=useState(true);
+  const [transcribing,setTranscribing]=useState(false);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
   const ctrl=useRef<AbortController|null>(null);
   useEffect(()=>()=>ctrl.current?.abort(),[]);
   const voice=voiceLink(item);
+  async function transcribe(){
+    if(!voice||loading||transcribing||text.trim())return;
+    const abort=new AbortController();
+    ctrl.current=abort;
+    setError("");setTranscribing(true);
+    try{
+      const transcript=await transcribeNote(voice,abort.signal);
+      if(!abort.signal.aborted)setText(transcript);
+    }catch{
+      if(!abort.signal.aborted)setError("No se pudo transcribir en este equipo. Escuchá la nota y resumila en una frase. El audio sigue guardado.");
+    }finally{if(!abort.signal.aborted)setTranscribing(false);}
+  }
   async function generate(){
-    if(loading||!sharedProfileAi()||!sharedAttempts()||text.trim().length<3)return;
+    if(loading||transcribing||!sharedProfileAi()||!sharedAttempts()||text.trim().length<3)return;
     setLoading(true);setError("");
     try{
       await ensureSharedSaved();
@@ -40,11 +54,12 @@ export function ExpandIdea({item,onProposal,onClose}:{item:ModuleRecord;onPropos
   }
   return <OSModal title="Ampliar con Claude" titleId="idea-expand" onClose={()=>{if(!loading)onClose();}} footer={<>
     <button className={buttonClass("ghost")} disabled={loading} onClick={onClose}>Cancelar</button>
-    <button className={buttonClass("primary")} disabled={loading||text.trim().length<3} onClick={generate}>{loading?"Preparando…":"Generar propuesta"}</button>
+    <button className={buttonClass("primary")} disabled={loading||transcribing||text.trim().length<3} onClick={generate}>{loading?"Preparando…":"Generar propuesta"}</button>
   </>}>
     <div className={q.prompt}>
       {voice&&<audio controls src={voice} aria-label="Escuchar nota" style={{width:"100%"}}/>}
-      <label>Texto para Claude<textarea rows={5} maxLength={3000} className={s.input} value={text} disabled={loading} onChange={e=>setText(e.target.value)} placeholder="Contá en una frase qué proponés en la nota de voz."/></label>
+      {voice&&!text.trim()&&<button type="button" className={buttonClass("secondary")} disabled={loading||transcribing} onClick={transcribe}>{transcribing?"Transcribiendo en el dispositivo…":"Transcribir en este dispositivo"}</button>}
+      <label>Texto para Claude<textarea rows={5} maxLength={3000} className={s.input} value={text} disabled={loading||transcribing} onChange={e=>setText(e.target.value)} placeholder="Contá en una frase qué proponés en la nota de voz."/></label>
       <label className={q.check}><input type="checkbox" checked={include} disabled={loading} onChange={e=>setInclude(e.target.checked)}/>Incluir objetivos, público, tono, reglas de marca y ejes vigentes del cliente.</label>
       <small>Se envía el texto seleccionado. El audio se conserva en la cuenta. Esta generación usa una prueba de ACA. Vas a poder revisar todo antes de guardar.</small>
       {error&&<p className={s.fieldError} role="alert">{error}</p>}
