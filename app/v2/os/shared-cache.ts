@@ -29,6 +29,7 @@ type Cache = {
   revision: number;
   entries: Map<string, string>;
   queue: { scope: "profile" | "content"; changes: Record<string, unknown> }[];
+  capturing?: boolean;
   running?: Promise<void>;
   status: Status;
   report: (status: Status) => void;
@@ -150,6 +151,7 @@ async function send(c: Cache) {
       if (revision !== c[field] + 1) throw Error("REVISION");
       c[field] = revision;
       c.queue.shift();
+      if(c===current&&scope==="content"&&changes.workflow)window.dispatchEvent(new Event("avans-content-saved"));
     } catch {
       update(c, "error");
       return;
@@ -165,7 +167,7 @@ function pump(c: Cache) {
 }
 export function sharedWrite(writes: Change[]) {
   const c = current;
-  if (!c) return false;
+  if (!c || c.capturing) return false;
   const changes: Record<string, unknown> = {};
   const profile: Record<string, unknown> = {};
   for (const { key, value } of writes) {
@@ -219,7 +221,7 @@ export function sharedWrite(writes: Change[]) {
     );
   return true;
 }
-export const pendingShared = () => !!current?.queue.length;
+export const pendingShared = () => !!current?.queue.length || !!current?.capturing;
 export const retrySave = () => {
   if (current?.status === "error") void pump(current);
 };
@@ -227,8 +229,35 @@ export async function ensureSharedSaved() {
   const c = current;
   if (!c) return;
   await c.running;
-  if (c !== current || c.queue.length)
+  if (c !== current || c.queue.length || c.capturing)
     throw Error(
       "Hay cambios sin guardar. Revisá la conexión antes de pedirle una respuesta a la IA.",
     );
+}
+
+// La captura es un alta atómica independiente. El audio jamás se serializa
+// en el documento de trabajo y la UI confirma sólo la versión aceptada.
+export async function saveSharedIdea(slug:string,body:FormData){
+  const cache=current;
+  if(!cache?.edit||cache.slug!==slug)throw Error("ACCESS");
+  await ensureSharedSaved();
+  if(current!==cache||cache.status!=="saved")throw Error("BUSY");
+  body.set("revision",String(cache.revision));
+  const key=prefix(slug)+"module:contenidos:ideas";
+  const before=JSON.parse(cache.entries.get(key)||'{"value":[]}').value;
+  update(cache,"saving");
+  cache.capturing=true;
+  try{
+    const result=await fetch(path(slug)+"/ideas",{method:"POST",body});
+    if(result.status===409)throw Error("CONFLICT");
+    if(!result.ok)throw Error("SAVE");
+    const {revision,record}=await result.json();
+    if(revision!==cache.revision+1||record.client!==slug||record.id!==body.get("id"))throw Error("RELOAD");
+    cache.entries.set(key,stored([record,...before]));
+    cache.revision=revision;
+    if(cache===current)window.dispatchEvent(new CustomEvent("avans-os-local-storage",{detail:{key}}));
+  }finally{
+    cache.capturing=false;
+    update(cache,"saved");
+  }
 }

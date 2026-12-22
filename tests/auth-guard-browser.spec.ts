@@ -69,6 +69,7 @@ async function signIn(context: BrowserContext, token = VALID_TOKEN) {
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
+  const voices=new Map<string,Buffer>();
   stub = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://stub");
     const bearer = request.headers.authorization?.replace(/^Bearer\s+/i, "");
@@ -77,6 +78,19 @@ test.beforeAll(async () => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    if(url.pathname.startsWith("/storage/v1/object/")&&bearer==="private-stub"){
+      const file=url.pathname.replace("/authenticated/","/");
+      if(request.method==="POST"){
+        const chunks=[];
+        for await(const chunk of request)chunks.push(Buffer.from(chunk));
+        voices.set(file,Buffer.concat(chunks));
+        return json(200,{Key:file});
+      }
+      if(request.method==="GET"&&voices.has(file)){
+        response.writeHead(200,{"Content-Type":"audio/wav"});return response.end(voices.get(file));
+      }
+      return json(404,{});
+    }
     if (url.pathname === "/auth/v1/verify" && request.method === "POST") {
       let body = "";
       for await (const chunk of request) body += chunk;
@@ -731,4 +745,122 @@ test("Servicios compartidos · alta, registro, tarea, recarga, aislamiento, baja
  expect(readerView.profile).toBeNull();
  expect(JSON.stringify(readerView)).not.toContain("Maquetar catálogo");
  expect((await page.request.put(url,{headers:{origin:REQUIRED},data:{scope:"profile",revision:0,changes:{"service-modules":{}}}})).status()).toBe(403);
+});
+
+test("Captura en una cuenta · texto, audio privado, recarga, restricciones y aviso de tarea",async({page,context},info)=>{
+  test.setTimeout(160000);
+  await signIn(context);
+  const root=REQUIRED+"/v2/clientes/"+account.slug;
+  const api=REQUIRED+"/api/content-workspace/"+account.slug;
+  await page.setViewportSize({width:390,height:848});
+  await page.goto(root);
+  const fab=page.getByRole("button",{name:"Nueva idea",exact:true});
+  const dialog=page.getByRole("dialog",{name:"Nueva idea",exact:true});
+  const save=dialog.getByRole("button",{name:"Guardar idea"});
+  await fab.click();
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel("Idea",{exact:true}).fill("Cómo se arma un telar");
+  await page.screenshot({path:info.outputPath("captura-390.png")});
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto(root+"/contenido?seccion=ideas");
+  const card=page.getByRole("article").filter({hasText:"Cómo se arma un telar"});
+  await expect(card).toBeVisible();
+  await fab.click();
+  await page.evaluate(()=>{
+    const ctx=new AudioContext(), sound=ctx.createOscillator(), output=ctx.createMediaStreamDestination();
+    sound.connect(output);sound.start();void ctx.resume();
+    Object.defineProperty(navigator,"mediaDevices",{value:{getUserMedia:async()=>output.stream},configurable:true});
+    Object.assign(window,{testMic:output.stream});
+  });
+  await dialog.getByRole("button",{name:"Grabar audio"}).click();
+  const stop=dialog.getByRole("button",{name:/Detener/});
+  await expect(stop).toHaveText(/Detener · [1-9]/);
+  await stop.click();
+  await expect(dialog.locator("audio")).toBeVisible();
+  expect(await page.evaluate(()=> (window as Window &{testMic?:MediaStream}).testMic?.active)).toBe(false);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  const voice=page.getByLabel("Escuchar nota de voz").first();
+  await expect(voice).toBeVisible();
+  const url=REQUIRED+await voice.getAttribute("src");
+  const wav=await page.request.get(url);
+  expect(wav.status()).toBe(200);
+  expect((await wav.body()).toString("ascii",0,4)).toBe("RIFF");
+  expect((await page.request.get(url.replace(account.slug,another.slug))).status()).toBe(404);
+  const state=await (await page.request.get(api)).json();
+  expect(JSON.stringify(state.document)).not.toContain("data:audio");
+  const post=api+"/ideas";
+  const meta={id:"IDE-01234567-89ab-cdef-0123-456789abcdef",text:"Otro",revision:String(state.revision)};
+  expect((await page.request.post(post,{headers:{origin:"https://other.test"},multipart:meta})).status()).toBe(403);
+  expect((await page.request.post(post,{headers:{origin:REQUIRED},multipart:{...meta,revision:"-1"}})).status()).toBe(409);
+  expect((await page.request.post(post,{headers:{origin:REQUIRED},multipart:{...meta,voice:{name:"x.wav",mimeType:"audio/wav",buffer:Buffer.from("inválido")}}})).status()).toBe(422);
+  expect((await page.request.post(post+"/expand",{headers:{origin:REQUIRED},data:{id:meta.id,text:"Una prueba",updatedAt:"fecha",revision:state.revision,guidelines:true}})).status()).toBe(403);
+  await expect(page.getByRole("button",{name:"Ampliar con IA"})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("ideas-390.png")});
+  await page.setViewportSize({width:1440,height:900});
+  await page.screenshot({path:info.outputPath("ideas-1440.png")});
+  await card.getByRole("button",{name:"Planificar contenido"}).click();
+  const editor=page.getByRole("dialog",{name:"Planificar idea como contenido"});
+  await editor.getByRole("checkbox",{name:"Instagram"}).check();
+  await editor.locator("#piece-format-Instagram").selectOption("Reel");
+  const sent=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+  await editor.getByRole("button",{name:"Crear contenido"}).click();
+  expect((await sent).ok()).toBe(true);
+  await page.reload();
+  await expect(card.getByRole("link",{name:"Abrir contenido"})).toBeVisible();
+  await page.getByRole("button",{name:/Notificaciones de Contenidos/}).click();
+  const alert=page.getByRole("dialog",{name:"Tareas de Contenidos"});
+  await expect(alert.getByText(/Preparar propuesta · Cómo se arma un telar/)).toHaveCount(1);
+  await alert.getByRole("link",{name:/Cómo se arma un telar/}).click();
+  await expect(page.getByRole("heading",{level:2,name:"Cómo se arma un telar"})).toBeVisible();
+  await signIn(context,reader);
+  await page.goto(root+"/contenido?seccion=ideas");
+  await expect(page.getByRole("heading",{name:"Ideas",exact:true})).toBeVisible();
+  await expect(fab).toHaveCount(0);
+  expect((await page.request.post(post,{headers:{origin:REQUIRED},multipart:meta})).status()).toBe(403);
+  expect((await (await page.request.get(REQUIRED+"/api/content-attention")).json()).items).toEqual([]);
+});
+
+test("Propuesta de ideas con respuesta simulada · revisable, borrador editable y sin autoaprobación",async({page,context})=>{
+  await signIn(context);
+  const root=REQUIRED+"/v2/clientes/"+account.slug;
+  const api=REQUIRED+"/api/content-workspace/"+account.slug;
+  const url=root+"/contenido?seccion=ideas";
+  await page.goto(url);
+  await page.getByRole("button",{name:"Nueva idea",exact:true}).click();
+  await page.getByLabel("Idea",{exact:true}).fill("Textura del algodón");
+  await page.getByRole("button",{name:"Guardar idea",exact:true}).click();
+  await expect(page.getByRole("dialog",{name:"Nueva idea"})).toHaveCount(0);
+  let calls=0;
+  await page.route(api,async route=>{
+    if(route.request().method()!=="GET")return route.continue();
+    const r=await route.fetch();
+    await route.fulfill({response:r,json:{...await r.json(),profileAi:true,attempts:1}});
+  });
+  await page.route(api+"/ideas/expand",async route=>{
+    const body=route.request().postDataJSON();
+    expect(body.text).toBe("Textura del algodón");
+    expect(Object.keys(body).sort()).toEqual(["guidelines","id","revision","text","updatedAt"]);
+    calls++;
+    await route.fulfill({json:{proposal:{titulo:"De la fibra a la tela",canal:"Instagram",formato:"Reel",canales:'["Instagram"]',formatos:'{"Instagram":"Reel"}',idea:"Mostrar el recorrido del algodón",copy:"¿Cómo empieza?",brief:"Acercamiento de la fibra",controlPM:"Verificar el origen de los materiales",fecha:"2026-12-27"}}});
+  });
+  await page.reload();
+  const card=page.getByRole("article").filter({hasText:"Textura del algodón"});
+  await card.getByRole("button",{name:"Ampliar con IA"}).click();
+  expect(calls).toBe(0);
+  await page.getByRole("button",{name:"Generar propuesta"}).click();
+  const preview=page.getByRole("dialog",{name:"Revisar propuesta de Claude"});
+  await expect(preview.getByLabel("Copy sugerido")).toHaveValue("¿Cómo empieza?");
+  await preview.getByLabel("Copy sugerido").fill("De la planta al telar");
+  const sent=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+  await preview.getByRole("button",{name:"Guardar borrador"}).click();
+  expect((await sent).ok()).toBe(true);
+  await page.reload();
+  await expect(card.getByRole("link",{name:"Abrir contenido"})).toBeVisible();
+  const state=await (await page.request.get(api)).json();
+  expect(state.document["module:contenidos:piezas"][0].values).toMatchObject({estado:"Borrador",copy:"De la planta al telar",canal:"Instagram",fecha:"2026-12-27",brief:"Acercamiento de la fibra"});
+  expect(calls).toBe(1);
 });

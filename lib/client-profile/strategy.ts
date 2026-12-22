@@ -110,6 +110,7 @@ export async function compose(
 export function limitedProvider(
   env = process.env,
   fetcher: typeof fetch = fetch,
+  outputLimit: 5400 | 1600 = 5400,
 ) {
   if (!trialEnabled(env)) throw Error("OFF");
   let used = false;
@@ -126,7 +127,7 @@ export function limitedProvider(
         String(url) !== "https://api.anthropic.com/v1/messages" ||
         typeof init?.body !== "string" ||
         Buffer.byteLength(init.body) > 55000 ||
-        JSON.parse(init.body).max_tokens !== 5400
+        JSON.parse(init.body).max_tokens !== outputLimit
       )
         throw Error("SIZE");
       used = true;

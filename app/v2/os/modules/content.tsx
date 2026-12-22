@@ -56,7 +56,7 @@ export function ContentIdeasSection({ client, editable }: { client: OsClient; ed
   const navigate = useReturnNavigation();
   const thumbs = useContentThumbs(client);
   const base = serviceHref(client.slug, SERVICE);
-  return <div className={c.section}><section className={c.workPanel} aria-labelledby="content-ideas"><header className={c.workHead}><div><h2 id="content-ideas">Ideas</h2><p>Oportunidades, referencias y contenidos futuros. Planificá una idea para sumarla a la planificación.</p></div></header>
+  return <div className={c.section}><section className={c.workPanel} aria-labelledby="content-ideas"><header className={c.workHead}><div><h2 id="content-ideas">Ideas</h2><p>Guardá la idea ahora. Elegí el canal y la fecha cuando la vayas a trabajar.</p></div></header>
     <IdeasBlock client={client} pieces={[]} refs={data} thumbs={thumbs} canPlan={editable && CONTENT_PLANNERS.includes(role)} editable={editable} onOpenPiece={(record) => navigate(pieceHref(base, record.id, record.values.fecha))} />
   </section></div>;
 }

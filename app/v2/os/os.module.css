@@ -346,3 +346,7 @@ textarea.input{resize:vertical;min-height:96px}
 .surface>.empty{padding:20px var(--panel-inset);border-radius:inherit}
 .surface>.empty:not(:first-child){border-start-start-radius:0;border-start-end-radius:0}
 .surface>details:last-child{margin-inline:var(--panel-inset);margin-block:12px 16px}
+
+.attention{overflow-wrap:anywhere;color:var(--av-text)}
+.attention .popList a{display:grid;gap:4px}
+.mobileHeader .attention{position:fixed;inset:68px 12px auto auto;max-height:calc(100dvh - 145px);overflow:auto}

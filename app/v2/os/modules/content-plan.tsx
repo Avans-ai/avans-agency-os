@@ -1,5 +1,5 @@
 "use client";
-import { sharedOpen } from "../shared-cache";
+import { sharedOpen,sharedAttempts,sharedProfileAi } from "../shared-cache";
 
 /* Plan de contenidos (por período): objetivos, ejes temáticos, ideas y bajadas, canales y
  * formatos, y material que necesitamos del cliente. Reúne lo que antes eran Plan mensual,
@@ -7,7 +7,7 @@ import { sharedOpen } from "../shared-cache";
  * El período (`plan`) y la parte visible (`bloque`) viajan en la URL; un contenido se abre
  * en el Calendario con «Volver» a este plan. */
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
 import { previewActor } from "../preview-roles";
@@ -34,6 +34,9 @@ import {editorialAxes} from "./editorial-plan";
 import { useContentGuidelinesDoc } from "./use-content-guidelines";
 import { ContentPieceForm } from "./content-piece-form";
 import c from "./content.module.css";
+import { Lightbulb, Sparkles, Mic } from "lucide-react";
+import { ExpandIdea,voiceLink } from "./idea-expand";
+import q from "./ideas.module.css";
 
 const SERVICE = "contenidos" as const;
 const REFERENCE = new Date(2026, 10, 20, 12);
@@ -186,24 +189,30 @@ function AxesBlock({ client, plan, records, axes: axisList, refs, thumbs, canPla
 }
 
 /* ───────── Ideas y bajadas (contenidos del período + banco de ideas) ───────── */
-const IDEA_TYPES = [["Oportunidad", "Oportunidades"], ["Referencia", "Referencias"], ["Contenido futuro", "Contenidos futuros"]] as const;
 const IDEA_SCOPES = [["todas", "Todas"], ["periodo", "Para este período"], ["futuras", "Futuras"]] as const;
 export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editable, onOpenPiece }: { client: OsClient; plan?: ModuleRecord; pieces: ModuleRecord[]; refs: ModuleData; thumbs: (id: string) => string; canPlan: boolean; editable: boolean; onOpenPiece: (record: ModuleRecord) => void }) {
   const { notify, role } = useOsStore();
-  const { create, update } = useModuleRecords(client.slug, SERVICE, ["ideas"]);
+  const { update } = useModuleRecords(client.slug, SERVICE, ["ideas"]);
   const operations = useContentOperations(client);
   const guidelines = useContentGuidelinesDoc(client);
   const base = serviceHref(client.slug, SERVICE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [convertId, setConvertId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [expanding,setExpanding]=useState<ModuleRecord|null>(null);
+  const [proposal,setProposal]=useState<Record<string,string>|null>(null);
+  const canGenerate=canPlan&&sharedProfileAi()&&sharedAttempts()>0;
   const [query, setQuery] = useState("");
   const [hideClosed, setHideClosed] = useState(false);
   const [scope, setScope] = useState<typeof IDEA_SCOPES[number][0]>("todas");
+  useEffect(()=>{
+    const reset=(event:Event)=>{if((event as CustomEvent).detail===client.slug){setQuery("");setScope("todas");setHideClosed(false);}};
+    window.addEventListener("avans-idea-saved",reset);
+    return ()=>window.removeEventListener("avans-idea-saved",reset);
+  },[client.slug]);
   const allIdeas = refs.ideas || [];
   const month = plan?.values.mes || "";
   const inScope = (idea: ModuleRecord) => scope === "todas" || (scope === "periodo" ? idea.values.mesSugerido === month || (!idea.values.mesSugerido && !idea.values.contenidoId) : Boolean(idea.values.mesSugerido) && idea.values.mesSugerido > month);
-  const list = allIdeas.filter((idea) => inScope(idea) && (!hideClosed || !["Descartada", "Convertida en pieza"].includes(idea.values.estado)) && Object.values(idea.values).join(" ").toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es")));
+  const list = allIdeas.filter((idea) => inScope(idea) && (!hideClosed || !["Descartada", "Convertida en pieza"].includes(idea.values.estado)) && Object.entries(idea.values).filter(([key])=>key!=="audio").map(([,value])=>value).join(" ").toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es")));
   const open = allIdeas.find((record) => record.id === openId);
   const convert = allIdeas.find((record) => record.id === convertId);
   function convertIdea(values: Record<string, string>) {
@@ -221,10 +230,32 @@ export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editab
       const linked = { ...source, user: actor, updatedAt: created.updatedAt, values: { ...source.values, estado: "Convertida en pieza", contenidoId: created.id }, history: [{ at: created.updatedAt, user: actor, text: `Convertida en contenido ${created.id}` }, ...source.history] };
       return [{ key: ideaKey, value: freshIdeas.map((idea) => idea.id === source.id ? linked : idea) }];
     });
-    if (record) { setConvertId(null); notify("Idea convertida; origen y referencia conservados", "success"); }
+    if (record) { setConvertId(null); setProposal(null); notify(sharedOpen()?"Sincronizando borrador de planificación…":"Borrador listo para revisión", "success"); }
   }
-  const ideaCard = (idea: ModuleRecord) => <article className={c.ideaCard} key={idea.id} data-state={idea.values.estado}><div className={c.ideaTop}><span className={c.eyebrow}>{idea.values.origen || "Equipo"}{idea.values.mesSugerido ? ` · ${monthLabel(idea.values.mesSugerido)}` : ""}</span><StatusBadge status={idea.values.estado} /></div><h3>{idea.values.idea}</h3>{idea.values.detalle ? <p>{idea.values.detalle}</p> : null}<AxisTag axes={editorialAxes(guidelines.plan,client.slug,refs.ejes||[])} id={idea.values.eje} />{safeContentUrl(idea.values.url) ? <a href={idea.values.url} className={s.link} target="_blank" rel="noreferrer">Ver referencia</a> : null}<div className={c.actionRow}>{idea.values.contenidoId ? <ReturnLink className={s.link} href={pieceHref(base, idea.values.contenidoId)}>Abrir contenido</ReturnLink> : <button className={buttonClass("secondary", true)} disabled={!canPlan || idea.values.estado === "Descartada"} onClick={() => setConvertId(idea.id)}>Planificar contenido</button>}<button className={buttonClass("ghost", true)} onClick={() => setOpenId(idea.id)}>Detalle</button></div></article>;
-  const untyped = list.filter((idea) => !IDEA_TYPES.some(([type]) => type === idea.values.tipo));
+  const ideaCard = (idea: ModuleRecord) => {
+    const v=idea.values, audio=voiceLink(idea);
+    const date=new Date(idea.createdAt);
+    const dateLabel=Number.isFinite(date.valueOf())?date.toLocaleDateString("es-AR",{day:"numeric",month:"short"}):"";
+    return <article key={idea.id} className={q.tile}>
+      <div className={q.row}>
+        <span>{audio?<Mic size={16} aria-hidden/>:<Lightbulb size={16} aria-hidden/>}{v.origen||"Equipo"} · {dateLabel}</span>
+        <StatusBadge status={v.estado}/>
+      </div>
+      <h3>{v.idea}</h3>
+      {v.detalle&&!v.detalle.startsWith(v.idea)&&<p className={q.mini}>{v.detalle}</p>}
+      {audio&&<audio aria-label="Escuchar nota de voz" controls preload="none" src={audio}/>}
+      {v.eje&&<AxisTag axes={editorialAxes(guidelines.plan,client.slug,refs.ejes||[])} id={v.eje}/>}
+      {safeContentUrl(v.url)&&<a href={v.url} className={s.link} target="_blank" rel="noreferrer">Ver referencia</a>}
+      {v.mesSugerido&&<span className={q.byline}>{monthLabel(v.mesSugerido)}</span>}
+      <div className={q.tools}>
+        {v.contenidoId?<ReturnLink className={s.link} href={pieceHref(base,v.contenidoId)}>Abrir contenido</ReturnLink>:canPlan&&v.estado!=="Descartada"&&<>
+          {canGenerate&&<button className={buttonClass("primary",true)} onClick={()=>setExpanding(idea)}><Sparkles size={15} aria-hidden/>Ampliar con IA</button>}
+          <button className={buttonClass("secondary",true)} onClick={()=>{setProposal(null);setConvertId(idea.id);}}>Planificar contenido</button>
+        </>}
+        <button className={buttonClass("ghost",true)} onClick={()=>setOpenId(idea.id)}>Detalle</button>
+      </div>
+    </article>;
+  };
   return <div className={c.blockStack}>
     {plan ? <section aria-label="Contenidos del período">
       <div className={c.blockHead}><h3>Contenidos del período · {pieces.length}</h3><small className={c.muted}>Idea y bajada de cada contenido. Tocá uno para abrir su ficha.</small></div>
@@ -234,15 +265,20 @@ export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editab
         <span className={c.storyMeta}><StagePill state={contentState(record)} /><span className={c.cardMeta}><ChannelChip channel={record.values.canal} /><small>{record.values.formato || "Formato a definir"}</small><small>{shortDate(record.values.fecha)}</small></span><AxisTag axes={editorialAxes(guidelines.plan,client.slug,refs.ejes||[])} id={record.values.eje} /></span>
       </li>)}</ul> : <p className={c.empty}>Este período todavía no tiene contenidos.</p>}
     </section> : null}
-    <section aria-label="Banco de ideas" className={c.ideaBank}>
-      <div className={c.blockHead}><h3>Banco de ideas</h3><button className={buttonClass("primary", true)} disabled={!editable} onClick={() => setCreating(true)}>Nueva idea</button></div>
-      <div className={c.toolbar}><label>Buscar idea<input className={s.input} type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label><div className={s.segmented} role="group" aria-label="Ideas por período">{IDEA_SCOPES.map(([id, label]) => <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)}>{label}</button>)}</div><label className={c.check}><input type="checkbox" checked={hideClosed} onChange={(event) => setHideClosed(event.target.checked)} /> Ocultar convertidas y descartadas</label></div>
-      <div className={c.ideaBoard}>{IDEA_TYPES.map(([type, label]) => { const items = list.filter((idea) => idea.values.tipo === type); return <section key={type} className={c.ideaColumn} aria-label={label}><h3>{label} <b>{items.length}</b></h3>{items.map(ideaCard)}</section>; })}{untyped.length ? <section className={c.ideaColumn} aria-label="Sin clasificar"><h3>Sin clasificar <b>{untyped.length}</b></h3>{untyped.map(ideaCard)}</section> : null}</div>
-      {!list.length ? <p className={c.empty}>{ideasDef.empty}</p> : null}
+    <section aria-label="Banco de ideas" className={q.bank}>
+      {allIdeas.length>0&&<div className={q.bar}>
+        <input type="search" className={s.input} aria-label="Buscar idea" placeholder="Buscar idea…" value={query} onChange={e=>setQuery(e.target.value)}/>
+        {plan&&<div className={s.segmented} role="group" aria-label="Ideas por período">{IDEA_SCOPES.map(([id,label])=><button type="button" key={id} aria-pressed={scope===id} onClick={()=>setScope(id)}>{label}</button>)}</div>}
+        <button className={buttonClass("secondary",true)} aria-pressed={hideClosed} onClick={()=>setHideClosed(!hideClosed)}>{hideClosed?"Mostrar todas":"Solo pendientes"}</button>
+      </div>}
+      {list.length?<div className={q.list}>{list.map(ideaCard)}</div>:
+        <div className={q.empty}><Lightbulb size={30} aria-hidden/><h3>{allIdeas.length?"No hay coincidencias":"Todavía no hay ideas"}</h3>
+          <p>{allIdeas.length?"Probá con otra búsqueda o cambiá el filtro.":editable?"Tocá «Nueva idea» para escribir o grabar una nota de voz.":"Las ideas del equipo van a aparecer acá."}</p>
+        </div>}
     </section>
-    {creating ? <OSModal title="Nueva idea" titleId="content-idea-title" onClose={() => setCreating(false)} footer={<><button className={buttonClass("ghost")} onClick={() => setCreating(false)}>Cancelar</button><button type="submit" form="content-idea-form" className={buttonClass("primary")}>{sharedOpen() ? "Guardar en la cuenta" : "Guardar en este navegador"}</button></>}><RecordForm def={ideasDef} initial={{ estado: "Nueva", tipo: "Oportunidad", ...(scope === "periodo" && month ? { mesSugerido: month } : {}) }} refs={refs} titleKeyOf={contentTitleKey} formId="content-idea-form" onSubmit={(values) => { if (values.url && !safeContentUrl(values.url)) { notify("La URL de referencia debe empezar con http o https.", "error"); return; } if (create(ideasDef, values)) { setCreating(false); notify(sharedOpen()?"Sincronizando la idea…":"Idea guardada en este navegador", "success"); } else notify("No se pudo guardar en este navegador", "error"); }} /></OSModal> : null}
-    {open ? <RecordPanel client={client} serviceId={SERVICE} def={ideasDef} record={open} refs={refs} titleKeyOf={contentTitleKey} editable={editable} onClose={() => setOpenId(null)} onSave={(values, text) => update("ideas", open.id, values, text)} /> : null}
-    {convert ? <ContentPieceForm client={client} title="Planificar idea como contenido" initial={ideaToContentValues(convert, plan ? { plan: plan.id } : {})} axes={editorialAxes(guidelines.plan,client.slug,refs.ejes||[])} onClose={() => setConvertId(null)} onSave={convertIdea} /> : null}
+    {expanding&&<ExpandIdea item={expanding} onClose={()=>setExpanding(null)} onProposal={draft=>{setProposal(draft);setConvertId(expanding.id);setExpanding(null);}}/>}
+    {open ? <RecordPanel client={client} serviceId={SERVICE} def={ideasDef} record={open} refs={refs} titleKeyOf={contentTitleKey} editable={editable&&role!=="designer"} onClose={() => setOpenId(null)} onSave={(values, text) => update("ideas", open.id, values, text)} /> : null}
+    {convert ? <ContentPieceForm client={client} title={proposal?"Revisar propuesta de Claude":"Planificar idea como contenido"} submitLabel={proposal?"Guardar borrador":"Crear contenido"} proposal={!!proposal} initial={ideaToContentValues(convert,{...(plan?{plan:plan.id}:{}),...proposal})} axes={editorialAxes(guidelines.plan,client.slug,refs.ejes||[])} onClose={()=>{setConvertId(null);setProposal(null);}} onSave={convertIdea} /> : null}
   </div>;
 }
 

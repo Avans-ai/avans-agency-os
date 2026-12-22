@@ -225,6 +225,12 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
 
     <div className={o.detailGrid}>
       <div className={o.mainCol}>
+        {v.ideaPlanSource==="claude"&&role!=="client"&&role!=="provider"&&<section className={o.card} aria-label="Guía del borrador">
+          <h3>{role==="designer"?"Indicaciones para Diseño":role==="pm"?"Antes de presentar al cliente":"Propuesta para revisar"}</h3>
+          {role!=="designer"&&v.idea&&<p>{v.idea}</p>}
+          {role!=="pm"&&v.brief&&<p><strong>Diseño · </strong>{v.brief}</p>}
+          {role!=="designer"&&v.controlPM&&<p><strong>Revisión · </strong>{v.controlPM}</p>}
+        </section>}
         <section className={`${o.card} ${e.composer}`} aria-label="Vista previa">
           <div className={e.layout}>
             <ContentMedia client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}

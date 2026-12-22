@@ -20,16 +20,17 @@ import o from "./content-ops.module.css";
 
 const longDate = (date?: string) => /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? new Date(`${date}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }) : "";
 
-export function ContentPieceForm({ client, initial, axes, title = "Nuevo contenido", submitLabel = "Crear contenido", onClose, onSave }: {
-  client: OsClient; initial: Record<string, string>; axes: ModuleRecord[]; title?: string; submitLabel?: string;
+export function ContentPieceForm({ client, initial, axes, proposal=false, title = "Nuevo contenido", submitLabel = "Crear contenido", onClose, onSave }: {
+  proposal?:boolean; client: OsClient; initial: Record<string, string>; axes: ModuleRecord[]; title?: string; submitLabel?: string;
   onClose: () => void; onSave: (values: Record<string, string>) => void;
 }) {
   const [start] = useState(() => ({ titulo: initial.titulo || "", eje: initial.eje || "", idea: initial.idea || "", referencia: initial.referencia || "", channels: pieceChannels(initial), formats: pieceFormats(initial) }));
+  const [details,setDetails]=useState(()=>({fecha:initial.fecha||"",copy:initial.copy||"",brief:initial.brief||"",controlPM:initial.controlPM||""}));
   const [values, setValues] = useState({ titulo: start.titulo, eje: start.eje, idea: start.idea, referencia: start.referencia });
   const [channels, setChannels] = useState<string[]>(start.channels);
   const [formats, setFormats] = useState<Record<string, string>>(start.formats);
   const [error, setError] = useState("");
-  const dirty = JSON.stringify({ ...values, channels, formats }) !== JSON.stringify({ titulo: start.titulo, eje: start.eje, idea: start.idea, referencia: start.referencia, channels: start.channels, formats: start.formats });
+  const dirty = proposal || JSON.stringify({ ...values, channels, formats }) !== JSON.stringify({ titulo: start.titulo, eje: start.eje, idea: start.idea, referencia: start.referencia, channels: start.channels, formats: start.formats });
   useUnsavedChanges("content-piece-form", dirty);
   const legacy = start.channels.filter((channel) => !isContentChannel(channel));
   const planAccess=canEditDiscovery(usePlanStore().role,client);
@@ -53,12 +54,13 @@ export function ContentPieceForm({ client, initial, axes, title = "Nuevo conteni
     if (problems.length) { setError(problems[0].message); return; }
     if (values.referencia.trim() && !safeContentUrl(values.referencia.trim())) { setError("La URL de referencia debe empezar con http:// o https://."); document.getElementById("piece-referencia")?.focus(); return; }
     setError("");
-    onSave({ titulo: values.titulo.trim(), eje: values.eje, idea: values.idea.trim(), referencia: values.referencia.trim(), ...channelValues(channels, formats) });
+    if(proposal && !details.copy.trim()){setError("Revisá el copy antes de guardar la propuesta.");return;}
+    onSave({ ...(proposal?{...details,ideaPlanSource:"claude"}:{}), titulo: values.titulo.trim(), eje: values.eje, idea: values.idea.trim(), referencia: values.referencia.trim(), ...channelValues(channels, formats) });
   }
 
   return <OSModal title={title} titleId="content-piece-form-title" onClose={onClose} footer={<><button type="button" className={buttonClass("ghost")} onClick={onClose}>Cancelar</button><button type="submit" form="content-piece-form" className={buttonClass("primary")}>{submitLabel}</button></>}>
     <form id="content-piece-form" className={o.form} onSubmit={submit} noValidate>
-      {initial.fecha ? <p className={o.formContext}>Fecha prevista: <strong>{longDate(initial.fecha)}</strong>{initial.hora ? ` · ${initial.hora}` : ""}. Responsables y validadores: según Lineamientos.</p> : <p className={o.formContext}>Responsables y validadores: según Lineamientos.</p>}
+      {proposal?<p className={o.formContext}>Borrador editable. Revisá el canal, la fecha y el texto. La aprobación sigue en manos del equipo.</p>:initial.fecha ? <p className={o.formContext}>Fecha prevista: <strong>{longDate(initial.fecha)}</strong>{initial.hora ? ` · ${initial.hora}` : ""}. Responsables y validadores: según Lineamientos.</p> : <p className={o.formContext}>Responsables y validadores: según Lineamientos.</p>}
       {error ? <p role="alert" className={s.fieldError}>{error}</p> : null}
       <div className={o.field}><label htmlFor="piece-titulo">Título *</label><input id="piece-titulo" className={s.input} value={values.titulo} onChange={set("titulo")} maxLength={160} autoFocus /></div>
       <div className={o.field}><label htmlFor="piece-eje">Eje temático</label>
@@ -85,6 +87,15 @@ export function ContentPieceForm({ client, initial, axes, title = "Nuevo conteni
           </div>;
         })}
       </fieldset> : null}
+      {proposal&&<>
+        <div className={o.field}><label htmlFor="idea-fecha">Fecha propuesta</label>
+          <input id="idea-fecha" className={s.input} type="date" value={details.fecha} onChange={e=>setDetails({...details,fecha:e.target.value})}/>
+        </div>
+        {([["copy","Copy sugerido"],["brief","Indicaciones para Diseño"],["controlPM","Puntos para revisar con el PM"]] as const).map(([k,label])=>
+          <div key={k} className={o.field}><label htmlFor={"idea-"+k}>{label}</label>
+            <textarea id={"idea-"+k} className={s.input} rows={k==="copy"?5:3} maxLength={k==="copy"?2200:900} value={details[k]} onChange={e=>setDetails({...details,[k]:e.target.value})}/>
+          </div>)}
+      </>}
       <div className={o.field}><label htmlFor="piece-referencia">URL de referencia</label><input id="piece-referencia" className={s.input} type="url" inputMode="url" value={values.referencia} onChange={set("referencia")} placeholder="https://…" maxLength={500} /></div>
     </form>
   </OSModal>;
