@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {captureRecord,ideaKey,validVoice,voicePath} from "../lib/content-workspace/idea";
 import {pcm16} from "../app/v2/os/modules/idea-voice";
-import {attentionFor} from "../lib/content-workspace/attention";
+import {attentionFor,ideaDestinations} from "../lib/content-workspace/attention";
 import {ideaContext,ideaPrompt,ideaProposal,verifiedIdea} from "../lib/content-workspace/idea-plan";
 import type {OsTask} from "../app/v2/os/os-data";
 import type {AuthContext} from "../lib/auth/authorize";
@@ -62,4 +62,13 @@ test("Avisos · una por etapa, al rol responsable, sin duplicación ni enlaces e
     expect(attentionFor(ctx,[next])).toHaveLength(1);
     expect(attentionFor(ctx,[{...next,role:"content"}])).toEqual([]);
   }
+});
+
+test("Captura global · destinos editables únicos sin tareas ni otras organizaciones",()=>{
+  const duplicate={...account,id:"b",slug:"otra"};
+  const clients=[account,duplicate,{...duplicate,id:"c2",org:"privada"},
+    {...account,id:"d",slug:"fuera",org:"privada"},
+    {...account,id:"e",slug:"inactiva",contentActive:false},
+    {...account,id:"f",slug:"lectura",edit:false}];
+  expect(ideaDestinations(ctx,clients)).toEqual([{id:account.id,name:account.name,slug:account.slug}]);
 });

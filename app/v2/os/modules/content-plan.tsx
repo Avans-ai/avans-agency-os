@@ -273,7 +273,7 @@ export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editab
       </div>}
       {list.length?<div className={q.list}>{list.map(ideaCard)}</div>:
         <div className={q.empty}><Lightbulb size={30} aria-hidden/><h3>{allIdeas.length?"No hay coincidencias":"Todavía no hay ideas"}</h3>
-          <p>{allIdeas.length?"Probá con otra búsqueda o cambiá el filtro.":editable?"Tocá «Nueva idea» para escribir o grabar una nota de voz.":"Las ideas del equipo van a aparecer acá."}</p>
+          <p>{allIdeas.length?"Probá con otra búsqueda o cambiá el filtro.":editable?"Tocá la lamparita para escribir o grabar una nota de voz.":"Las ideas del equipo van a aparecer acá."}</p>
         </div>}
     </section>
     {expanding&&<ExpandIdea item={expanding} onClose={()=>setExpanding(null)} onProposal={draft=>{setProposal(draft);setConvertId(expanding.id);setExpanding(null);}}/>}

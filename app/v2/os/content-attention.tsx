@@ -2,13 +2,13 @@
 
 import {useEffect,useRef,useState} from "react";
 import {useOsStore} from "./os-store";
-import type { Attention } from "../../../lib/content-workspace/attention";
+import type { Attention, IdeaDestination } from "../../../lib/content-workspace/attention";
 import {Glyph} from "./glyphs";
 import {buttonClass} from "./ui";
 import s from "./os.module.css";
 
-type Feed={items:Attention[];unavailable:boolean;loading:boolean};
-const empty:Feed={items:[],unavailable:false,loading:true};
+type Feed={items:Attention[];ideaClients:IdeaDestination[];unavailable:boolean;loading:boolean};
+const empty:Feed={items:[],ideaClients:[],unavailable:false,loading:true};
 
 export function useContentAttention(email?:string){
   const [feed,setFeed]=useState<Feed&{user?:string}>(empty);
@@ -28,7 +28,7 @@ export function useContentAttention(email?:string){
       try{
         const res=await fetch("/api/content-attention",{cache:"no-store",signal:ctrl.signal});
         if(!res.ok)throw Error("ACCESS");
-        const {items,user}:{items:Attention[];user:string}=await res.json();
+        const {items,user,ideaClients}:{items:Attention[];user:string;ideaClients?:IdeaDestination[]}=await res.json();
         if(ctrl.signal.aborted)return;
         if(user!==email||!Array.isArray(items))throw Error("IDENTITY");
         if(previous){
@@ -36,9 +36,9 @@ export function useContentAttention(email?:string){
           if(added.length)toast.current(added.length===1?added[0].name+" · "+added[0].title:added.length+" nuevas tareas de Contenidos","success");
         }
         previous=new Set(items.map(item=>item.key));
-        setFeed({items,loading:false,unavailable:false,user});
+        setFeed({items,ideaClients:Array.isArray(ideaClients)?ideaClients:[],loading:false,unavailable:false,user});
       }catch{
-        if(!ctrl.signal.aborted)setFeed({items:[],loading:false,unavailable:true,user:email});
+        if(!ctrl.signal.aborted)setFeed({...empty,loading:false,unavailable:true,user:email});
       }
     };
     const schedule=()=>{clearTimeout(timer);timer=window.setTimeout(refresh,350);};

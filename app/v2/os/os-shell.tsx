@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ContentAttention,useContentAttention } from "./content-attention";
+import { PlatformIdeaCapture } from "./modules/idea-capture";
 import { ScrollRestorer } from "./navigation/back";
 import { ThemeSync, ThemeToggle } from "../components/theme-toggle";
 import { osAreas, osSettingsItems, type OsNavArea } from "../navigation";
@@ -392,6 +393,8 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
         </main>
       </div>
 
+      {!/^\/v2\/clientes\/[^/]+/.test(pathname) &&
+        <PlatformIdeaCapture key={identity?.email ?? role} clients={attention.ideaClients} />}
       <nav className={s.bottomNav} aria-label="Navegación móvil">
         {bottom.map(item => (
           <Link key={item.href} href={item.href} className={s.bottomItem} aria-current={item.current ? "page" : undefined}>

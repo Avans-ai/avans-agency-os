@@ -14,7 +14,7 @@
 .sectionTab[aria-current="page"]::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;background:var(--av-coral-300)}
 .sectionTab em{font-style:normal;font-size:12px;min-width:20px;padding:1px 6px;background:var(--av-bg-sunken);color:var(--av-text);text-align:center}
 
-.body{padding:20px 32px 48px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.body{padding:20px var(--os-idea-gutter,32px) 48px 32px;display:flex;flex-direction:column;gap:18px;min-width:0}
 .grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,.75fr);gap:18px;align-items:start}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
 .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
@@ -27,14 +27,14 @@
 .strip small{font-size:12px;color:var(--av-text-muted)}
 .stripAlert strong{color:var(--av-error)}
 
-.panel{background:var(--av-bg-raised);border:1px solid var(--av-border);min-width:0}
-.panelHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:14px 16px;border-bottom:1px solid var(--av-border)}
+.panel{--panel-inset:clamp(16px,2vw,22px);background:var(--av-bg-raised);border:1px solid var(--av-border);min-width:0}
+.panelHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:16px var(--panel-inset,16px);border-bottom:1px solid var(--av-border)}
 .panelHead h2,.panelHead h3{margin:0;font-size:17px;font-weight:600;letter-spacing:-.005em}
 .panelHead p{margin:3px 0 0;font-size:13px;color:var(--av-text-muted);max-width:640px}
-.panelBody{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.panelFoot{padding:10px 16px;border-top:1px solid var(--av-border);font-size:12px;color:var(--av-text-muted)}
+.panelBody{padding:16px var(--panel-inset,16px);display:flex;flex-direction:column;gap:12px}
+.panelFoot{padding:12px var(--panel-inset,16px);border-top:1px solid var(--av-border);font-size:12px;color:var(--av-text-muted)}
 
-.toolbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--av-border)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:14px var(--panel-inset,16px);border-bottom:1px solid var(--av-border)}
 .toolbar .grow{flex:1 1 220px}
 .filters{display:grid;grid-template-columns:minmax(200px,1.3fr) repeat(5,minmax(120px,1fr));gap:8px;align-items:end}
 .filtersWide{grid-template-columns:minmax(200px,1.3fr) repeat(6,minmax(110px,1fr))}

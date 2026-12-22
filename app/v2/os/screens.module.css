@@ -98,7 +98,6 @@
 .people li{display:flex;gap:12px;align-items:center}
 .people div{display:flex;flex-direction:column;font-size:14px;color:var(--av-text-muted)}
 .people strong{color:var(--av-text);font-weight:500;font-size:15px}
-.serviceTags{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 20px}
 .commercial{background:var(--av-cocoa);color:var(--av-paper);padding:20px;display:flex;flex-direction:column;gap:12px}
 .commercial h2{margin:0;font-size:18px;font-weight:500;display:flex;align-items:center;gap:8px}
 .commercial p{margin:0;font-size:13px;color:var(--av-ash)}

@@ -68,7 +68,7 @@ export function SharedTasks({
   return (
     <div>
       {!embedded && <ClientOperationNav client={client} active="tareas" />}
-      <section className={d.clientBody}>
+      <section className={embedded ? d.accountStack : d.clientBody}>
         <div className={s.pageHead}>
           <div>
             <span className={s.rotulo}>{client.name}</span>

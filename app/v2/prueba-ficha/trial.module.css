@@ -5,6 +5,7 @@
   gap: 24px;
   margin: auto;
   padding: clamp(16px, 3vw, 42px);
+  padding-inline-end: var(--os-idea-gutter, clamp(16px, 3vw, 42px));
   overflow-wrap: anywhere;
 }
 .page h1,

@@ -35,7 +35,12 @@ async function handle(req:Request,context:Route) {
   const id=String(form.get("id")||"");
   const text=form.get("text"), audio=form.get("voice");
   if(!ideaId.test(id)||typeof text!=="string"||text.length>3000||(!text.trim()&&!audio))return fail(422);
-  if(String(current.revision)!==form.get("revision"))return fail(409);
+  // En la cuenta se sincroniza la versión abierta. La captura global no abre
+  // el documento: verifica el destino y agrega a la versión recién leída.
+  // En ambos casos la escritura compara esa versión en la base.
+  if(form.has("target")){
+    if(form.has("revision")||form.get("target")!==account.id)return fail(409);
+  }else if(String(current.revision)!==form.get("revision"))return fail(409);
   const file=voicePath(account.org,account.id,id);
   const {record,document}=captureRecord(current.document,slug,id,auth.ctx.name||auth.ctx.email,text,!!audio,new Date().toISOString());
   if(audio){
