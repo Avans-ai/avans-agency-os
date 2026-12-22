@@ -4,8 +4,8 @@ import {createSupabaseAdminClient} from "../../../../../lib/supabase/admin";
 import {getAccount,getState,readEditorial} from "../../../../../lib/content-workspace/access";
 import {readProfile} from "../../../../../lib/client-profile/access";
 import {draftAllowed,limitedProvider,model,remaining} from "../../../../../lib/client-profile/strategy";
-import {exampleSlug} from "../../../../../lib/content-workspace/axis-example";
-import {previewAccount,previewRun} from "../../../../../lib/content-workspace/axis-preview";
+import {isExampleSlug} from "../../../../../lib/content-workspace/axis-example";
+import {previewAccount,previewState} from "../../../../../lib/content-workspace/axis-preview";
 import {editorialPlan} from "../../../../v2/os/modules/editorial-plan";
 import {sketchRequest,sketchPrompt,sketchResult} from "../../../../../lib/content-workspace/sketch";
 
@@ -27,14 +27,13 @@ export async function POST(req:Request,{params}:{params:Promise<{slug:string}>})
   if(!parsed.success)return fail(400,"Revisá los textos y el formato del boceto.");
   const input=parsed.data;
   const {slug}=await params;
-  const trial=slug===exampleSlug;
+  const trial=isExampleSlug(slug);
   let left:number|undefined;
   try{
-    const account=trial?await previewAccount(auth.ctx):await getAccount(auth.ctx,slug);
+    const account=trial?await previewAccount(auth.ctx,slug):await getAccount(auth.ctx,slug);
     if(!account?.edit||!account.contentActive||(trial?!account.manage:!draftAllowed(auth.ctx,account)))
       return fail(403,"Tu rol no puede generar bocetos para esta cuenta.");
-    const example=trial?(await previewRun(account.org))?.state:null;
-    if(trial&&!example)return fail(409,"Prepará primero los ejes de la cuenta de prueba.");
+    const example=trial?(await previewState(account.org,slug)).state:null;
     const current=example??await getState(account.id,account.org);
     if(current.revision!==input.revision)return fail(409,"La cuenta cambió. Revisá la última versión.");
     if(!trial&&account.manage&&(await readProfile(account)).document["service-modules"]?.modules.contenidos?.active===false)

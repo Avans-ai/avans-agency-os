@@ -12,9 +12,10 @@ import { changeProfile } from "../client-profile/model";
 import { changeDocument, piecesKey, records, type SharedDoc } from "./model";
 import { isDeepStrictEqual as equal } from "node:util";
 
-export const exampleSlug="aca-prueba-ejes";
+import {exampleSlug,practiceSlug,examplePiece,isExampleSlug} from "../../app/v2/os/modules/content-example";
+export {exampleSlug,practiceSlug,examplePiece,isExampleSlug};
 export const exampleName="ACA · Prueba de ejes";
-export const examplePiece="PZA-PRUEBA-VIAJES";
+
 const client:OsClient={
   slug:exampleSlug,name:exampleName,initials:"AC",services:["contenidos"],since:"",owner:"",team:[],contacts:[],nextSteps:[],
   context:{text:"",updated:"",objective:"",channels:"",nextMeeting:""},nextMilestone:{label:"",date:""},bubble:"",status:"al-dia",feeMonthly:0,contractUntil:"",
@@ -23,8 +24,10 @@ const ctx={actor:"Ejemplo de Avans",at:"2026-12-22T14:00:00.000Z"};
 export type ExampleState={version:number;revision:number;knowledge:KnowledgeState;document:SharedDoc};
 
 // Datos fijos del ejercicio. Ninguna lectura de fichas, piezas ni asignaciones reales.
-export function exampleState():ExampleState{
-  const knowledge=seedKnowledge(client,undefined,[],[],true);
+export function exampleState(slug:string=exampleSlug,saved?:ExampleState):ExampleState{
+  if(!isExampleSlug(slug))throw Error("SCOPE");
+  const account=slug===practiceSlug?{...client,slug,name:"ACA · Taller de bocetos"}:client;
+  const knowledge=seedKnowledge(account,undefined,[],[],true);
   const responses={
     "companyProfile.definition":"Ejemplo ficticio de una comunidad de automovilistas que comparte consejos prácticos para viajar en auto.",
     "targetSegments.records":"Familias que salen a la ruta y equipos que hacen viajes de trabajo en auto.",
@@ -59,10 +62,18 @@ export function exampleState():ExampleState{
       frames:frames.map(([title,text,visual],i)=>({title,text,visual,id:"f"+(i+1),kind:igVersion?"lamina":"imagen"}))};
     values=withWireframe(values,wire);
   }
-  const piece:ModuleRecord={id:examplePiece,client:exampleSlug,module:"contenidos",collection:"piezas",source:"manual",user:ctx.actor,createdAt:ctx.at,updatedAt:ctx.at,values,history:[]};
-  const task=contentStageTasks(client,piece,[],ctx.actor,ctx.at).current;
+  if(slug===practiceSlug&&saved){
+    // Copiar sólo el material editorial. La revisión, el historial y los avisos son del original.
+    const original=records(saved.document,piecesKey).find(p=>p.id===examplePiece&&p.client===exampleSlug);
+    if(original)for(const key of ["titulo","idea","canal","canales","formato","formatos","copy","copysPorCanal","wireframe","wireframesPorCanal"]){
+      if(typeof original.values[key]==="string")values[key]=original.values[key];
+    }
+  }
+  if(slug===practiceSlug)values.titulo="Copia editable · "+values.titulo.replace(/^Prueba IA · /,"");
+  const piece:ModuleRecord={id:examplePiece,client:slug,module:"contenidos",collection:"piezas",source:"manual",user:ctx.actor,createdAt:ctx.at,updatedAt:ctx.at,values,history:[]};
+  const task=contentStageTasks(account,piece,[],ctx.actor,ctx.at).current;
   piece.values.tareaId=task.id;
-  return {version:0,revision:0,knowledge,document:{[piecesKey]:[piece],workflow:{seq:150,tasks:[task],ideas:[],services:{[exampleSlug]:["contenidos"]}}}};
+  return {version:0,revision:0,knowledge,document:{[piecesKey]:[piece],workflow:{seq:150,tasks:[task],ideas:[],services:{[slug]:["contenidos"]}}}};
 }
 
 export const exampleTasks=(s:ExampleState)=>(s.document.workflow as {tasks:OsTask[]}).tasks;
@@ -70,10 +81,13 @@ export const exampleTasks=(s:ExampleState)=>(s.document.workflow as {tasks:OsTas
 // El ensayo permite un solo eje vigente y termina al recibirlo el PM.
 export function editExample(state:ExampleState,input:{scope:string;revision:number;changes:Record<string,unknown>},actor:string):ExampleState{
   const {knowledge:k,document}=state;
+  const slug=k.clientSlug;
+  if(!isExampleSlug(slug))throw Error("SCOPE");
   if(contentState(records(document,piecesKey)[0])!=="Borrador")throw Error("CLOSED");
   if(input.scope==="profile"){
+    if(slug===practiceSlug||!k.plan.modules.contenidos?.some(row=>row.axisRefs))throw Error("SCOPE");
     if(input.revision!==k.revision||Object.keys(input.changes).some(key=>key!=="knowledge:v1"))throw Error("SCOPE");
-    const next=changeProfile({"knowledge:v1":k},input.changes,exampleSlug,actor)["knowledge:v1"]!;
+    const next=changeProfile({"knowledge:v1":k},input.changes,slug,actor)["knowledge:v1"]!;
     const rows=next.plan.modules.contenidos??[];
     const stable=(x:KnowledgeState)=>({...x,revision:0,updatedAt:"",updatedBy:"",plan:{modules:{...x.plan.modules,contenidos:[]}},versions:[],dependencies:[],reviews:[],audit:[]});
     if(!equal(stable(k),stable(next))||rows.length>4||rows.some(i=>i.section!=="contentAxes"||!i.axisRefs)
@@ -82,12 +96,13 @@ export function editExample(state:ExampleState,input:{scope:string;revision:numb
   }
   if(input.scope!=="content"||input.revision!==state.revision||
     Object.keys(input.changes).some(key=>key!==piecesKey&&key!=="workflow"))throw Error("SCOPE");
-  const context=editorialContext(k,exampleSlug);
-  const next=changeDocument(document,input,exampleSlug,"admin",actor,context).document;
+  const context=editorialContext(k,slug);
+  const next=changeDocument(document,input,slug,"admin",actor,context).document;
   const pieces=records(next,piecesKey);
   const piece=pieces[0];
   if(pieces.length!==1||piece.id!==examplePiece||!["Borrador","Revisión interna de producción"].includes(contentState(piece))||
     (piece.values.eje&&!context?.plan.axes.some(a=>a.id===piece.values.eje)))throw Error("SCOPE");
+  if(contentState(piece)!=="Borrador"&&(slug===practiceSlug||!piece.values.eje))throw Error("SCOPE");
   const result={...state,version:state.version+1,revision:state.revision+1,document:next};
   const tasks=exampleTasks(result);
   const open=tasks.filter(t=>t.status!=="Hecho"&&!t.archivedAt);

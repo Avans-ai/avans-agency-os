@@ -2,6 +2,7 @@
 
 /* Editor por canal. Una única fecha por pieza y validaciones por etapa. */
 import { CalendarDays, ChevronDown, Info, PanelsTopLeft, Sparkles, X } from "lucide-react";
+import { examplePieceUrl,practiceSlug,exampleSlug } from "./content-example";
 import { ContentMedia } from "./content-media";
 import { ChannelLogo } from "./channel-logo";
 import e from "./content-composer.module.css";
@@ -23,7 +24,7 @@ import { ContentReview } from "./content-piece-review";
 import type {Wireframe} from "./content-wireframe";
 import { WireframeEditor } from "./content-piece-wireframe";
 import { AxisTag, ScheduleTag, StagePill, useContentThumbs } from "./content-ui";
-import { CONTENT_STAGES, STAGE_ROLE_LABEL, contentComments, contentState, contentTransitions, contentVersionLabel, currentDesignVersion, getContentActions, isDesignReview, preproductionChecklist, safeContentUrl, stageIdForState, stageIndex, stageOwnersOf, type ContentAction, type ContentState } from "./content-workflow";
+import { canUploadOriginal, CONTENT_STAGES, STAGE_ROLE_LABEL, contentComments, contentState, contentTransitions, contentVersionLabel, currentDesignVersion, getContentActions, isDesignReview, preproductionChecklist, safeContentUrl, stageIdForState, stageIndex, stageOwnersOf, type ContentAction, type ContentState } from "./content-workflow";
 import { formatDateTime } from "./module-ui";
 import { useModuleRecords } from "./store";
 import type { ModuleRecord } from "./types";
@@ -83,8 +84,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const issues = useRef<HTMLDivElement>(null);
   const aiPanel = useRef<HTMLDetailsElement>(null);
   const available = Array.from(new Set([...CONTENT_CHANNELS, ...channels]));
-  const canUpload = !axisExample(record.client) && (canWireframe || (editable && getContentActions(record, workflowRole(role)).some(({ id }) =>
-    id === "deliver-design" || (id === "resubmit" && designReturn))));
+  const canUpload = editable && (contentRole||role==="designer") && canUploadOriginal(record, workflowRole(role));
   const gate = auditGate(v,guidelines.reviewRevision);
   const [seenReview,setSeenReview]=useState("");
   const reviewing=useRef(false);
@@ -231,8 +231,13 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           <div className={e.layout}>
             <ContentMedia sketch={sketch} client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
               thumb={active === v.canal && formats[active] === saved.formats[active] ? thumb : null}
-              canUpload={canUpload && saved.channels.includes(active) && saved.formats[active] === formats[active]}
-              onEditWireframe={canWireframe ? () => showPanel(wirePanel.current) : undefined} />
+              canUpload={canUpload && !auditing && saved.channels.includes(active) && saved.formats[active] === formats[active]}
+              onEditWireframe={canWireframe ? (index) => {
+                showPanel(wirePanel.current);
+                const tile=wirePanel.current?.querySelectorAll("ol > li")[index];
+                const field=tile?.querySelector("textarea");
+                if(field){field.focus({preventScroll:true});tile?.scrollIntoView({block:"center"});}
+              } : undefined} />
             <div className={e.editor}>
               <header className={e.head}><h3>Canales y formatos</h3><span>{channels.length} de {available.length}</span></header>
               <div className={e.rail} role="group" aria-label="Canales de publicación">
@@ -302,7 +307,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           }}
           onException={(auditId, justification) => operations.registerException(record, auditId, justification)} />
             </div>}
-            <details ref={wirePanel} data-tool="wireframe">
+            <details ref={wirePanel} data-tool="wireframe" open={record.client===practiceSlug||undefined}>
               <summary><PanelsTopLeft size={16} /> Estructura del boceto<ChevronDown size={15} /></summary>
               <WireframeEditor key={record.id} onPreview={setSketch} onChannel={setTab} copyDirty={copyDirty} record={record} channels={saved.channels} formats={saved.formats} preferred={active} onDirty={setSketchDirty} editable={canWireframe && !auditing} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
                 if (copyDirty) { notify("Guardá primero los cambios de la publicación.", "error"); return null; }
@@ -376,9 +381,11 @@ function ValidationTimeline({ confirming,client, record, editable, guidelines, b
   const transitions = contentTransitions(record);
   const comments = contentComments(record).filter((entry) => !transitions.some((item) => item.at === entry.at && item.actor === entry.actor));
   const trial = axisExample(record.client);
-  const stages = trial ? CONTENT_STAGES.filter(x => x.id==="redaccion" || x.id==="revision-interna") : CONTENT_STAGES;
+  const stages=CONTENT_STAGES;
+  const practice=trial&&record.client===practiceSlug;
+  const needsAxis=trial&&!practice&&!record.values.eje;
   const delivered = trial && state==="Revisión interna de producción";
-  const actions = editable && !delivered ? getContentActions(record, workflowRole(role)).filter(a=>!trial||a.id==="submit") : [];
+  const actions = editable && !delivered && !practice && !needsAxis ? getContentActions(record, workflowRole(role)).filter(a=>!trial||a.id==="submit") : [];
   const [comment, setComment] = useState("");
   const [visibility, setVisibility] = useState<"internal" | "client">("internal");
   const [designUrl, setDesignUrl] = useState(record.values.archivoDiseno || "");
@@ -404,9 +411,15 @@ function ValidationTimeline({ confirming,client, record, editable, guidelines, b
       <span aria-live="polite">{completed} de {stages.length}</span>
       <progress aria-label="Etapas completadas" value={completed} max={stages.length} />
     </div>
-    {trial && <p role="status" className={o.muted}>{delivered
-      ? "Fin de la prueba. El borrador queda en la bandeja del PM. El cliente no recibe ningún aviso."
-      : "Prueba interna. Elegí el eje aprobado en Editar datos y revisá los dos canales antes del envío al PM."}</p>}
+    {trial&&<div className={validationStyles.trial}>
+      {!editable&&!delivered?"Vista de lectura del ensayo. Podés consultar todas las etapas.":practice?<>Copia editable. Podés guardar cambios sin modificar la pieza del PM.
+        <Link className={s.link} href={examplePieceUrl(exampleSlug)}>Ver pieza de prueba</Link></>:
+       delivered?<>La versión enviada al PM queda en revisión interna. El cliente no recibe avisos.
+         {role==="admin"&&<Link className={s.link} href={examplePieceUrl(practiceSlug)}>Seguir editando en una copia</Link>}</>:
+       needsAxis?<>Podés editar el boceto y subir originales. Para enviarlo al PM, elegí un eje aprobado en Editar datos.
+         {role==="admin"&&<Link className={s.link} href={"/v2/clientes/"+exampleSlug+"?view=plan#plan-contenidos"}>Ver ejes del plan</Link>}</>:
+         "La prueba termina en revisión interna. Las etapas siguientes quedan visibles."}
+    </div>}
     <ol className={o.timeline}>{stages.map((stage, index) => {
       const status = index < completed ? "done" : index === currentIndex ? "current" : "pending";
       const statusLabel = status === "done" ? "Completada" : status === "current" ? state : "Pendiente";
@@ -414,6 +427,8 @@ function ValidationTimeline({ confirming,client, record, editable, guidelines, b
       const open = Boolean(expanded[stage.id]);
       const panelId = `stage-${record.id}-${stage.id}`;
       const person = owners[stage.id] || guidelines[stage.id]?.owner || "Sin asignar";
+      const ownerRole=STAGE_ROLE_LABEL[stage.role];
+      const responsible=person===ownerRole||person.startsWith(ownerRole+" · ")?person:ownerRole+(person!=="Sin asignar"?" · "+person:"");
       const validators = guidelines[stage.id]?.validators || [];
       const events = transitions.filter((item) => transitionStage(item) === stage.id);
       const notes = comments.filter((entry) => entry.stage && stageOf(entry.stage) === stage.id);
@@ -429,7 +444,11 @@ function ValidationTimeline({ confirming,client, record, editable, guidelines, b
           <span className={validationStyles.icon} aria-hidden="true">
             {status === "done" ? <StageCheck size={13} strokeWidth={3} /> : adjusting ? <StageAlert size={18} /> : null}
           </span>
-          {stage.label}
+          <span className={validationStyles.step}>
+            <span>{stage.label}</span>
+            <small>{responsible}</small>
+          </span>
+          <span className={validationStyles.badge}>{status==="current"&&!adjusting?"En curso":statusLabel}</span>
           <StageChevron className={validationStyles.chevron} size={16} aria-hidden="true" />
         </button>
         {/* Mantener los controles montados conserva los borradores al cerrar la etapa. */}
@@ -437,14 +456,14 @@ function ValidationTimeline({ confirming,client, record, editable, guidelines, b
           <div className={validationStyles.clip}>
             <div className={o.stageBody}>
               <span className={o.stageState}>{statusLabel}</span>
-              <small className={o.muted}>{STAGE_ROLE_LABEL[stage.role]} · {person}{validators.length ? ` · valida: ${validators.join(", ")}` : ""}</small>
+              <small className={o.muted}>{responsible}{person==="Sin asignar"?" · Sin asignar":""}{validators.length ? ` · valida: ${validators.join(", ")}` : ""}</small>
               {done ? <small className={o.muted}>{formatDateTime(done.at)}</small> : null}
-              {status === "current" && !delivered ? <p className={o.stageDoes}>{stage.does}</p> : null}
+              <p className={o.stageDoes}>{stage.does}</p>
               {events.length || notes.length ? <ul className={o.events}>
                 {events.map((item) => <li key={item.id} data-action={item.action}><strong>{item.actor}</strong> {ACTION_TEXT[item.action] || item.action} <small>· {formatDateTime(item.at)}{item.version ? ` · ${item.version}` : ""}</small>{item.comment ? <q>{item.comment}</q> : null}</li>)}
                 {notes.map((entry) => <li key={entry.id} data-action="comment"><strong>{entry.actor}</strong> comentó <small>· {formatDateTime(entry.at)} · {entry.visibility === "client" ? "compartido con el cliente" : "interno"}</small><q>{entry.text}</q>{safeContentUrl(entry.attachmentUrl) ? <a className={s.link} href={entry.attachmentUrl} target="_blank" rel="noreferrer">{entry.attachmentName || "Material"}</a> : null}</li>)}
               </ul> : null}
-              {status === "current" && editable && !delivered ? <div className={o.stageActions}>
+              {status === "current" && editable && !delivered && !practice && !needsAxis ? <div className={o.stageActions}>
                 {designAction ? <div className={o.fieldGrid}><label>Enlace a la pieza<input className={s.input} type="url" value={designUrl} onChange={(event) => setDesignUrl(event.target.value)} placeholder="https://…" /></label><label>Versión<input className={s.input} value={version} onChange={(event) => setVersion(event.target.value)} /></label>{state === "Ajustes" ? <small className={o.muted}>Lo aprobado sobre {currentDesignVersion(record)} no vale para una versión nueva.</small> : null}{designRequest ? <Link className={s.link} href={`/v2/clientes/${client.slug}/diseno-marca?seccion=trabajos&registro=${designRequest.id}`}>Abrir el pedido de diseño</Link> : null}</div> : null}
                 {scheduling ? <div className={o.fieldGrid}><label>Fecha<input className={s.input} type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label>Hora<input className={s.input} type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label><small className={o.muted}>Se registra en Avans. No hay integración de publicación conectada.</small></div> : null}
                 <label className={o.commentField}>Nota o comentario<textarea className={s.input} rows={2} value={comment} maxLength={1500} onChange={(event) => setComment(event.target.value)} placeholder={actions.some((action) => action.id === "request-changes") ? "Qué hay que ajustar y por qué" : "Notas para la próxima etapa"} /></label>

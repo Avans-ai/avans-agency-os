@@ -33,6 +33,7 @@ type Cache = {
   axisAi: boolean;
   sketchAi: boolean;
   example:boolean;
+  hasOriginals:boolean;
   attempts: number;
   revision: number;
   entries: Map<string, string>;
@@ -74,6 +75,7 @@ export const sharedAccess = (slug: string) =>
 export const sharedActor = () => current?.actor;
 export const sharedRaw = (key: string) =>
   current ? (current.entries.get(key) ?? "") : undefined;
+export const sharedHasOriginals=(slug:string)=>current?.slug===slug&&current.hasOriginals;
 export const sharedOpen = () => !!current;
 
 export async function openShared(
@@ -122,6 +124,7 @@ export async function openShared(
     axisAi:!!data.axisAi,
     sketchAi:!!(data.sketchAi||data.draftAi),
     example:!!data.example,
+    hasOriginals:!!data.document["content-originals:v1"],
     attempts: data.attempts ?? 0,
     profileError: !!data.manage && !data.profile,
     profileRevision: data.profile?.revision ?? 0,
@@ -288,6 +291,25 @@ export async function saveSharedIdea(slug:string,body:FormData){
     cache.entries.set(key,stored([record,...before]));
     cache.revision=revision;
     if(cache===current)window.dispatchEvent(new CustomEvent("avans-os-local-storage",{detail:{key}}));
+  }finally{
+    cache.capturing=false;
+    update(cache,"saved");
+  }
+}
+
+// La revisión de la selección cambia una sola vez al confirmar todas las láminas.
+export async function sharedOriginalWrite(slug:string,write:(revision:number)=>Promise<number>){
+  const cache=current;
+  if(!cache?.edit||cache.slug!==slug)throw Error("El contenido es de solo lectura.");
+  await ensureSharedSaved();
+  if(cache!==current||cache.status!=="saved"||cache.capturing)throw Error("Esperá que se guarde la pieza.");
+  cache.capturing=true;
+  update(cache,"saving");
+  try{
+    const next=await write(cache.revision);
+    if(next!==cache.revision+1)throw Error("Actualizá la página para verificar el original.");
+    cache.revision=next;
+    cache.hasOriginals=true;
   }finally{
     cache.capturing=false;
     update(cache,"saved");

@@ -182,6 +182,13 @@ export function getContentActions(record: ModuleRecord, role: ContentRole): { id
   return actions.map((id) => ({ id, label: ACTION_LABELS[id] }));
 }
 
+/** El servidor y el editor aplican las mismas reglas para adjuntar un original. */
+export function canUploadOriginal(record:ModuleRecord,role:ContentRole){
+  const state=contentState(record);
+  if(["admin","pm","content"].includes(role)&&(state==="Borrador"||state==="Preproducción"||state==="Ajustes"&&!isDesignReview(record)))return true;
+  return getContentActions(record,role).some(({id})=>id==="deliver-design"||id==="resubmit"&&isDesignReview(record));
+}
+
 export function addContentComment(record: ModuleRecord, input: Omit<ContentComment, "id" | "at"> & { at?: string }): ModuleRecord {
   if (!input.text.trim() && !input.attachmentUrl && !input.attachmentId) throw new Error("Escribí un comentario o agregá un material.");
   if (input.attachmentUrl && !safeContentUrl(input.attachmentUrl)) throw new Error("El material debe tener un enlace HTTP o HTTPS válido.");

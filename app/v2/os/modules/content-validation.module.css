@@ -27,12 +27,24 @@
 .header progress::-webkit-progress-value { background: currentColor; border-radius: inherit; }
 .header progress::-moz-progress-bar { background: currentColor; border-radius: inherit; }
 
-.row { min-width: 0; }
+.trial {display:grid;gap:5px;font-size:13px;line-height:1.5;color:var(--av-text-muted)}
+.trial a {justify-self:start}
+.row { min-width:0; container-type:inline-size; }
+.step {display:grid;gap:3px;overflow-wrap:anywhere}
+.step small {font-size:12px;color:var(--av-text-muted);font-weight:400}
+.badge {font-size:11px;font-weight:500;color:var(--av-text-muted)}
+.row[data-status="current"] .badge {font-weight:650;color:inherit}
+.row[data-status="done"] .badge {color:var(--av-success)}
+@container (max-width:300px){
+  .row .toggle {grid-template-columns:18px minmax(0,1fr) 16px;gap:4px 8px}
+  .badge {grid-row:2;grid-column:2}
+  .chevron {grid-row:1;grid-column:3}
+}
 .row + .row { border-top: 1px solid var(--av-border); }
 
 .toggle {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  grid-template-columns: 18px minmax(0, 1fr) auto 16px;
   align-items: center;
   gap: 10px;
   width: 100%;

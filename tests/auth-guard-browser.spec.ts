@@ -75,6 +75,7 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   const voices=new Map<string,Buffer>();
+  const signed=new Set<string>(), originals=new Map<string,Buffer>();
   stub = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://stub");
     const bearer = request.headers.authorization?.replace(/^Bearer\s+/i, "");
@@ -83,6 +84,37 @@ test.beforeAll(async () => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    const storage="/storage/v1/object/", resource=url.pathname.slice(storage.length);
+    if(url.pathname.startsWith(storage)&&resource.startsWith("upload/sign/avans-client-files/")){
+      if(request.method==="POST"&&bearer==="private-stub"){
+        signed.add(resource);
+        return json(200,{url:"/object/"+resource+"?token=local"});
+      }
+      response.setHeader("Access-Control-Allow-Origin",REQUIRED);
+      response.setHeader("Access-Control-Allow-Methods","PUT, OPTIONS");
+      response.setHeader("Access-Control-Allow-Headers","*");
+      if(request.method==="OPTIONS")return json(200,{});
+      if(request.method!=="PUT"||url.searchParams.get("token")!=="local"||!signed.delete(resource))return json(403,{});
+      const chunks:Buffer[]=[];
+      for await (const chunk of request)chunks.push(Buffer.from(chunk));
+      const form=await new Response(Buffer.concat(chunks),{headers:{"Content-Type":request.headers["content-type"]!}}).formData();
+      const file=form.get("");
+      if(!file||typeof file==="string")return json(400,{});
+      originals.set(resource.slice("upload/sign/".length),Buffer.from(await file.arrayBuffer()));
+      return json(200,{});
+    }
+    if(url.pathname===storage+"sign/avans-client-files"&&request.method==="POST"&&bearer==="private-stub"){
+      let raw="";
+      for await(const chunk of request)raw+=chunk;
+      const {paths}=JSON.parse(raw) as {paths:string[]};
+      return json(200,paths.map(path=>({path,signedURL:"/object/sign/avans-client-files/"+path+"?token=local"})));
+    }
+    if(url.pathname.startsWith(storage)&&resource.includes("/originals/")&&request.method==="GET"){
+      const key=resource.replace(/^(authenticated|sign)\//,"");
+      if(!(bearer==="private-stub"||url.searchParams.get("token")==="local")||!originals.has(key))return json(404,{});
+      response.writeHead(200,{"Content-Type":"image/png"});
+      return response.end(originals.get(key));
+    }
     if(url.pathname.startsWith("/storage/v1/object/")&&bearer==="private-stub"){
       const file=url.pathname.replace("/authenticated/","/");
       if(request.method==="POST"){
@@ -1397,4 +1429,76 @@ test("Bocetos · regeneración simulada sobre la edición actual, deshacer, erro
     await expect(titleField).toHaveValue("Preparativos para viajes de trabajo en auto");
     await noClipping();
   }finally{Object.assign(tables,old);}
+});
+
+test("Originales · selección privada por lámina, persistencia, otro usuario y bloqueo de escritura sin permiso",async({page,context,browser},info)=>{
+  const {exampleState,exampleSlug,examplePiece}=await import("../lib/content-workspace/axis-example");
+  const base=exampleState();
+  const seed=JSON.parse(JSON.stringify(base).replaceAll(exampleSlug,account.slug)) as typeof base;
+  const old={...tables};
+  const url=REQUIRED+"/v2/clientes/"+account.slug+"/contenido?seccion=calendario&pieza="+examplePiece;
+  const api=REQUIRED+"/api/content-workspace/"+account.slug+"/originals";
+  const scope={organization_id:account.organization_id,client_id:account.id,revision:1};
+  tables.client_discoveries=[{...scope,payload:{workspaceV1:{"knowledge:v1":seed.knowledge}}}];
+  tables.content_workspaces=[{...scope,document:seed.document}];
+  tables.knowledge_sources=[];
+  const peer=await browser.newContext();
+  try{
+    await signIn(context,trialAdmin);
+    const file={name:"prueba.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=","base64")};
+    const metadata={piece:examplePiece,channel:"Instagram",format:"Carrusel"};
+    const data={action:"prepare",...metadata,start:1,revision:1,files:[{type:file.mimeType,size:file.buffer.length}]};
+    const headers={origin:REQUIRED};
+    expect((await page.request.post(api,{headers:{origin:"https://other.example"},data})).status()).toBe(403);
+    expect((await page.request.post(api,{headers,data:{...data,piece:"ajena"}})).status()).toBe(404);
+    expect((await page.request.post(api,{headers,data:{...data,revision:0}})).status()).toBe(409);
+    expect((await page.request.post(api,{headers,data:{...data,start:10}})).status()).toBe(404);
+    await page.setViewportSize({width:1470,height:1120});
+    await page.goto(url);
+    const gallery=page.getByRole("article",{name:"Vista previa en Instagram"});
+    const original=gallery.getByRole("button",{name:"Original",exact:true});
+    const timeline=page.getByRole("complementary",{name:"Validación"});
+    await expect(timeline.locator("li[data-status]")).toHaveCount(8);
+    await expect(original).toBeEnabled();
+    await gallery.getByRole("button",{name:"Ver lámina 2"}).click();
+    const pick=page.waitForEvent("filechooser");
+    await original.click();
+    await (await pick).setFiles([file,{...file,name:"tercera.png"}]);
+    await expect(gallery.getByText(/Original guardado/)).toBeVisible();
+    await expect(original).toHaveAttribute("aria-pressed","true");
+    expect(tables.content_workspaces[0].revision).toBe(2);
+    await gallery.getByRole("button",{name:"Boceto",exact:true}).click();
+    await expect(original).toHaveAttribute("aria-pressed","false");
+    await original.click();
+    await expect(gallery.getByRole("img",{name:/· 2$/})).toBeVisible();
+    await gallery.getByRole("button",{name:"Ver lámina 1"}).click();
+    await expect(original).toHaveAttribute("aria-pressed","false");
+    await gallery.getByRole("button",{name:"Ver lámina 3"}).click();
+    await expect(original).toHaveAttribute("aria-pressed","true");
+    await gallery.getByRole("button",{name:"Editar boceto"}).click();
+    const editor=page.getByRole("region",{name:"Boceto preliminar"});
+    await expect(editor.getByLabel("Título",{exact:true}).nth(2)).toBeFocused();
+    await editor.getByLabel("Indicación visual").nth(2).fill("Resaltar un mapa y dos paradas.");
+    await editor.getByRole("button",{name:"Guardar boceto"}).click();
+    await expect.poll(()=>tables.content_workspaces[0].revision).toBe(3);
+    await page.reload();
+    await gallery.getByRole("button",{name:"Ver lámina 2"}).click();
+    await expect(gallery.getByText(/Original guardado/)).toBeVisible();
+    await gallery.screenshot({path:info.outputPath("original.png")});
+    await timeline.screenshot({path:info.outputPath("validacion.png")});
+    const other=await page.request.post(api,{headers,data:{...metadata,action:"list",channel:"LinkedIn",format:"Publicación"}});
+    expect(await other.json()).toEqual({items:[]});
+    await signIn(peer,reader);
+    const coworker=await peer.newPage();
+    expect((await coworker.request.post(api,{headers,data:{...data,revision:3}})).status()).toBe(403);
+    await coworker.setViewportSize({width:390,height:844});
+    await coworker.goto(url);
+    const shared=coworker.getByRole("article",{name:"Vista previa en Instagram"});
+    await shared.getByRole("button",{name:"Ver lámina 2"}).click();
+    await expect(shared.getByRole("img",{name:/· 2$/})).toBeVisible();
+    await expect.poll(()=>shared.locator("img[alt^='Pieza de']").evaluateAll(imgs=>imgs.map(x=>(x as HTMLImageElement).naturalWidth))).toEqual([1]);
+    await expect(shared.locator("input[type=file]")).toHaveCount(0);
+    await expect(coworker.getByRole("complementary",{name:"Validación"}).locator("li[data-status]")).toHaveCount(8);
+    await expect.poll(()=>coworker.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  }finally{await peer.close();Object.assign(tables,old);}
 });

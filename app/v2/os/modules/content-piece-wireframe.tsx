@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState} from "react";
 import {ChevronDown, Layers3, ScanEye, Sparkles, Undo2} from "lucide-react";
-import {sharedAttempts, sharedOpen, sharedSketchAi, sharedAxisAi, axisExample} from "../shared-cache";
+import {sharedAttempts, sharedOpen, sharedSketchAi, axisExample} from "../shared-cache";
 import {useOsStore} from "../os-store";
 import {previewActor} from "../preview-roles";
 import {useUnsavedChanges} from "../navigation/back";
@@ -48,7 +48,6 @@ export function WireframeEditor({record,preferred,channels,formats,editable,guid
     visual:{photoStyle:guidelines.values.photoStyle,designCriteria:guidelines.values.designCriteria},at:record.updatedAt,by:actor,
   }):null);
   const trial=sharedSketchAi(record.client);
-  const needsAxes=axisExample(record.client)&&sharedAxisAi(record.client);
   const left=sharedAttempts();
   const ready=trial?left>0:!!ai.status?.configured&&!axisExample(record.client);
   const regenerate=!!(saved||draft);
@@ -126,7 +125,7 @@ export function WireframeEditor({record,preferred,channels,formats,editable,guid
   return <section className={o.card+" "+w.studio} aria-labelledby={"wireframe-"+record.id} aria-busy={busy}>
     <header className={w.heading}>
       <div><h3 id={"wireframe-"+record.id}>Boceto preliminar</h3>
-        <p className={w.hint}>{editable?"Editá el título y el texto sobre cada cuadro. Diseño recibe la versión guardada.":"Distribución e indicaciones para Diseño."}</p>
+        <p className={w.hint}>{editable?"Editá el título, el texto o la indicación visual. Regenerá la distribución y guardá la versión que prefieras.":"Distribución e indicaciones para Diseño."}</p>
       </div>
       {withFormat.length>1&&<select className={s.input} aria-label="Canal" value={channel} disabled={!!draft||busy||copyDirty} onChange={e=>changeChannel(e.target.value)}>
         {withFormat.map(c=><option key={c} value={c}>{c} · {formats[c]}</option>)}
@@ -144,33 +143,32 @@ export function WireframeEditor({record,preferred,channels,formats,editable,guid
         return <li key={frame.id} className={w.tile} data-aspect={shown.aspect}>
           <div className={w.titleRow}>
             <span className={w.index} aria-label={labels[frame.kind]+" "+(i+1)}>{String(i+1).padStart(2,"0")}</span>
-            {editable&&!needsAxes?<div className={w.picker}>
+            {editable?<div className={w.picker}>
               <select aria-label={"Distribución del cuadro "+(i+1)} value={layout} disabled={busy} onChange={e=>patchFrame(i,{layout:e.target.value as Layout})}>
                 {LAYOUTS.map(value=><option value={value} key={value}>{layoutNames[value]}</option>)}
               </select><ChevronDown size={14} aria-hidden/>
             </div>:<small>{layoutNames[layout]}</small>}
           </div>
           <SketchCanvas frame={frame} aspect={shown.aspect} index={i} total={shown.frames.length} disabled={busy}
-            onEdit={editable&&!needsAxes?patch=>patchFrame(i,patch):undefined}/>
+            onEdit={editable?patch=>patchFrame(i,patch):undefined}/>
           <div className={w.note}>
             <strong><ScanEye size={14} aria-hidden/>Indicación visual</strong>
-            {editable&&!needsAxes?<SketchText label="Indicación visual" value={frame.visual||""} placeholder="Encuadre, sujeto y composición" limit={300} disabled={busy}
+            {editable?<SketchText label="Indicación visual" value={frame.visual||""} placeholder="Encuadre, sujeto y composición" limit={300} disabled={busy}
               onChange={visual=>patchFrame(i,{visual})}/>:<p>{frame.visual}</p>}
           </div>
-          {editable&&!needsAxes&&frame.kind==="escena"&&<label className={w.note}>Duración<input disabled={busy} value={frame.duration||""} maxLength={20} onChange={e=>patchFrame(i,{duration:e.target.value})}/></label>}
+          {editable&&frame.kind==="escena"&&<label className={w.note}>Duración<input disabled={busy} value={frame.duration||""} maxLength={20} onChange={e=>patchFrame(i,{duration:e.target.value})}/></label>}
         </li>;
       })}
     </ol>
     {shown.notes&&<p className={w.hint}>{shown.notes}</p>}</>:<p className={o.muted}>Todavía no hay boceto para este canal.</p>}
     {error&&<p role="alert" className={s.fieldError}>{error}</p>}
     {notice&&<p role="status" className={w.status}>{notice}</p>}
-    {editable&&needsAxes&&<p className={w.hint}>Para editar esta pieza de prueba, <a href={"/v2/clientes/"+record.client+"?view=plan#plan-contenidos"}>generá primero los ejes del ejemplo</a>.</p>}
-    {editable&&!needsAxes&&<div className={w.foot}>
+    {editable&&<div className={w.foot}>
       {copyDirty&&<p className={w.hint}>Guardá los cambios del copy antes de generar o guardar el boceto.</p>}
       {trial&&left>0&&<label className={w.controls}><input type="checkbox" disabled={busy} checked={include} onChange={e=>setInclude(e.target.checked)}/>Usar lineamientos del plan de marketing</label>}
       <div className={w.bar}>
         <div className={w.tools}>
-          {(ready||trial||!sharedOpen())&&<button type="button" className={draft?secondary:primary} onClick={generateAi}
+          {(ready||trial||!sharedOpen())&&<button type="button" className={draft&&undo?secondary:primary} onClick={generateAi}
             disabled={!ready||busy||!format||copyDirty} title={ready?undefined:trial?"Sin análisis disponibles":ai.status?.reason}>
             <Sparkles size={15} aria-hidden/>{busy?"Preparando boceto…":!ready&&!sharedOpen()?"Proponer con IA":regenerate?"Regenerar boceto con IA":"Generar boceto con IA"}
           </button>}
