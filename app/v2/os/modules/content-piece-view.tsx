@@ -1,13 +1,14 @@
 "use client";
 
 /* Editor por canal. Una única fecha por pieza y validaciones por etapa. */
-import { CalendarDays, ChevronDown, Info, ListChecks, PanelsTopLeft, Sparkles, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Info, PanelsTopLeft, Sparkles, X } from "lucide-react";
 import { ContentMedia } from "./content-media";
 import { ChannelLogo } from "./channel-logo";
 import e from "./content-composer.module.css";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { OsClient } from "../os-data";
+import { sharedOpen } from "../shared-cache";
 import { useOsStore } from "../os-store";
 import { previewActor } from "../preview-roles";
 import { useUnsavedChanges } from "../navigation/back";
@@ -49,8 +50,8 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const { data } = useModuleRecords(client.slug, "contenidos", ["piezas", "ejes"]);
   const { data: designData } = useModuleRecords(client.slug, "diseno-marca", ["trabajos"]);
   const thumbs = useContentThumbs(client);
-  const operations = useContentOperations(client);
   const guidelines = useContentGuidelinesDoc(client);
+  const operations = useContentOperations(client,guidelines.plan);
   const pieces = (data.piezas || []).filter((item) => item.client === client.slug);
   const axes = editorialAxes(guidelines.plan,client.slug,data.ejes||[]);
   const ai = useContentAi(client, guidelines, { pieces, axes });
@@ -77,7 +78,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const conflicts = dirty && pending?.base !== savedKey;
   const [sketchDirty,setSketchDirty]=useState(false);
   const wirePanel = useRef<HTMLDetailsElement>(null);
-  const reviewPanel = useRef<HTMLDetailsElement>(null);
+  const issues = useRef<HTMLDivElement>(null);
   const aiPanel = useRef<HTMLDetailsElement>(null);
   const available = Array.from(new Set([...CONTENT_CHANNELS, ...channels]));
   const canUpload = canWireframe || (editable && getContentActions(record, workflowRole(role)).some(({ id }) =>
@@ -163,17 +164,6 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
       setPendingAi(undefined);
     }
   }
-  async function runAudit() {
-    if(reviewing.current)return null;
-    if(sketchDirty){showPanel(wirePanel.current);notify("Guardá o descartá el boceto antes de revisar.","error");return null;}
-    if (copyDirty) { notify("Guardá el copy antes de revisar: la revisión se hace sobre la versión guardada.", "error"); return null; }
-    reviewing.current=true;setAuditing(true);
-    try {
-      const run = await ai.audit(record, actor);
-      operations.recordAudit(record, run);
-      return run;
-    } finally { reviewing.current=false;setAuditing(false); }
-  }
   async function act(action: ContentAction, extra: { comment: string; patch: Record<string, string> }) {
     if(sketchDirty){showPanel(wirePanel.current);notify("Guardá o descartá el boceto antes de avanzar.","error");return false;}
     if(reviewing.current)return false;
@@ -189,7 +179,6 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
     if (actionNeedsAudit(action, isDesignReview(target))) {
       const current=auditGate(target.values,guidelines.reviewRevision);
       const acknowledged=current.status==="ok" && (current.run.id===seenReview || (!!current.exception && current.run.ai.status!=="no-solicitada"));
-      // Una consulta manual anterior no reemplaza el control al entregar.
       // La confirmación de advertencias reutiliza exclusivamente esa versión.
       if(current.status!=="ok" || (toManager&&!acknowledged)){
         reviewing.current=true;
@@ -203,7 +192,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
             setSeenReview(audit.id);
             notify("Leé las sugerencias. Podés corregir la pieza o confirmar el envío.");
           }else notify(result.message,"error");
-          showPanel(reviewPanel.current);
+          requestAnimationFrame(()=>issues.current?.scrollIntoView({behavior:"smooth",block:"nearest"}));
           return false;
         }
       }
@@ -213,6 +202,10 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
     return done;
   }
 
+  const feedback = !dirty && !sketchDirty && (canEdit || state==="Revisión interna de producción") &&
+    (gate.status==="blocked" || (gate.status==="stale" && gate.run.ai.status==="error") ||
+      (gate.status==="ok" && canEdit && (gate.run.id===seenReview || gate.exception)));
+  const writingTools=canEdit&&(aiReady||!sharedOpen());
   return <div className={o.view}>
     <header className={o.viewHead}>
       <button type="button" className={buttonClass("ghost", true)} onClick={onClose}>← Volver a planificación</button>
@@ -220,18 +213,19 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
         <h2>{v.titulo || "Contenido sin título"}</h2>
         <div className={o.chipRow}><StagePill state={state} /><ScheduleTag record={record} /><span className={o.muted}>{contentVersionLabel(record)}</span>{record.source === "demo" ? <span className={o.tag}>Ejemplo</span> : null}<span className={o.code} title="Código interno">{record.id}</span></div>
       </div>
-      {canEdit ? <button type="button" className={buttonClass("secondary", true)} disabled={copyDirty} title={copyDirty ? "Guardá o descartá los cambios de la publicación primero" : undefined} onClick={() => setEditing(true)}>Editar datos</button> : null}
+      {canEdit ? <button type="button" className={buttonClass("secondary", true)} disabled={copyDirty||sketchDirty||auditing||Boolean(aiBusy||proposals)} title={copyDirty ? "Guardá o descartá los cambios de la publicación primero" : undefined} onClick={() => setEditing(true)}>Editar datos</button> : null}
     </header>
 
     <div className={o.detailGrid}>
       <div className={o.mainCol}>
-        {v.ideaPlanSource==="claude"&&role!=="client"&&role!=="provider"&&<section className={o.card} aria-label="Guía del borrador">
-          <h3>{role==="designer"?"Indicaciones para Diseño":role==="pm"?"Antes de presentar al cliente":"Propuesta para revisar"}</h3>
+        {(v.ideaPlanSource==="claude"||v.borradorIA)&&role!=="client"&&role!=="provider"&&<details className={o.card} aria-label="Guía del borrador" open={role==="pm"||role==="designer"}>
+          <summary className={o.summary}>{role==="designer"?"Indicaciones para Diseño":role==="pm"?"Antes de presentar al cliente":"Guía del borrador"}</summary>
           {role!=="designer"&&v.idea&&<p>{v.idea}</p>}
           {role!=="pm"&&v.brief&&<p><strong>Diseño · </strong>{v.brief}</p>}
-          {role!=="designer"&&v.controlPM&&<p><strong>Revisión · </strong>{v.controlPM}</p>}
-        </section>}
+          {role!=="designer"&&v.controlPM&&<p><strong>Para validar · </strong>{v.controlPM}</p>}
+        </details>}
         <section className={`${o.card} ${e.composer}`} aria-label="Vista previa">
+          {v.borradorIA&&canEdit&&<div className={o.draftLabel}><Sparkles size={16} aria-hidden/>Borrador de Claude<span>Revisá el copy y el boceto de cada canal.</span></div>}
           <div className={e.layout}>
             <ContentMedia client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
               thumb={active === v.canal && formats[active] === saved.formats[active] ? thumb : null}
@@ -245,7 +239,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
                   const title = on ? `${name} · ${formats[name] || "Sin formato"}` : canEdit ? `Agregar ${name}` : `${name} · sin seleccionar`;
                   return <button type="button" key={name} aria-label={title} title={title}
                     aria-pressed={on} data-current={active === name || undefined}
-                    disabled={(!canEdit && !on) || Boolean(aiBusy || proposals)}
+                    disabled={(!canEdit && !on) || sketchDirty || auditing || Boolean(aiBusy || proposals)}
                     onClick={() => chooseChannel(name)}>
                     <ChannelLogo channel={name} size={21} decorative />
                   </button>;
@@ -253,24 +247,24 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
               </div>
               <div className={e.channel}>
                 <strong>{active || "Elegí un canal"}</strong>
-                {canEdit && compatibleFormats(active).length ? <select className={s.input} aria-label={`Formato de ${active}`} value={formats[active] || ""}
+                {canEdit && compatibleFormats(active).length ? <select className={s.input} disabled={sketchDirty||auditing||Boolean(aiBusy||proposals)} aria-label={`Formato de ${active}`} value={formats[active] || ""}
                   onChange={(event) => update({ formats: { ...formats, [active]: event.target.value } })}>
                   {!formats[active] ? <option value="">Elegí un formato</option> : null}
                   {compatibleFormats(active).map((format) => <option key={format}>{format}</option>)}
                 </select> : <span>{formats[active]}</span>}
-                {canEdit && channels.length > 1 ? <button type="button" aria-label={`Quitar ${active}`} title="Quitar de esta publicación" onClick={removeChannel} disabled={Boolean(aiBusy || proposals)}><X size={16} /></button> : null}
+                {canEdit && channels.length > 1 ? <button type="button" aria-label={`Quitar ${active}`} title="Quitar de esta publicación" onClick={removeChannel} disabled={sketchDirty||auditing||Boolean(aiBusy || proposals)}><X size={16} /></button> : null}
               </div>
               <div className={e.copyBox}>
                 <div className={e.copyHead}>
                   <strong id={`copy-${record.id}`}>Copy{active ? ` · ${active}` : ""}</strong>
-                  {canEdit && channels.length > 1 ? <button type="button" disabled={channels.every((name) => copies[name] === copy)}
+                  {canEdit && channels.length > 1 ? <button type="button" disabled={auditing||Boolean(aiBusy||proposals)||channels.every((name) => copies[name] === copy)}
                     onClick={() => update({ copies: Object.fromEntries(channels.map((name) => [name, copy])) })}>Usar en todas</button> : null}
                 </div>
                 {canEdit ? <textarea aria-label="Copy del contenido" rows={6} maxLength={5000} value={copy} disabled={auditing || !active || Boolean(aiBusy || proposals)}
                   placeholder={`Escribí el texto para ${active || "la publicación"}…`}
                   onChange={(event) => setCopy(event.target.value)} /> : <p>{copy || "Sin copy."}</p>}
                 <div className={e.counter} data-over={limit && copy.length > limit ? "true" : undefined}>
-                  {canEdit ? <button type="button" onClick={() => showPanel(aiPanel.current)}><Sparkles size={14} /> Mejorar con IA</button> : <span>Solo lectura</span>}
+                  {writingTools ? <button type="button" onClick={() => showPanel(aiPanel.current)}><Sparkles size={14} /> Mejorar con IA</button> : <span>{canEdit?(v.borradorIA?"Borrador editable":""):"Solo lectura"}</span>}
                   <span>{copy.length} {limit ? `/ ${limit.toLocaleString("es-AR")}` : "caracteres"}</span>
                 </div>
               </div>
@@ -296,10 +290,8 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
             </div>
           </div>
           <div className={e.utilities}>
-            <details ref={reviewPanel} data-tool="review">
-              <summary><ListChecks size={16} /> Revisión inteligente <span data-status={gate.status}>{gate.status === "ok" ? "Revisada" : gate.status === "blocked" ? "Con observaciones" : gate.status === "stale" ? "Revisar cambios" : "Pendiente"}</span><ChevronDown size={15} /></summary>
-              <ContentReview record={record} editable={editable && contentRole} running={auditing} aiReady={aiReady && canEdit} aiReason={aiReady ? "El copy se corrige en Redacción o Ajustes." : ai.status?.reason} guidelines={guidelines}
-          onRun={() => { void runAudit(); }}
+            {feedback&&<div ref={issues} className={o.issues}>
+              <ContentReview record={record} editable={editable && contentRole} aiReady={aiReady && canEdit} guidelines={guidelines}
           onResolveWithAi={(finding: AuditFinding) => { if (!canEdit) { notify("El copy se corrige en Redacción o Ajustes.", "error"); return; } void askAi("improve", { findings: [{ element: finding.element, rule: finding.rule, reason: finding.reason, recommendation: finding.recommendation }] }, finding.id); document.getElementById(`copy-${record.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
           onResolution={({ auditId, finding, how, note, learning }) => {
             if (!operations.recordResolution(record, { auditId, findingId: finding.id, how, note, learning })) return;
@@ -307,7 +299,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
             notify(learning === "puntual" ? "Resolución registrada" : "Resolución registrada · el aprendizaje queda pendiente de revisión en Lineamientos", "success");
           }}
           onException={(auditId, justification) => operations.registerException(record, auditId, justification)} />
-            </details>
+            </div>}
             <details ref={wirePanel} data-tool="wireframe">
               <summary><PanelsTopLeft size={16} /> Estructura del boceto<ChevronDown size={15} /></summary>
               <WireframeEditor key={`${record.id}-${v.wireframe?.length || 0}`} record={record} channels={saved.channels} formats={saved.formats} preferred={active} onDirty={setSketchDirty} editable={canWireframe && !auditing} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
@@ -315,7 +307,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
                 return operations.saveWireframe(record, wireframe, entry);
               }} onLog={(entry) => operations.logAiRun(record, entry)} />
             </details>
-            {canEdit ? <details ref={aiPanel} data-tool="ai">
+            {writingTools ? <details ref={aiPanel} data-tool="ai">
               <summary><Sparkles size={16} /> Asistente de redacción<ChevronDown size={15} /></summary>
               <div className={o.aiBox} aria-label="Mejorar con IA">
             <div className={o.aiHead}><strong>Mejorar con IA</strong><small className={o.muted}>{ai.status === null ? "Consultando el servicio…" : aiReady ? `${ai.status.provider} · ${ai.status.model} · contexto solo de ${client.name}` : `No disponible: ${ai.status.reason}`}</small></div>
@@ -363,11 +355,11 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
       </div>
 
       <aside className={o.sideCol} aria-label="Validación">
-        {canEdit&&<p className={o.muted} role="status">{auditing?"Revisando texto y boceto…":sketchDirty?"Guardá los cambios del boceto para enviar.":gate.status==="ok"&&gate.run.id===seenReview&&!copyDirty?"Revisá las sugerencias y confirmá el envío al gestor.":"Al enviar se guarda la pieza y se revisa automáticamente. Los errores críticos frenan la entrega."}</p>}
+        {canEdit&&(auditing||sketchDirty||gate.status==="ok"&&gate.run.id===seenReview&&feedback)&&<p className={o.muted} role="status">{auditing?"Comprobando la entrega…":sketchDirty?"Guardá los cambios del boceto para enviar.":"Revisá las sugerencias y confirmá el envío al gestor."}</p>}
         <ValidationTimeline confirming={gate.status==="ok"&&gate.run.id===seenReview&&!copyDirty&&!sketchDirty} date={date} time={time} setDate={(date) => update({date})} setTime={(time) => update({time})} client={client} record={record} editable={editable} guidelines={guidelines.assignments} busy={auditing} onAct={act} designRequest={designRequest} />
       </aside>
     </div>
-    {editing ? <ContentPieceForm client={client} title="Editar contenido" submitLabel="Guardar cambios" initial={v} axes={axes} onClose={() => setEditing(false)} onSave={(values) => { if (operations.saveDraft(values, record)) { setEditing(false); notify("Contenido actualizado", "success"); } }} /> : null}
+    {editing ? <ContentPieceForm editing client={client} title="Editar contenido" submitLabel="Guardar cambios" initial={v} axes={axes} onClose={() => setEditing(false)} onSave={(values) => { if (operations.saveDraft(values, record)) { setEditing(false); notify("Contenido actualizado", "success"); } }} /> : null}
   </div>;
 }
 

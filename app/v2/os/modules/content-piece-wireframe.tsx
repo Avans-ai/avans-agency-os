@@ -4,6 +4,7 @@
  * pantalla vertical o escenas). No es el diseño final. Se arma con la estructura base (sin IA) o
  * con la IA si el servidor la tiene configurada; siempre se edita y se guarda a mano. */
 import { useState } from "react";
+import { sharedOpen } from "../shared-cache";
 import { useOsStore } from "../os-store";
 import { previewActor } from "../preview-roles";
 import { useUnsavedChanges } from "../navigation/back";
@@ -80,12 +81,13 @@ export function WireframeEditor({ record, preferred, channels, formats, editable
     </header>
     {error ? <p role="alert" className={s.fieldError}>{error}</p> : null}
     {shown ? <>
-      <p className={o.muted}>{shown.channel} · {shown.format} · {SHAPE_LABEL[shown.shape]} · {shown.aspect} · {shown.source === "ia" ? `propuesto por IA (${shown.provider} · ${shown.model})` : shown.source === "base" ? "estructura base sin IA" : "editado a mano"}{draft ? " · sin guardar" : !saved ? " · vista previa" : ""}</p>
-      <ol className={o.frames} data-shape={shown.shape} aria-label="Cuadros del boceto">{shown.frames.map((frame, index) => <li key={frame.id} className={o.frame} data-aspect={shown.aspect}>
-        <div className={o.frameCanvas}><span>{KIND_LABEL[frame.kind]} {index + 1}{frame.duration ? ` · ${frame.duration}` : ""}</span>
+      <p className={o.muted}>{shown.channel} · {shown.format} · {SHAPE_LABEL[shown.shape]} · {shown.aspect} · {shown.source === "ia" ? shown.provider==="anthropic"?"propuesto por Claude":"propuesto por IA" : shown.source === "base" ? "estructura base sin IA" : "editado a mano"}{draft ? " · sin guardar" : !saved ? " · vista previa" : ""}</p>
+      <ol className={o.frames} data-shape={shown.shape} aria-label="Cuadros del boceto">{shown.frames.map((frame) => <li key={frame.id} className={o.frame} data-aspect={shown.aspect}>
+        <div className={o.frameCanvas}><span>{KIND_LABEL[frame.kind]}{frame.duration ? ` · ${frame.duration}` : ""}</span>
         {editable?<><textarea aria-label="Título" placeholder="Título" disabled={busy} rows={2} maxLength={120} value={frame.title} onChange={e=>patchFrame(frame.id,{title:e.target.value})}/>
         <textarea aria-label="Texto" placeholder="Texto de la pieza" rows={4} disabled={busy} maxLength={400} value={frame.text} onChange={e=>patchFrame(frame.id,{text:e.target.value})}/></>:<><strong>{frame.title}</strong><small>{frame.text}</small></>}</div>
         {editable ? <div className={o.frameFields}>
+          {frame.kind==="escena"&&<label>Duración<input className={s.input} value={frame.duration||""} maxLength={20} onChange={e=>patchFrame(frame.id,{duration:e.target.value})}/></label>}
           <label>Indicación visual<input className={s.input} value={frame.visual} maxLength={300} onChange={(event) => patchFrame(frame.id, { visual: event.target.value })} /></label>
         </div> : <p className={o.muted}>{frame.visual}</p>}
       </li>)}</ol>
@@ -93,7 +95,7 @@ export function WireframeEditor({ record, preferred, channels, formats, editable
     </> : <p className={o.empty}>Todavía no hay boceto. Generá la estructura base{aiReady ? " o pedí una propuesta a la IA" : ""}.</p>}
     {editable ? <div className={o.actions}>
       <button type="button" className={buttonClass("secondary", true)} onClick={generateBase} disabled={!format || busy}>{saved || draft ? "Regenerar estructura base" : "Generar estructura base"}</button>
-      <button type="button" className={buttonClass("secondary", true)} onClick={generateAi} disabled={!aiReady || busy || !format} title={aiReady ? undefined : ai.status?.reason}>{busy ? "Generando…" : "Proponer con IA"}</button>
+      {(aiReady||!sharedOpen())&&<button type="button" className={buttonClass("secondary", true)} onClick={generateAi} disabled={!aiReady || busy || !format} title={aiReady ? undefined : ai.status?.reason}>{busy ? "Generando…" : "Proponer con IA"}</button>}
       {draft ? <><button type="button" className={buttonClass("primary", true)} onClick={save} disabled={busy}>Guardar boceto</button><button type="button" disabled={busy} className={buttonClass("ghost", true)} onClick={() => { setDraft(null); setAiEntry(undefined); }}>Descartar cambios</button></> : null}
     </div> : null}
   </section>;

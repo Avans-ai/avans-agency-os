@@ -13,7 +13,7 @@ import {
   questionState,
 } from "../app/v2/os/knowledge/strategy";
 import { incorporate } from "../app/v2/os/knowledge/strategy-publish";
-import { pilotAllowed, pilotSlots } from "../lib/client-profile/strategy";
+import { draftAllowed, pilotAllowed, pilotSlots } from "../lib/client-profile/strategy";
 import { type AuthContext } from "../lib/auth/authorize";
 import type { KnowledgeState } from "../app/v2/os/knowledge/types";
 
@@ -171,6 +171,22 @@ test("Piloto · solo ACA, producción, organización y administrador correctos",
     AI_PROVIDER: "anthropic",
     ANTHROPIC_API_KEY: "test-only",
   } as NodeJS.ProcessEnv;
+  const active={...account,edit:true,contentActive:true};
+  expect(draftAllowed(ctx,active,env)).toBe(true);
+  for (const role of ["project_manager","content_manager","designer","cliente","viewer","proveedor_externo"] as const) {
+    const person={...ctx,memberships:[{...ctx.memberships[0],role}],assignments:[{
+      organizationId:"org",clientId:active.id,active:true,serviceId:"contenidos",canEdit:true,canManage:false
+    }]};
+    const scoped={...active,manage:false};
+    expect(draftAllowed(person,scoped,env)).toBe(["project_manager","content_manager"].includes(role));
+    expect(pilotAllowed(person,scoped,env)).toBe(false);
+    expect(draftAllowed({...person,assignments:[]},scoped,env)).toBe(false);
+    expect(draftAllowed(person,{...scoped,edit:false},env)).toBe(false);
+    expect(draftAllowed(person,{...scoped,contentActive:false},env)).toBe(false);
+    expect(draftAllowed(person,{...scoped,slug:"otra"},env)).toBe(false);
+    expect(draftAllowed(person,{...scoped,org:"otra"},env)).toBe(false);
+    expect(draftAllowed(person,scoped,{...env,VERCEL_ENV:"preview"})).toBe(false);
+  }
   expect(pilotAllowed(ctx, account, env)).toBe(true);
   expect(
     pilotAllowed(ctx, account, {

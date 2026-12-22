@@ -148,7 +148,7 @@ test("Ficha glossary feeds the smart review: an avoided word is a critical findi
   }, { prefix: KEY, records: [record, second], tasks });
   const stored = (id: string) => page.evaluate(({ prefix, id }) => JSON.parse(localStorage.getItem(`${prefix}client:epsa:module:contenidos:piezas`)!).value.find((item: { id: string }) => item.id === id), { prefix: KEY, id });
   const timeline = page.getByRole("complementary", { name: "Validación" });
-  const review = page.getByRole("region", { name: "Revisión inteligente" });
+  const review = page.getByRole("region", { name: "Antes de enviar" });
 
   // «barata» no es «barato»: la comparación es por término exacto, así que se envía.
   await page.goto("/v2/clientes/epsa/contenido?pieza=QA-GUIDE-SUBMIT");

@@ -1,5 +1,6 @@
 "use client";
 
+import type { EditorialPlan } from "./editorial-plan";
 import { canEditService } from "../director-data";
 import { readLocalJson } from "../local-persistence";
 import type { OsClient, OsTask } from "../os-data";
@@ -43,9 +44,9 @@ function auditRunsIncludes(record: ModuleRecord, id: string) {
   try { const list: unknown = JSON.parse(record.values[AUDITS_FIELD] || "[]"); return Array.isArray(list) && list.some((item) => (item as { id?: string })?.id === id); } catch { return false; }
 }
 function auditHistoryText(run: AuditRun) {
-  return `Revisión inteligente (${run.engines.join(" + ")}) · ${run.counts.critical} críticas · ${run.counts.warning} advertencias · ${run.counts.info} informativas${run.ai.status === "no-configurada" ? " · IA no configurada" : run.ai.status === "error" ? " · IA con error" : ""}`;
+  return `Control de lineamientos (${run.engines.join(" + ")}) · ${run.counts.critical} críticas · ${run.counts.warning} advertencias · ${run.counts.info} informativas${run.ai.status === "no-configurada" ? " · IA no configurada" : run.ai.status === "error" ? " · IA con error" : ""}`;
 }
-export function useContentOperations(client: OsClient) {
+export function useContentOperations(client: OsClient, editorialPlan?:EditorialPlan) {
   const store = useOsStore();
   const role: ContentRole | undefined = store.role === "operativo" ? "content" : ["admin", "pm", "content", "designer", "client"].includes(store.role) ? store.role as ContentRole : undefined;
   const read = (serviceId: "contenidos" | "diseno-marca", collection: string) => readLocalJson<ModuleRecord[]>(moduleKey(client.slug, serviceId, collection), seedRecords(client.slug, serviceId, collection));
@@ -119,7 +120,7 @@ export function useContentOperations(client: OsClient) {
         const gate = auditGate(base.values);
         if (gate.status !== "ok") {
           if (base !== fresh) { const stage = contentStageTasks(client, base, tasks, actor, base.updatedAt); save(base, records, stage); }
-          throw new Error(gate.status === "blocked" ? `${gate.message} Corregí el contenido o registrá una excepción autorizada.` : `${gate.message} Corré la revisión inteligente antes de enviar.`);
+          throw new Error(gate.status === "blocked" ? `${gate.message} Corregí el contenido o registrá una excepción autorizada.` : `${gate.message} Volvé a intentar el envío.`);
         }
       }
       let next = applyContentAction(base, action, { ...options, actor, role: effectiveRole });
@@ -183,6 +184,7 @@ export function useContentOperations(client: OsClient) {
       const protectedKeys = new Set(["estado", "clientSnapshot", "contentTransitions", "contentComments", "contentChanges", "preliminaryApprovedAt", "finalApprovedAt", "preliminaryApprovedVersion", "finalApprovedVersion", "materialesVinculados", "returnState", "informationReturnState", "tareaId", "demo", "guidelineChecks", GUIDELINE_OVERRIDE_FIELD, ...AUDIT_FIELDS_PROTECTED, "aiRuns"]);
       const patch = Object.fromEntries(Object.entries(values).filter(([key]) => !protectedKeys.has(key)));
       for (const [field, collection] of [["eje", "ejes"], ["plan", "planes"]]) {
+        if (field==="eje" && editorialPlan?.axes.some(axis=>axis.id===patch.eje)) continue;
         if (patch[field] && !read("contenidos", collection).some((item) => item.id === patch[field] && item.client === client.slug)) throw new Error(`La referencia de ${field} no pertenece a este cliente.`);
       }
       // El formulario de metadatos también permite cambiar los destinos de la pieza.

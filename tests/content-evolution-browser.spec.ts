@@ -197,7 +197,7 @@ test("revisión inteligente: crítico bloquea, excepción solo de PM/admin con r
   await saveCopy(page, "Este verano el auxilio es gratis para todos los socios.");
   await openCurrentStage(timeline(page));
   await timeline(page).getByRole("button", { name: "Enviar a revisión interna" }).click();
-  const review = page.getByRole("region", { name: "Revisión inteligente" });
+  const review = page.getByRole("region", { name: "Antes de enviar" });
   await expect(review.getByRole("status")).not.toHaveText("Sin incumplimientos críticos.");
   const critical = review.locator('li[data-severity="critical"]').filter({ hasText: "gratis" });
   await expect(critical).toHaveCount(1);
@@ -236,9 +236,10 @@ test("revisión inteligente: crítico bloquea, excepción solo de PM/admin con r
   expect(JSON.parse(stored.values.auditExceptions)[0]).toMatchObject({ role: "admin", justification: expect.stringContaining("campaña de verano") });
   expect(stored.history.map((entry: { text: string }) => entry.text).join(" ")).toContain("Registró una excepción");
 
-  // La revisión se puede volver a correr y conserva el historial de corridas.
-  await review.getByRole("button", { name: "Volver a revisar" }).click();
-  await expect.poll(async () => JSON.parse((await pieceById(page, "aca", id)).values.auditRuns).length).toBe(2);
+  // El control es parte de la entrega y el registro persiste sin acciones opcionales.
+  await expect(page.getByRole("button", { name: /Volver a revisar|Revisar contenido/ })).toHaveCount(0);
+  await expect(review).toHaveCount(0);
+  expect(JSON.parse(stored.values.auditRuns)).toHaveLength(1);
 
   // Memoria controlada: el PM decide en Lineamientos > Aprendizajes.
   await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=aprendizajes");

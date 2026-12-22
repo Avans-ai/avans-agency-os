@@ -9,7 +9,7 @@ import {
   questionCatalog,
 } from "../../app/v2/os/knowledge/strategy";
 import type { DraftSource } from "../../app/v2/os/knowledge/profile-draft";
-import type { AuthContext } from "../auth/authorize";
+import { canEditService, type AuthContext } from "../auth/authorize";
 import type { createSupabaseAdminClient } from "../supabase/admin";
 import { trialEnabled, trialOrganization } from "./trial";
 
@@ -37,10 +37,23 @@ export function pilotAllowed(
   account: Account,
   env = process.env,
 ) {
+  return account.manage && account.org===trialOrganization(ctx) && inAcaTrial(account,env);
+}
+
+// Permiso independiente del acceso a estrategia y a los archivos de la ficha.
+// Contenidos consulta únicamente la proyección editorial del cliente.
+export function draftAllowed(ctx:AuthContext|null,account:Account & {edit:boolean;contentActive:boolean},env=process.env) {
+  if (!ctx || !account.edit || !account.contentActive || !inAcaTrial(account,env)) return false;
+  const member=ctx.memberships.find(m=>m.organizationId===account.org && m.organizationSlug==="avans");
+  if (!member) return false;
+  if (member.role==="admin") return account.manage;
+  return (member.role==="project_manager" || member.role==="content_manager")
+    && canEditService(ctx,account.org,account.id,"contenidos");
+}
+
+function inAcaTrial(account:Account,env:NodeJS.ProcessEnv) {
   return (
     !!account.org &&
-    account.org === trialOrganization(ctx) &&
-    account.manage &&
     !!account.id &&
     !!account.slug &&
     account.acaPilot?.id === account.id &&

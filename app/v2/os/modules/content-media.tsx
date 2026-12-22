@@ -168,13 +168,12 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
         : <img src={artwork} alt={`Pieza de ${v.titulo} · ${index + 1}`} />
         : frame ? <div className={m.wire}>
           <div className={m.visual} title={frame.visual}>
-            {artwork && !original?.video ? <img src={artwork} alt={`Referencia de ${v.titulo}`} /> : shape === "video" ? <Video size={32} strokeWidth={1.25} /> : <Photo size={32} strokeWidth={1.25} />}
+            {artwork && !original?.video ? <img src={artwork} alt={`Referencia de ${v.titulo}`} /> : wire.provider==="anthropic" && frame.visual ? <div className={m.visualGuide}>{shape==="video"?<Video size={22}/>:<Photo size={22}/>}<small>{frame.visual}</small></div> : shape === "video" ? <Video size={32} strokeWidth={1.25} /> : <Photo size={32} strokeWidth={1.25} />}
             {frame.duration ? <span>{frame.duration}</span> : null}
           </div>
           <strong title={frame.title}>{frame.title}</strong>
           <span title={frame.text}>{frame.text}</span>
         </div> : null}
-      {count > 1 ? <span className={m.counter} aria-live="polite">{index + 1} / {count}</span> : null}
     </div>
     {count > 1 ? <div className={m.nav}>
       <button type="button" aria-label="Lámina anterior" disabled={index === 0} onClick={() => setPosition(index - 1)}><ChevronLeft size={18} /></button>
@@ -183,7 +182,7 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
           const item = media.get(i);
           const image = item?.url || (i === 0 ? thumb : null);
           return <button type="button" key={i} aria-label={`Ver lámina ${i + 1}`} aria-pressed={index === i} onClick={() => setPosition(i)}>
-            {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : <span>{i + 1}</span>}
+            {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : <span aria-hidden><Photo size={15}/></span>}
           </button>;
         })}
       </div>

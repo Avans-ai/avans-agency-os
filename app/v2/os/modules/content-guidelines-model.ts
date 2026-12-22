@@ -19,7 +19,7 @@ export const GUIDELINE_SECTIONS: { id: GuidelineSectionId; label: string; descri
     { key: "audience", label: "Público objetivo" },
     { key: "pillars", label: "Pilares de contenido", hint: "Uno por línea. Los ejes temáticos se cargan abajo.", list: true },
   ] },
-  { id: "verbal", label: "Identidad verbal", description: "Cómo habla la marca. La revisión inteligente controla estas reglas.", fields: [
+  { id: "verbal", label: "Identidad verbal", description: "Cómo habla la marca. Estas reglas se aplican al enviar.", fields: [
     { key: "tone", label: "Tono" },
     { key: "personality", label: "Personalidad" },
     { key: "writingRules", label: "Reglas de redacción", hint: "Una por línea.", list: true },

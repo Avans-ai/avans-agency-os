@@ -119,7 +119,7 @@ test("un boceto con un término prohibido o un error de red no entrega la pieza 
     name: "Enviar a revisión interna",
   });
   await send.click();
-  const panel = page.getByRole("region", { name: "Revisión inteligente" });
+  const panel = page.getByRole("region", { name: "Antes de enviar" });
   await expect(panel.locator('li[data-severity="critical"]')).toContainText(
     "Boceto · Instagram · cuadro 2",
   );

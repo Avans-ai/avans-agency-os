@@ -1,5 +1,5 @@
 "use client";
-import { sharedOpen,sharedAttempts,sharedProfileAi } from "../shared-cache";
+import { sharedOpen,sharedAttempts,sharedDraftAi } from "../shared-cache";
 
 /* Plan de contenidos (por período): objetivos, ejes temáticos, ideas y bajadas, canales y
  * formatos, y material que necesitamos del cliente. Reúne lo que antes eran Plan mensual,
@@ -193,14 +193,14 @@ const IDEA_SCOPES = [["todas", "Todas"], ["periodo", "Para este período"], ["fu
 export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editable, onOpenPiece }: { client: OsClient; plan?: ModuleRecord; pieces: ModuleRecord[]; refs: ModuleData; thumbs: (id: string) => string; canPlan: boolean; editable: boolean; onOpenPiece: (record: ModuleRecord) => void }) {
   const { notify, role } = useOsStore();
   const { update } = useModuleRecords(client.slug, SERVICE, ["ideas"]);
-  const operations = useContentOperations(client);
   const guidelines = useContentGuidelinesDoc(client);
+  const operations = useContentOperations(client,guidelines.plan);
   const base = serviceHref(client.slug, SERVICE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [convertId, setConvertId] = useState<string | null>(null);
   const [expanding,setExpanding]=useState<ModuleRecord|null>(null);
   const [proposal,setProposal]=useState<Record<string,string>|null>(null);
-  const canGenerate=canPlan&&sharedProfileAi()&&sharedAttempts()>0;
+  const canGenerate=canPlan&&sharedDraftAi(client.slug)&&sharedAttempts()>0;
   const [query, setQuery] = useState("");
   const [hideClosed, setHideClosed] = useState(false);
   const [scope, setScope] = useState<typeof IDEA_SCOPES[number][0]>("todas");
@@ -230,7 +230,7 @@ export function IdeasBlock({ client, plan, pieces, refs, thumbs, canPlan, editab
       const linked = { ...source, user: actor, updatedAt: created.updatedAt, values: { ...source.values, estado: "Convertida en pieza", contenidoId: created.id }, history: [{ at: created.updatedAt, user: actor, text: `Convertida en contenido ${created.id}` }, ...source.history] };
       return [{ key: ideaKey, value: freshIdeas.map((idea) => idea.id === source.id ? linked : idea) }];
     });
-    if (record) { setConvertId(null); setProposal(null); notify(sharedOpen()?"Sincronizando borrador de planificación…":"Borrador listo para revisión", "success"); }
+    if (record) { setConvertId(null); setProposal(null); if (record.values.borradorIA) onOpenPiece(record); notify(sharedOpen()?"Sincronizando borrador de planificación…":"Borrador listo para revisión", "success"); }
   }
   const ideaCard = (idea: ModuleRecord) => {
     const v=idea.values, audio=voiceLink(idea);

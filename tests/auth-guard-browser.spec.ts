@@ -826,7 +826,7 @@ test("Captura en una cuenta · texto, audio privado, recarga, restricciones y av
   // Solo se ofrece la transcripción de un audio guardado, dentro del diálogo autorizado.
   await page.route(api,async route=>{
     const r=await route.fetch();
-    await route.fulfill({response:r,json:{...await r.json(),profileAi:true,attempts:1}});
+    await route.fulfill({response:r,json:{...await r.json(),profileAi:true,draftAi:true,attempts:1}});
   });
   await page.reload();
   const soundCard=page.getByRole("article").filter({hasText:"Nota de voz"}).first();
@@ -847,6 +847,8 @@ test("Captura en una cuenta · texto, audio privado, recarga, restricciones y av
   const editor=page.getByRole("dialog",{name:"Planificar idea como contenido"});
   await editor.getByRole("checkbox",{name:"Instagram"}).check();
   await editor.locator("#piece-format-Instagram").selectOption("Reel");
+  // Esta variante continúa manualmente con el cupo disponible.
+  await editor.getByRole("checkbox",{name:"Preparar copy y boceto por canal con Claude"}).uncheck();
   const sent=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
   await editor.getByRole("button",{name:"Crear contenido"}).click();
   expect((await sent).ok()).toBe(true);
@@ -879,14 +881,18 @@ test("Propuesta de ideas con respuesta simulada · revisable, borrador editable 
   await page.route(api,async route=>{
     if(route.request().method()!=="GET")return route.continue();
     const r=await route.fetch();
-    await route.fulfill({response:r,json:{...await r.json(),profileAi:true,attempts:1}});
+    await route.fulfill({response:r,json:{...await r.json(),profileAi:true,draftAi:true,attempts:1}});
   });
+  const {draftFields}=await import("../app/v2/os/modules/channel-proposals");
+  const frame={title:"Del campo a la tela",text:"Empezamos con la fibra",visual:"Detalle de la planta",duration:"3 s"};
+  const prepared=draftFields([{channel:"Instagram",format:"Reel",copy:"¿Cómo empieza?",frames:[frame,{...frame,title:"El telar"}]}],"simulado",new Date().toISOString());
+  await page.route(api+"/draft",r=>{calls++;return r.abort();});
   await page.route(api+"/ideas/expand",async route=>{
     const body=route.request().postDataJSON();
     expect(body.text).toBe("Textura del algodón");
     expect(Object.keys(body).sort()).toEqual(["guidelines","id","revision","text","updatedAt"]);
     calls++;
-    await route.fulfill({json:{remaining:0,proposal:{titulo:"De la fibra a la tela",canal:"Instagram",formato:"Reel",canales:'["Instagram"]',formatos:'{"Instagram":"Reel"}',idea:"Mostrar el recorrido del algodón",copy:"¿Cómo empieza?",brief:"Acercamiento de la fibra",controlPM:"Verificar el origen de los materiales",fecha:"2026-12-27"}}});
+    await route.fulfill({json:{remaining:0,proposal:{...prepared,titulo:"De la fibra a la tela",canal:"Instagram",formato:"Reel",canales:'["Instagram"]',formatos:'{"Instagram":"Reel"}',idea:"Mostrar el recorrido del algodón",copy:"¿Cómo empieza?",brief:"Acercamiento de la fibra",controlPM:"Verificar el origen de los materiales",fecha:"2026-12-27"}}});
   });
   await page.reload();
   const card=page.getByRole("article").filter({hasText:"Textura del algodón"});
@@ -899,7 +905,9 @@ test("Propuesta de ideas con respuesta simulada · revisable, borrador editable 
   const sent=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
   await preview.getByRole("button",{name:"Guardar borrador"}).click();
   expect((await sent).ok()).toBe(true);
-  await page.reload();
+  await expect(page.getByLabel("Copy del contenido")).toHaveValue("De la planta al telar");
+  await expect(page.getByRole("article",{name:"Vista previa en Instagram"})).toContainText("Del campo a la tela");
+  await page.goto(url);
   await expect(card.getByRole("link",{name:"Abrir contenido"})).toBeVisible();
   const state=await (await page.request.get(api)).json();
   expect(state.document["module:contenidos:piezas"][0].values).toMatchObject({estado:"Borrador",copy:"De la planta al telar",canal:"Instagram",fecha:"2026-12-27",brief:"Acercamiento de la fibra"});
@@ -1072,4 +1080,118 @@ test("Ideas · dos proyectos del mismo cliente, guardado y rechazo de destinos a
   expect((await upload(another,"desconocido")).status()).toBe(422);
   expect(JSON.stringify(await state(account.slug))).not.toContain(note);
   expect(JSON.stringify(await state(another.slug))).not.toContain("Intento inválido");
+});
+
+test("Calendario · un pedido multicanal con Claude simulado, edición persistente y sin entrega automática",async({page,context},info)=>{
+  await signIn(context,trialAdmin);
+  const root=REQUIRED+"/v2/clientes/"+account.slug+"/contenido";
+  const api=REQUIRED+"/api/content-workspace/"+account.slug;
+  const key="module:contenidos:piezas";
+  const input={title:"Novedades del taller",idea:"La textura natural",axis:"",guidelines:true,revision:0,destinations:[{channel:"Instagram",format:"Carrusel"},{channel:"LinkedIn",format:"Publicación"}]};
+  // El servidor real de QA no está autorizado a enviar fuentes de esta cuenta.
+  const attempt=()=>page.request.post(api+"/draft",{headers:{origin:REQUIRED},data:input});
+  expect((await attempt()).status()).toBe(403);
+  expect((await page.request.post(api+"/draft",{headers:{origin:"https://unrelated.example"},data:input})).status()).toBe(403);
+  const {parseDraft,draftRequest}=await import("../lib/content-workspace/channel-drafts");
+  const slide={title:"De la fibra al telar",text:"Hilos con historia",visual:"Detalle de la trama",duration:""};
+  let calls=0;
+  await page.route(api,async r=>{
+    if (r.request().method()!=="GET")return r.continue();
+    const response=await r.fetch();
+    await r.fulfill({response,json:{...await response.json(),profileAi:true,draftAi:true,attempts:2}});
+  });
+  await page.route(api+"/draft",async route=>{
+    calls++;
+    const body=route.request().postDataJSON();
+    expect(body).toEqual({...input,revision:expect.any(Number)});
+    const draft=parseDraft({concept:"Un proceso",brief:"Fondo marfil",check:"Confirmar materiales",variants:[
+      {...input.destinations[0],copy:"Deslizá para ver el proceso",frames:[slide,{...slide,title:"Tejemos a mano"}]},
+      {...input.destinations[1],copy:"Cómo elegimos las fibras para tu empresa",frames:[{...slide,title:"Producción textil local"}]},
+    ]},draftRequest.parse(body),"modelo-simulado",new Date().toISOString());
+    await route.fulfill({json:{remaining:1,draft}});
+  });
+  await page.goto(root+"?mes=2026-12");
+  await page.getByRole("button",{name:"Crear contenido el 2026-12-23"}).click();
+  const form=page.getByRole("dialog",{name:"Nuevo contenido"});
+  await form.getByLabel("Título *").fill(input.title);
+  await form.getByLabel("Idea o concepto").fill(input.idea);
+  await form.getByLabel("URL de referencia").fill("https://privado.example/ignorar");
+  for(const dest of input.destinations){
+    await form.getByRole("checkbox",{name:dest.channel,exact:true}).check();
+    await form.locator("#piece-format-"+dest.channel).selectOption(dest.format);
+  }
+  await expect(form.getByLabel(/Preparar copy y boceto/)).toBeChecked();
+  expect(calls).toBe(0);
+  const saved=()=>page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+  const created=saved();
+  await form.getByRole("button",{name:"Crear contenido"}).click();
+  await expect(form).toHaveCount(0);
+  expect((await created).ok()).toBe(true);
+  const copy=page.getByLabel("Copy del contenido",{exact:true});
+  await expect(copy).toHaveValue("Deslizá para ver el proceso");
+  await expect(page.getByText("Revisión inteligente",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Revisar contenido"})).toHaveCount(0);
+  const preview=page.getByRole("region",{name:"Vista previa",exact:true});
+  await expect(preview).toContainText("De la fibra al telar");
+  await preview.getByRole("button",{name:"Lámina siguiente"}).click();
+  await expect(preview).toContainText("Tejemos a mano");
+  await page.setViewportSize({width:1440,height:970});
+  await preview.screenshot({path:info.outputPath("borradores.png")});
+  await preview.getByRole("button",{name:"LinkedIn · Publicación"}).click();
+  await expect(copy).toHaveValue("Cómo elegimos las fibras para tu empresa");
+  await expect(preview).toContainText("Producción textil local");
+  await copy.fill("Versión corregida por Content");
+  const edited=saved();
+  await page.getByRole("button",{name:"Guardar cambios",exact:true}).click();
+  expect((await edited).ok()).toBe(true);
+  await preview.getByRole("button",{name:"Editar boceto"}).click();
+  const sketch=page.getByRole("region",{name:"Boceto preliminar"});
+  await sketch.getByLabel("Título",{exact:true}).fill("Una empresa con historia");
+  const wire=saved();
+  await sketch.getByRole("button",{name:"Guardar boceto"}).click();
+  expect((await wire).ok()).toBe(true);
+  await page.reload();
+  await expect(copy).toHaveValue("Deslizá para ver el proceso");
+  await preview.getByRole("button",{name:"LinkedIn · Publicación"}).click();
+  await expect(copy).toHaveValue("Versión corregida por Content");
+  await expect(preview).toContainText("Una empresa con historia");
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await preview.screenshot({path:info.outputPath("borrador-390.png")});
+  const data=await (await page.request.get(api)).json();
+  const piece=data.document[key][0];
+  expect(piece.values).toMatchObject({estado:"Borrador",fecha:"2026-12-23"});
+  expect(piece.values.contentTransitions).toBeUndefined();
+  expect(data.document.workflow.tasks.filter((t:{workItem?:{id:string}})=>t.workItem?.id===piece.id)).toMatchObject([{title:"Validar copy y bocetos · "+input.title}]);
+  expect(calls).toBe(1);
+});
+
+test("Si el proveedor falla conserva los campos y deja crear a mano sin repetir la llamada",async({page,context})=>{
+  await signIn(context,trialAdmin);
+  const api=REQUIRED+"/api/content-workspace/"+account.slug;
+  await page.route(api,async r=>{
+    if(r.request().method()!=="GET")return r.continue();
+    const response=await r.fetch();
+    await r.fulfill({response,json:{...await response.json(),profileAi:true,draftAi:true,attempts:2}});
+  });
+  let calls=0;
+  await page.route(api+"/draft",async r=>{
+    calls++;
+    expect(r.request().postDataJSON().guidelines).toBe(false);
+    await r.fulfill({status:503,json:{message:"Sin respuesta",remaining:1}});
+  });
+  await page.goto(REQUIRED+"/v2/clientes/"+account.slug+"/contenido?mes=2026-12");
+  await page.getByRole("button",{name:"Nuevo contenido",exact:true}).click();
+  const form=page.getByRole("dialog",{name:"Nuevo contenido"});
+  await form.getByLabel("Título *").fill("Propuesta conservada");
+  await form.getByRole("checkbox",{name:"TikTok"}).check();
+  await form.getByLabel("Incluir lineamientos del plan de marketing").uncheck();
+  const submit=form.getByRole("button",{name:"Crear contenido"});
+  await submit.click();
+  await expect(form.getByRole("alert")).toContainText("Sin respuesta");
+  await expect(form.getByLabel("Título *")).toHaveValue("Propuesta conservada");
+  await expect(form.getByLabel(/Preparar copy y boceto/)).not.toBeChecked();
+  await submit.click();
+  await expect(page.getByLabel("Copy del contenido")).toHaveValue("");
+  expect(calls).toBe(1);
 });

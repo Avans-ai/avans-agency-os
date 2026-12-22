@@ -10,6 +10,7 @@ import {
 } from "../../../../lib/client-profile/model";
 import {
   pilotAllowed,
+  draftAllowed,
   remaining,
 } from "../../../../lib/client-profile/strategy";
 import { NextResponse } from "next/server";
@@ -44,7 +45,9 @@ async function workspace(req: Request, { params }: Route) {
       account.manage ? readProfile(account).catch(() => null) : null,
     ]);
     const profileAi = !!profile && pilotAllowed(auth.ctx, account);
-    const attempts = profileAi
+    const draftAi = draftAllowed(auth.ctx,account) && (!account.manage ||
+      (!!profile && profile.document["service-modules"]?.modules.contenidos?.active!==false));
+    const attempts = profileAi || draftAi
       ? await remaining(createSupabaseAdminClient(), account.org)
           .then((r) => r.slots.length)
           .catch(() => 0)
@@ -53,6 +56,7 @@ async function workspace(req: Request, { params }: Route) {
       ...current,
       editorial: account.manage?undefined:(await readEditorial(account))?.plan,
       profileAi,
+      draftAi,
       attempts,
       contentActive: account.contentActive,
       editable: account.edit && account.contentActive,

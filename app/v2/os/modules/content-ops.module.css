@@ -17,7 +17,16 @@
 .fieldGrid label, .commentField { display: grid; gap: 4px; font-size: 14px; color: var(--av-text-muted); }
 
 /* ───────── Alta simplificada ───────── */
-.form { display: grid; gap: var(--av-space-3); }
+.form { display: grid; gap: var(--av-space-3); min-width: 0; border: 0; margin: 0; padding: 0; }
+.form[hidden] {display:none}
+.createAssist, .preparing { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--av-radius-control); background: var(--av-bg-sunken); }
+.createAssist label {display:flex; gap:9px; align-items:flex-start; font-size:14px; line-height:1.4}
+.createAssist input {margin:2px 0 0; width:16px; height:16px; flex:none; accent-color:var(--av-text)}
+.createAssist label:first-child { font-weight:600 }
+.createAssist small {margin-left:25px;font-size:13px;line-height:1.5;color:var(--av-text-muted)}
+.preparing {text-align:center; justify-items:center;padding:36px 16px;line-height:1.5}
+.preparing svg {color:var(--av-accent)}
+.preparing span {font-size:14px;color:var(--av-text-muted)}
 .formContext { margin: 0; font-size: 14px; color: var(--av-text-muted); background: var(--av-accent-soft); border-radius: var(--av-radius-control); padding: 10px 14px; }
 .field { display: grid; gap: 6px; }
 .field label, .channels legend, .formats legend { font-weight: 600; font-size: 15px; }
@@ -198,3 +207,9 @@
 .guidelines .stageRow :is(select,input,label){min-width:0;max-width:100%}
 .guidelines .stageRow:is(:only-child,:last-child){padding-bottom:0}
 @media(max-width:830px){.guideFields{grid-template-columns:minmax(0,1fr);gap:18px}.guidelines .stageRow{grid-template-columns:minmax(0,1fr)}}
+
+.draftLabel {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;font-weight:600;line-height:1.45;margin:0 0 16px}
+.draftLabel svg {color:var(--av-accent)}
+.draftLabel span {color:var(--av-text-muted);font-weight:400}
+.issues {scroll-margin:100px 0 40px;margin:12px 0;padding:16px;border:1px solid var(--av-border);border-radius:var(--av-radius-control)}
+.issues h3 {font-size:17px;margin:0 0 10px}

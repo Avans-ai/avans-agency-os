@@ -2,13 +2,16 @@
 
 /* Alta y edición de un contenido: solo título, eje temático, idea, canales, formato por canal y
  * URL de referencia. La fecha llega desde el calendario; los responsables salen de Lineamientos;
- * el copy y el wireframe se trabajan en la ficha. */
+ * se prepara el primer borrador por canal antes del guardado y se edita en la ficha. */
 import {canEditDiscovery} from "../discovery/permissions";
 import {useOsStore as usePlanStore} from "../os-store";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useEffect, useState, type FormEvent } from "react";
 import type { OsClient } from "../os-data";
 import { useUnsavedChanges } from "../navigation/back";
+import { Sparkles } from "lucide-react";
+import { sharedAttempts,sharedDraftAi,sharedAccess } from "../shared-cache";
+import { missingChannels,preparePublication,proposalSeed } from "./prepare-publication";
 import { OSModal } from "../overlays";
 import { buttonClass } from "../ui";
 import s from "../os.module.css";
@@ -20,8 +23,8 @@ import o from "./content-ops.module.css";
 
 const longDate = (date?: string) => /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? new Date(`${date}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }) : "";
 
-export function ContentPieceForm({ client, initial, axes, proposal=false, title = "Nuevo contenido", submitLabel = "Crear contenido", onClose, onSave }: {
-  proposal?:boolean; client: OsClient; initial: Record<string, string>; axes: ModuleRecord[]; title?: string; submitLabel?: string;
+export function ContentPieceForm({ client, initial, axes, proposal=false, editing=false, title = "Nuevo contenido", submitLabel = "Crear contenido", onClose, onSave }: {
+  editing?:boolean; proposal?:boolean; client: OsClient; initial: Record<string, string>; axes: ModuleRecord[]; title?: string; submitLabel?: string;
   onClose: () => void; onSave: (values: Record<string, string>) => void;
 }) {
   const [start] = useState(() => ({ titulo: initial.titulo || "", eje: initial.eje || "", idea: initial.idea || "", referencia: initial.referencia || "", channels: pieceChannels(initial), formats: pieceFormats(initial) }));
@@ -30,7 +33,19 @@ export function ContentPieceForm({ client, initial, axes, proposal=false, title 
   const [channels, setChannels] = useState<string[]>(start.channels);
   const [formats, setFormats] = useState<Record<string, string>>(start.formats);
   const [error, setError] = useState("");
-  const dirty = proposal || JSON.stringify({ ...values, channels, formats }) !== JSON.stringify({ titulo: start.titulo, eje: start.eje, idea: start.idea, referencia: start.referencia, channels: start.channels, formats: start.formats });
+  const [withRules,setWithRules]=useState(initial.usarLineamientos!=="no");
+  const [busy,setBusy]=useState(false);
+  const inflight=useRef<AbortController | null>(null);
+  useEffect(()=>()=>{inflight.current?.abort();},[]);
+  const eligible = sharedAccess(client.slug) && sharedDraftAi(client.slug) && (!editing ||
+    (!initial.copy && !initial.copysPorCanal && !initial.wireframe && !initial.wireframesPorCanal && initial.estado==="Borrador"));
+  const [generate,setGenerate]=useState(!editing);
+  const input:Record<string,string>={...(proposal?{...details,ideaPlanSource:"claude"}:{}),titulo:values.titulo.trim(),eje:values.eje,
+    idea:values.idea.trim(),referencia:values.referencia.trim(),...channelValues(channels,formats)};
+  const seed=proposal?proposalSeed(input,initial):input;
+  const missing=missingChannels(seed);
+  const canGenerate=eligible && sharedAttempts()>0 && (!proposal||missing.length>0);
+  const dirty = busy || proposal || JSON.stringify({ ...values, channels, formats }) !== JSON.stringify({ titulo: start.titulo, eje: start.eje, idea: start.idea, referencia: start.referencia, channels: start.channels, formats: start.formats });
   useUnsavedChanges("content-piece-form", dirty);
   const legacy = start.channels.filter((channel) => !isContentChannel(channel));
   const planAccess=canEditDiscovery(usePlanStore().role,client);
@@ -47,21 +62,43 @@ export function ContentPieceForm({ client, initial, axes, proposal=false, title 
       return next;
     });
   }
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
+    if (inflight.current) return;
     if (!values.titulo.trim()) { setError("Completá el título."); document.getElementById("piece-titulo")?.focus(); return; }
     const problems = channelProblems(channels, formats).filter((problem) => problem.kind !== "unknown" || !formats[problem.channel || ""]);
     if (problems.length) { setError(problems[0].message); return; }
     if (values.referencia.trim() && !safeContentUrl(values.referencia.trim())) { setError("La URL de referencia debe empezar con http:// o https://."); document.getElementById("piece-referencia")?.focus(); return; }
     setError("");
     if(proposal && !details.copy.trim()){setError("Revisá el copy antes de guardar la propuesta.");return;}
-    onSave({ ...(proposal?{...details,ideaPlanSource:"claude"}:{}), titulo: values.titulo.trim(), eje: values.eje, idea: values.idea.trim(), referencia: values.referencia.trim(), ...channelValues(channels, formats) });
+    if (!canGenerate || !generate) { onSave(seed); return; }
+    const controller=new AbortController();
+    inflight.current=controller;
+    setBusy(true);
+    try {
+      const prepared=await preparePublication(client.slug,seed,withRules,controller.signal);
+      if (!controller.signal.aborted) onSave(prepared);
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        setError((failure instanceof Error ? failure.message : "No se pudo generar el contenido.")+" Conservamos tus datos en el formulario. Podés continuar a mano.");
+        setGenerate(false);
+      }
+    } finally {
+      if (!controller.signal.aborted) { inflight.current=null; setBusy(false); }
+    }
   }
 
-  return <OSModal title={title} titleId="content-piece-form-title" onClose={onClose} footer={<><button type="button" className={buttonClass("ghost")} onClick={onClose}>Cancelar</button><button type="submit" form="content-piece-form" className={buttonClass("primary")}>{submitLabel}</button></>}>
-    <form id="content-piece-form" className={o.form} onSubmit={submit} noValidate>
+  return <OSModal title={title} titleId="content-piece-form-title" onClose={()=>{if(!busy)onClose();}} footer={<>
+    <button type="button" className={buttonClass("ghost")} disabled={busy} onClick={onClose}>Cancelar</button>
+    <button type="submit" disabled={busy} form="content-piece-form" className={buttonClass("primary")}>
+      {busy?"Preparando…":canGenerate&&generate&&editing?"Generar y guardar":submitLabel}
+    </button>
+  </>}>
+    <form id="content-piece-form" onSubmit={submit} noValidate aria-busy={busy}>
+    {busy?<div className={o.preparing} role="status"><Sparkles aria-hidden size={22}/><strong>Claude está preparando el copy y los bocetos</strong><span>{missing.join(" · ")}</span></div>:null}
+    <fieldset className={o.form} disabled={busy} hidden={busy}>
       {proposal?<p className={o.formContext}>Borrador editable. Revisá el canal, la fecha y el texto. La aprobación sigue en manos del equipo.</p>:initial.fecha ? <p className={o.formContext}>Fecha prevista: <strong>{longDate(initial.fecha)}</strong>{initial.hora ? ` · ${initial.hora}` : ""}. Responsables y validadores: según Lineamientos.</p> : <p className={o.formContext}>Responsables y validadores: según Lineamientos.</p>}
-      {error ? <p role="alert" className={s.fieldError}>{error}</p> : null}
+
       <div className={o.field}><label htmlFor="piece-titulo">Título *</label><input id="piece-titulo" className={s.input} value={values.titulo} onChange={set("titulo")} maxLength={160} autoFocus /></div>
       <div className={o.field}><label htmlFor="piece-eje">Eje temático</label>
         <select id="piece-eje" className={s.input} value={values.eje} onChange={set("eje")}><option value="">Elegí un eje…</option>{activeAxes.map((axis) => <option key={axis.id} value={axis.id}>{axis.values.nombre || axis.id}</option>)}</select>
@@ -97,6 +134,15 @@ export function ContentPieceForm({ client, initial, axes, proposal=false, title 
           </div>)}
       </>}
       <div className={o.field}><label htmlFor="piece-referencia">URL de referencia</label><input id="piece-referencia" className={s.input} type="url" inputMode="url" value={values.referencia} onChange={set("referencia")} placeholder="https://…" maxLength={500} /></div>
+      {canGenerate?<div className={o.createAssist}>
+        <label><input type="checkbox" checked={generate} onChange={e=>setGenerate(e.target.checked)}/>Preparar copy y boceto por canal con Claude</label>
+        {generate&&<>
+          <small>Se envían el título, la idea, el eje y los formatos elegidos. Se usa una prueba para {proposal?"los canales pendientes":"todos los canales"}.</small>
+          <label><input type="checkbox" checked={withRules} onChange={e=>setWithRules(e.target.checked)}/>Incluir lineamientos del plan de marketing</label>
+        </>}
+      </div>:eligible&&!sharedAttempts()&&missing.length>0?<small className={o.hint}>Se agotó el cupo de Claude. Podés guardar y editar el borrador a mano.</small>:null}
+    </fieldset>
+    {error ? <p role="alert" className={s.fieldError}>{error}</p> : null}
     </form>
   </OSModal>;
 }
