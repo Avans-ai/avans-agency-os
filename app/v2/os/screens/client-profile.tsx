@@ -8,7 +8,7 @@ import type { ClientDepth } from "../../client-depth-data";
 import { AvansIcon, AvansModuleIcon, type AvansIconName } from "../brand";
 import { Glyph } from "../glyphs";
 import { canViewFinancials } from "../director-data";
-import { IDEA_STATES, knowledgeByClient, serviceCatalog, serviceLabel, strategyByClient, supportRequests, type IdeaState, type OsClient, type ServiceId } from "../os-data";
+import { IDEA_STATES, knowledgeByClient, serviceCatalog, strategyByClient, supportRequests, type IdeaState, type OsClient, type ServiceId } from "../os-data";
 import { useOsStore } from "../os-store";
 import { formatMoney, getProject, pendingApprovals, projectProgress, projectsOf, tasksOf } from "../selectors";
 import { OSModal } from "../overlays";
@@ -109,7 +109,7 @@ export function ClientProfile({ client, depth, benchmark }: { client: OsClient; 
       </div>
 
       <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className={cx(sc.profileBody, tab !== "resumen" && sc.profileBodyFull)}>
-        {tab === "resumen" ? <Summary client={client} depth={depth} onProjectsTab={() => select("proyectos")} onServicesTab={() => select("servicios")} /> : null}
+        {tab === "resumen" ? <Summary client={client} depth={depth} onProjectsTab={() => select("proyectos")} /> : null}
         {tab === "conocimiento" ? <Knowledge client={client} depth={depth} /> : null}
         {tab === "benchmark" ? <Benchmark client={client} benchmark={benchmark} /> : null}
         {tab === "estrategia" ? <Strategy client={client} benchmark={benchmark} /> : null}
@@ -122,8 +122,8 @@ export function ClientProfile({ client, depth, benchmark }: { client: OsClient; 
   );
 }
 
-function Summary({ client, depth, onProjectsTab, onServicesTab }: { client: OsClient; depth?: ClientDepth; onProjectsTab: () => void; onServicesTab: () => void }) {
-  const { tasks, role, identity, servicesOf } = useOsStore();
+function Summary({ client, depth, onProjectsTab }: { client: OsClient; depth?: ClientDepth; onProjectsTab: () => void }) {
+  const { tasks, role, identity } = useOsStore();
   const projects = projectsOf(client.slug);
   return (
     <>
@@ -163,10 +163,6 @@ function Summary({ client, depth, onProjectsTab, onServicesTab }: { client: OsCl
         <section className={s.surface} aria-labelledby="contacts-title">
           <div className={s.cardHead} style={{ borderBottom: 0 }}><h2 id="contacts-title" style={{ fontSize: 18 }}>Contactos del cliente</h2></div>
           <ul className={sc.people}>{client.contacts.map(person => <li key={person.name}><div><strong>{person.name}</strong>{person.role}</div></li>)}</ul>
-        </section>
-        <section className={s.surface} aria-labelledby="services-title">
-          <div className={s.cardHead} style={{ borderBottom: 0 }}><h2 id="services-title" style={{ fontSize: 18 }}>Servicios contratados</h2><button type="button" className={buttonClass("ghost")} onClick={onServicesTab}>Ver módulos</button></div>
-          <div className={sc.serviceTags}>{servicesOf(client.slug).map(service => <Badge key={service} tone="stone">{serviceLabel(service)}</Badge>)}</div>
         </section>
         {canViewFinancials(role, identity) ? (
           <section className={sc.commercial} aria-labelledby="commercial-title">

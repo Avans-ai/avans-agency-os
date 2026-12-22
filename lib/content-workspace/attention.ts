@@ -16,6 +16,21 @@ const help={
 
 export type Attention={key:string;name:string;title:string;stage:string;help:string;href:string;at:string};
 type Scope={slug:string;org:string;id:string;name:string;role:string;edit:boolean;contentActive:boolean;tasks:OsTask[]};
+export type IdeaDestination = Pick<Scope, "id" | "slug" | "name">;
+
+// Una misma URL no puede apuntar a dos cuentas de distintas organizaciones.
+export function ideaDestinations(ctx: AuthContext, accounts: Scope[]): IdeaDestination[] {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { slug } of accounts) {
+    if (seen.has(slug)) duplicates.add(slug);
+    seen.add(slug);
+  }
+  return accounts
+    .filter(a => a.edit && a.contentActive && !duplicates.has(a.slug)
+      && ctx.memberships.some(m => m.organizationId === a.org))
+    .map(({ id, slug, name }) => ({ id, slug, name }));
+}
 const norm=(s:string)=>s.trim().toLowerCase().normalize("NFC");
 export function attentionFor(ctx:AuthContext,accounts:Scope[]):Attention[]{
   const names=new Set([norm(ctx.email),norm(ctx.name||"")].filter(Boolean));

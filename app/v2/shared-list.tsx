@@ -98,7 +98,7 @@ export async function SharedList({
           }
           actions={
             portfolio ? (
-              <form className={c.form} action="/v2/clientes">
+              <form className={c.form} role="search" action="/v2/clientes">
                 <input
                   type="search"
                   aria-label="Buscar cliente"
@@ -289,7 +289,7 @@ export async function SharedList({
                     })}
                   </div>
                   {!visible.length && (
-                    <p>
+                    <p className={s.cardBody}>
                       {query
                         ? "No encontramos clientes con ese nombre."
                         : "Todavía no hay clientes disponibles para tu usuario."}
@@ -298,25 +298,29 @@ export async function SharedList({
                 </section>
               )}
               {portfolio && admin && (
-                <section className={s.surface + " " + d.homePanel}>
-                  <h2>Nuevo cliente</h2>
-                  <form
-                    className={c.form}
-                    method="post"
-                    action="/api/content-workspace"
-                  >
-                    <input
-                      name="name"
-                      aria-label="Nombre del cliente"
-                      placeholder="Nombre de la cuenta"
-                      required
-                      minLength={2}
-                      maxLength={100}
-                    />
-                    <button className={buttonClass("primary")}>
-                      Crear cliente
-                    </button>
-                  </form>
+                <section className={s.surface + " " + d.homePanel} aria-labelledby="new-client-title">
+                  <div className={s.cardHead}>
+                    <h2 id="new-client-title">Nuevo cliente</h2>
+                  </div>
+                  <div className={s.cardBody}>
+                    <form
+                      className={c.form}
+                      method="post"
+                      action="/api/content-workspace"
+                    >
+                      <input
+                        name="name"
+                        aria-label="Nombre del cliente"
+                        placeholder="Nombre de la cuenta"
+                        required
+                        minLength={2}
+                        maxLength={100}
+                      />
+                      <button className={buttonClass("primary")}>
+                        Crear cliente
+                      </button>
+                    </form>
+                  </div>
                 </section>
               )}
             </div>

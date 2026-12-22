@@ -1,4 +1,4 @@
-.fab{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom,0px));right:28px;z-index:18;display:flex;align-items:center;justify-content:center;gap:9px;min-height:52px;border-radius:30px;padding:0 21px;font:inherit;font-size:15px;font-weight:650;border:1px solid #101114;color:white;background:#17191c;box-shadow:0 6px 18px #1e17132e;cursor:pointer}
+.fab{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));right:calc((var(--os-idea-gutter,66px) - 48px)/2);z-index:18;display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;padding:0;border:1px solid #101114;color:white;background:#17191c;box-shadow:0 6px 18px #1e17132e;cursor:pointer}
 .fab svg{color:#ff8769}
 .fab:hover{background:#35221d}
 .fab:focus-visible,.mic:focus-visible{outline:3px solid var(--av-accent);outline-offset:3px}
@@ -7,12 +7,14 @@
 .capture textarea,.prompt textarea{width:100%;font-family:inherit;font-size:16px;line-height:1.45;resize:vertical;padding:14px;min-height:84px}
 .capture small,.prompt small,.prompt p,.byline,.empty p,.label{color:var(--av-text-muted);font-size:14px;line-height:1.55;margin:0}
 .account,.player,.row,.tools,.bar,.mic,.row>span{display:flex;align-items:center;gap:10px}
+.destination{display:grid;min-width:0;gap:6px;font-size:14px;font-weight:600}
+.destination select{width:100%;max-width:100%;min-width:0;min-height:46px;font-size:16px;font-weight:400;text-overflow:ellipsis}
 .account{font-weight:600;font-size:15px;overflow-wrap:anywhere}
 .account svg{color:var(--av-link);flex-shrink:0}
 .mic{justify-content:center;font:inherit;font-weight:600;border-radius:14px;color:var(--av-text);background:var(--av-bg-raised);border:1px solid var(--av-border-strong);min-height:54px;cursor:pointer}
 .mic[data-active=true]{background:#fff2ef;color:#b1280c;border-color:#efac98}
 .player audio,.tile audio{min-width:0;width:100%;height:46px}
-.bank{container-type:inline-size;padding:0 clamp(14px,2vw,24px) 28px;overflow-wrap:anywhere}
+.bank{container-type:inline-size;padding:0 clamp(16px,2vw,22px) 24px;overflow-wrap:anywhere}
 .bar,.tools,.row{flex-wrap:wrap;justify-content:space-between}
 .bar input{flex:1;min-width:0;max-width:440px}
 .bar button,.tools button{max-width:100%}
@@ -29,15 +31,11 @@
 .prompt label.check{display:flex;gap:10px;align-items:flex-start;font-weight:450;line-height:1.5}
 .check input{width:18px;height:18px;flex-shrink:0}
 .byline{font-size:13px}
-@media(max-width:1023px){.fab{bottom:calc(78px + env(safe-area-inset-bottom,0px));right:16px;min-height:48px;padding-inline:16px}}
-@media(max-width:600px){.bar input{flex-basis:100%}.bank{padding:0 12px 18px}.tools button{min-height:42px}.fab{max-width:160px;font-size:14px}.capture textarea{min-height:90px}}
-@media(min-width:1024px) and (max-width:1279px){.fab{bottom:calc(78px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:600px){.bar input{flex-basis:100%}.bank{padding-bottom:18px}.tools button{min-height:42px}.capture textarea{min-height:90px}}
 
 /* El acceso flotante ocupa un lugar propio en la barra móvil, fuera del reproductor. */
 @media(max-width:767px){
-  .fab{z-index:51;left:50%;right:auto;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom,0px));flex-direction:column;width:54px;height:54px;padding:0;gap:0;border:2px solid var(--av-chrome);background:#ff8769;color:#17191c;box-shadow:0 0 0 1px #ff8769;font-size:12px}
+  .fab{z-index:51;left:50%;right:auto;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom,0px));width:54px;height:54px;border:2px solid var(--av-chrome);background:#ff8769;color:#17191c;box-shadow:0 0 0 1px #ff8769}
   .fab:hover{background:#ffa188}
   .fab svg{color:inherit}
-  .fab>span{text-transform:capitalize}
-  .fab>span>span{display:none}
 }

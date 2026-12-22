@@ -239,6 +239,21 @@ export async function ensureSharedSaved() {
     );
 }
 
+async function postIdea(slug:string,body:FormData){
+  const result=await fetch(path(slug)+"/ideas",{method:"POST",body,cache:"no-store"});
+  if(result.status===409)throw Error("CONFLICT");
+  if(!result.ok)throw Error("SAVE");
+  const {revision,record}=await result.json();
+  if(!Number.isSafeInteger(revision)||revision<1||record?.client!==slug||record.id!==body.get("id"))throw Error("RELOAD");
+  return {revision,record};
+}
+
+export async function saveGlobalIdea(client:{slug:string;id:string},body:FormData){
+  if(current)throw Error("BUSY");
+  body.set("target",client.id);
+  await postIdea(client.slug,body);
+}
+
 // La captura es un alta atómica independiente. El audio jamás se serializa
 // en el documento de trabajo y la UI confirma sólo la versión aceptada.
 export async function saveSharedIdea(slug:string,body:FormData){
@@ -252,11 +267,8 @@ export async function saveSharedIdea(slug:string,body:FormData){
   update(cache,"saving");
   cache.capturing=true;
   try{
-    const result=await fetch(path(slug)+"/ideas",{method:"POST",body});
-    if(result.status===409)throw Error("CONFLICT");
-    if(!result.ok)throw Error("SAVE");
-    const {revision,record}=await result.json();
-    if(revision!==cache.revision+1||record.client!==slug||record.id!==body.get("id"))throw Error("RELOAD");
+    const {revision,record}=await postIdea(slug,body);
+    if(revision!==cache.revision+1)throw Error("RELOAD");
     cache.entries.set(key,stored([record,...before]));
     cache.revision=revision;
     if(cache===current)window.dispatchEvent(new CustomEvent("avans-os-local-storage",{detail:{key}}));

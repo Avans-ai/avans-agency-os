@@ -893,3 +893,94 @@ test("Propuesta de ideas con respuesta simulada · revisable, borrador editable 
   expect(state.document["module:contenidos:piezas"][0].values).toMatchObject({estado:"Borrador",copy:"De la planta al telar",canal:"Instagram",fecha:"2026-12-27",brief:"Acercamiento de la fibra"});
   expect(calls).toBe(1);
 });
+
+test("Clientes · acceso único a servicios y espacio interior en el alta y la búsqueda",async({page,context})=>{
+  await signIn(context,trialAdmin);
+  const clients=REQUIRED+"/v2/clientes";
+  await page.goto(clients+"/"+account.slug);
+  const nav=page.getByRole("navigation",{name:"Navegación de "+account.name});
+  await expect(nav.getByRole("button",{name:"+ Agregar módulo",exact:true})).toBeVisible();
+  await expect(nav.getByRole("link",{name:/Contenidos/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Servicios contratados"})).toHaveCount(0);
+  const lamp=page.locator("[data-quick-idea]");
+  await expect(lamp).toHaveCount(1);
+  await page.setViewportSize({width:1440,height:950});
+  const planning=page.getByRole("link",{name:"Planificación",exact:true});
+  await expect(planning).toBeVisible();
+  expect((await planning.evaluate(el=>el.getBoundingClientRect().right))).toBeLessThan((await lamp.boundingBox())!.x);
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(clients+"/"+account.slug+"?view=benchmark");
+  await expect(page.getByRole("button",{name:/Ejecutar escaneo/})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.goto(clients+"?q=nombre-inexistente");
+  const create=page.getByRole("region",{name:"Nuevo cliente"});
+  await expect(create.getByRole("button",{name:"Crear cliente"})).toBeVisible();
+  const empty=page.getByText("No encontramos clientes con ese nombre.");
+  await expect(empty).toBeVisible();
+  await page.evaluate(()=>document.fonts.ready);
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:860});
+    const gaps=await create.evaluate(section=>{
+      const box=section.getBoundingClientRect();
+      const title=section.querySelector("h2")!.getBoundingClientRect();
+      const field=section.querySelector("input")!.getBoundingClientRect();
+      const button=section.querySelector("button")!.getBoundingClientRect();
+      return [title.left-box.left,title.top-box.top,field.left-box.left,box.right-field.right,box.right-button.right,box.bottom-button.bottom];
+    });
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(14);
+    expect(Math.abs(gaps[0]-gaps[2])).toBeLessThan(1);
+    expect(await empty.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(16);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("Lamparita global · destino explícito, persistencia, aislamiento y solo lectura",async({page,context},info)=>{
+  await signIn(context,trialAdmin);
+  const root=REQUIRED+"/v2";
+  const api=REQUIRED+"/api/content-workspace/";
+  const fab=page.getByRole("button",{name:"Nueva idea",exact:true});
+  const modal=page.getByRole("dialog",{name:"Nueva idea"});
+  const readRequests:string[]=[];
+  page.on("request",r=>{if(r.url().startsWith(api)&&r.method()==="GET")readRequests.push(r.url());});
+  for(const path of ["","/mis-tareas","/aprobaciones","/configuracion","/clientes"]){
+    await page.goto(root+path);
+    await expect(fab).toBeVisible();
+    await expect(fab).toHaveText("");
+    await expect(fab.locator("svg")).toHaveCount(1);
+    await expect(fab).toHaveCSS("position","fixed");
+    const bounds=await fab.boundingBox();
+    expect(bounds!.width).toBe(bounds!.height);
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await fab.click();
+  await expect(modal.getByRole("button",{name:"Grabar audio"})).toBeEnabled();
+  const save=modal.getByRole("button",{name:"Guardar idea"});
+  const field=modal.getByLabel("Idea",{exact:true});
+  const note="Idea desde la cartera del equipo";
+  await field.fill(note);
+  await expect(save).toBeDisabled();
+  const selector=modal.getByRole("combobox",{name:"Cliente"});
+  await selector.selectOption(account.slug);
+  await selector.selectOption(another.slug);
+  await expect(field).toHaveValue(note);
+  await page.screenshot({path:info.outputPath("idea-global-390.png")});
+  await save.click();
+  await expect(modal).toHaveCount(0);
+  expect(readRequests).toEqual([]);
+  const state=async(slug:string)=>(await page.request.get(api+slug)).json();
+  expect(JSON.stringify((await state(another.slug)).document)).toContain(note);
+  expect(JSON.stringify((await state(account.slug)).document)).not.toContain(note);
+  await page.goto(root+"/clientes/"+another.slug+"/contenido?seccion=ideas");
+  await expect(page.getByRole("article").filter({hasText:note})).toBeVisible();
+  const upload=(target:string)=>page.request.post(api+account.slug+"/ideas",{
+    headers:{origin:REQUIRED},multipart:{id:"IDE-eadf2307-cc07-4a75-8592-721929746622",text:"No guardar",target}
+  });
+  expect((await upload(another.id)).status()).toBe(409);
+  await signIn(context,reader);
+  expect((await upload(account.id)).status()).toBe(403);
+  const feed=page.waitForResponse(REQUIRED+"/api/content-attention");
+  await page.goto(root);
+  expect((await (await feed).json()).ideaClients).toEqual([]);
+  await expect(fab).toHaveCount(0);
+});

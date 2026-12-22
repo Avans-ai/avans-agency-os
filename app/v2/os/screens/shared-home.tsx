@@ -1,9 +1,5 @@
 "use client";
 import { ContentHealthPanel } from "../modules/content-health-panel";
-import { serviceLabel } from "../os-data";
-import { serviceHref } from "../service-workspace-data";
-import { useServiceModules } from "../service-modules";
-import { AddServiceModuleButton } from "./service-modules-dialog";
 import Link from "next/link";
 import { ArrowUpRight, Files, Compass, BookOpen, CalendarDays } from "lucide-react";
 import { useOsStore } from "../os-store";
@@ -19,7 +15,6 @@ import d from "./director-update.module.css";
 export function SharedHome({ client }: { client: OsClient }) {
   const { tasks, servicesOf } = useOsStore();
   const activeIds = servicesOf(client.slug);
-  const { stored } = useServiceModules(client);
   const content = activeIds.includes("contenidos");
   const { k, d: discovery } = useKnowledge(client);
   const { data } = useModuleRecords(client.slug, "contenidos", ["piezas"]);
@@ -38,7 +33,7 @@ export function SharedHome({ client }: { client: OsClient }) {
   const reviews = k.proposals.filter((p) => p.status === "pending").length;
   const active = pieces.filter((p) => contentState(p) !== "Publicada");
   return (
-    <div className={s.page}>
+    <div className={d.accountStack}>
       <section
         className={s.kpis + " " + d.personalSummary}
         aria-label="Resumen de la cuenta"
@@ -70,42 +65,6 @@ export function SharedHome({ client }: { client: OsClient }) {
         )}
       </section>
       {content && <ContentHealthPanel slug={client.slug}/>}
-      {manager && (
-        <section
-          className={s.surface + " " + d.homePanel}
-          aria-label="Servicios contratados"
-        >
-          <div className={s.cardHead + " " + d.serviceHeading}>
-            <h2>Servicios contratados</h2>
-            <AddServiceModuleButton
-              client={client}
-              label="Gestionar servicios"
-              variant="secondary"
-            />
-          </div>
-          {!activeIds.length && <p className={s.cardBody}>No hay servicios activos.</p>}
-          {activeIds.map((id) => (
-            <Link
-              key={id}
-              className={d.homeAlert + " " + d.serviceRow}
-              href={serviceHref(client.slug, id)}
-            >
-              <span
-                className={d.homeAlertMain}
-                style={{ overflowWrap: "anywhere" }}
-              >
-                <strong>{serviceLabel(id)}</strong>
-                <span>
-                  {[stored.modules[id]?.scope, stored.modules[id]?.leader]
-                    .filter(Boolean)
-                    .join(" · ") || "Ver módulo"}
-                </span>
-              </span>
-              <ArrowUpRight size={17} aria-hidden="true" />
-            </Link>
-          ))}
-        </section>
-      )}
       <div className={d.accountGrid}>
         <section className={s.surface + " " + d.homePanel}>
           <div className={s.cardHead}>

@@ -186,9 +186,16 @@ test("Ficha glossary feeds the smart review: an avoided word is a critical findi
   expect(runs[0].counts.critical).toBe(2);
   expect(runs[1].counts.critical).toBe(0);
 
-  // Aislamiento: el glosario de EPSA no se aplica en ACA.
-  await page.goto("/v2/clientes/aca/contenido?area=lineamientos&tab=verbal");
-  await expect(page.getByRole("region", { name: "Glosario de la Ficha del cliente" })).not.toContainText("barato");
+  // Un glosario sin palabras se omite. Comprobar el origen y las dos vistas del destino.
+  const verbal = "/contenido?area=lineamientos&tab=verbal";
+  await page.goto("/v2/clientes/epsa"+verbal);
+  await expect(page.getByRole("region", { name: "Glosario de la Ficha del cliente" })).toContainText("barato");
+  await page.goto("/v2/clientes/aca"+verbal);
+  await expect(page.getByRole("region", { name: "Identidad verbal", exact: true })).toBeVisible();
+  await expect(page.locator("#editorial-overview")).not.toContainText("barato");
+  await page.getByRole("link",{name:"Editar en el plan de marketing",exact:true}).click();
+  await expect(page.getByRole("link",{name:"Ver en Contenidos",exact:true})).toBeVisible();
+  await expect(page.locator("#plan-contenidos")).not.toContainText("barato");
   expect(errors).toEqual([]);
 });
 

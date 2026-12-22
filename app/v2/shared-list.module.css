@@ -15,6 +15,9 @@
   justify-content: space-between;
   border-bottom: 1px solid var(--av-border);
 }
+.row:last-child {
+  border-bottom: 0;
+}
 .row > a {
   flex: 1;
   min-width: 0;
@@ -22,8 +25,12 @@
   border: 0;
 }
 .actions {
-  padding: 8px 12px 8px 0;
+  padding: 8px var(--panel-inset, 20px) 8px 0;
   font-size: 14px;
+}
+.form {
+  min-width: 0;
+  max-width: 100%;
 }
 .form input {
   max-width: 100%;
@@ -42,9 +49,20 @@
     gap: 0;
   }
   .actions {
-    padding: 0 10px 14px;
+    padding: 0 var(--panel-inset, 16px) 16px;
   }
   .form input {
+    width: 100%;
+  }
+  .form[role="search"] {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .form[role="search"] input {
+    flex: 1;
+    min-width: 0;
+  }
+  .form[method="post"] button {
     width: 100%;
   }
 }

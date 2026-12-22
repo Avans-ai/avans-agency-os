@@ -50,7 +50,7 @@ export function ContractWorkspace({
     <>
       <ClientOperationNav client={client} active={service.id} />
       <main className={d.clientBody}>
-        <div className={s.page}>
+        <div className={d.accountStack}>
           <header
             className={[s.surface, d.homePanel, s.cardBody].join(" ")}
             style={{ overflowWrap: "anywhere" }}
