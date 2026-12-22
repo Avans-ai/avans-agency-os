@@ -9,7 +9,8 @@ import type { OsClient } from "../os-data";
 import type { ModuleRecord } from "./types";
 import { ChannelLogo } from "./channel-logo";
 import { formatShape } from "./content-channels";
-import { baseWireframe, wireframeFor } from "./content-wireframe";
+import { baseWireframe, wireframeFor, type Wireframe } from "./content-wireframe";
+import { SketchCanvas } from "./sketch-canvas";
 import { safeContentUrl } from "./content-workflow";
 import m from "./content-media.module.css";
 
@@ -19,6 +20,7 @@ type Props = {
   channel: string;
   format: string;
   copy: string;
+  sketch?:Wireframe|null;
   thumb?: string | null;
   canUpload: boolean;
   onEditWireframe?: () => void;
@@ -90,7 +92,7 @@ export function ContentMedia(props: Props) {
   return <Gallery key={scope} {...props} scope={scope} />;
 }
 
-function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEditWireframe, scope }: Props & { scope: string }) {
+function Gallery({ client, record, channel, format, copy, sketch, thumb, canUpload, onEditWireframe, scope }: Props & { scope: string }) {
   const [media, setMedia] = useState(new Map<number, Media>());
   const [position, setPosition] = useState(0);
   const [preferArt, setPreferArt] = useState<boolean | null>(null);
@@ -102,7 +104,7 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
   const v = record.values;
   const shape = formatShape(format);
   const allowVideo = shape === "video" || shape === "story";
-  const saved = wireframeFor(v, channel, format);
+  const saved = sketch?.channel===channel&&sketch.format===format?sketch:wireframeFor(v, channel, format);
   const wire = saved?.frames.length && saved.shape === shape && saved.channel === channel
     ? saved : baseWireframe({ values: { ...v, copy }, channel, format, visual: {}, at: record.updatedAt, by: record.user });
   const count = Math.max(wire.frames.length, ...Array.from(media.keys(), (n) => n + 1));
@@ -162,18 +164,11 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
 
   return <article className={m.mock} aria-label={`Vista previa en ${channel || "canal a definir"}`}>
     <header><ChannelLogo channel={channel} size={18} decorative /><strong>{client.name}</strong><small>{format || "Sin formato"}</small></header>
-    <div className={m.canvas} data-aspect={wire.aspect}>
+    <div className={m.canvas} data-sketch={!showArt&&!!frame} data-aspect={wire.aspect}>
       {showArt && artwork ? original?.video
         ? <video key={artwork} src={artwork} controls playsInline preload="metadata" aria-label={`Video de ${v.titulo}`} />
         : <img src={artwork} alt={`Pieza de ${v.titulo} · ${index + 1}`} />
-        : frame ? <div className={m.wire}>
-          <div className={m.visual} title={frame.visual}>
-            {artwork && !original?.video ? <img src={artwork} alt={`Referencia de ${v.titulo}`} /> : wire.provider==="anthropic" && frame.visual ? <div className={m.visualGuide}>{shape==="video"?<Video size={22}/>:<Photo size={22}/>}<small>{frame.visual}</small></div> : shape === "video" ? <Video size={32} strokeWidth={1.25} /> : <Photo size={32} strokeWidth={1.25} />}
-            {frame.duration ? <span>{frame.duration}</span> : null}
-          </div>
-          <strong title={frame.title}>{frame.title}</strong>
-          <span title={frame.text}>{frame.text}</span>
-        </div> : null}
+        : frame ? <SketchCanvas frame={frame} index={index} total={wire.frames.length} aspect={wire.aspect}/> : null}
     </div>
     {count > 1 ? <div className={m.nav}>
       <button type="button" aria-label="Lámina anterior" disabled={index === 0} onClick={() => setPosition(index - 1)}><ChevronLeft size={18} /></button>
@@ -182,7 +177,7 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
           const item = media.get(i);
           const image = item?.url || (i === 0 ? thumb : null);
           return <button type="button" key={i} aria-label={`Ver lámina ${i + 1}`} aria-pressed={index === i} onClick={() => setPosition(i)}>
-            {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : <span aria-hidden><Photo size={15}/></span>}
+            {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : wire.frames[i] ? <SketchCanvas frame={wire.frames[i]} index={i} total={wire.frames.length} aspect={wire.aspect} thumbnail/> : <span aria-hidden><Photo size={15}/></span>}
           </button>;
         })}
       </div>

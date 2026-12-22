@@ -52,40 +52,9 @@
 }
 .canvas[data-aspect="9:16"] { aspect-ratio: 9 / 16; max-width: 220px; margin: auto; }
 .canvas img, .canvas video, .strip img { width: 100%; height: 100%; display: block; object-fit: contain; }
-.canvas > img, .canvas > video, .wire { position: absolute; inset: 0; }
+.canvas > img, .canvas > video { position: absolute; inset: 0; }
 .canvas > video { background: #121212; }
-.wire {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4%;
-  padding: 7%;
-  background: var(--av-bg);
-  overflow-wrap: anywhere;
-}
-.visual {
-  position: relative;
-  min-height: 32%;
-  flex: 1;
-  background: repeating-linear-gradient(-45deg, transparent, transparent 8px, var(--av-border) 9px, transparent 10px) var(--av-bg-sunken);
-  border: 1px dashed var(--av-border-strong);
-  border-radius: var(--av-radius-control);
-  color: var(--av-text-muted);
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-}
-.visual img { position: absolute; inset: 0; object-fit: cover; }
-.visual span { position: absolute; bottom: 8px; padding: 2px 7px; background: var(--av-bg-raised); font-size: 11px; }
-.wire strong, .wire > span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-.wire strong { font-size: clamp(15px, 7.5cqi, 22px); line-height: 1.12; letter-spacing: -.025em; -webkit-line-clamp: 3; }
-.wire > span { color: var(--av-text-muted); font-size: clamp(12px, 5.3cqi, 15px); -webkit-line-clamp: 4; }
-.wire > span:empty { display: none; }
-.visualGuide {display:grid;justify-items:center;align-content:center;gap:6px;width:100%;min-height:0}
-.visual small {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;max-width:88%;padding:0 8px;background:transparent;font-size:13px;line-height:1.4;text-align:center}
-.visual:has(small) {background:var(--av-bg-raised)}
-.visual:has(small):has(span) {padding-bottom:26px}
-
+.canvas[data-sketch="true"] { background:transparent; aspect-ratio:auto; overflow:visible; }
 
 .nav, .tools { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 6px; }
 .strip { display: flex; gap: 5px; position: relative; overflow-x: auto; scrollbar-width: thin; }

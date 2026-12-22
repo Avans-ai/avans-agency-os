@@ -89,18 +89,6 @@
 .proposalCopy { margin: 0; white-space: pre-wrap; font-size: 15px; }
 .changes { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
 
-/* ───────── Wireframe ───────── */
-.frames { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--av-space-3); }
-.frames[data-shape="single"] { grid-template-columns: minmax(200px, 340px) 1fr; }
-.frame { display: grid; gap: 8px; align-content: start; }
-.frameCanvas { aspect-ratio: 4 / 5; border-radius: var(--av-radius-control); border: 1.5px dashed var(--av-border-strong); background: var(--av-bg); display: grid; align-content: center; gap: 6px; padding: 12px; text-align: center; overflow: hidden; }
-.frame[data-aspect="9:16"] .frameCanvas { aspect-ratio: 9 / 16; max-height: 320px; }
-.frameCanvas span { font-size: 11px; text-transform: uppercase; letter-spacing: var(--av-tracking-rotulo); color: var(--av-text-muted); }
-.frameCanvas strong { font-size: 15px; }
-.frameCanvas small { font-size: 12px; color: var(--av-text-muted); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
-.frameFields { display: grid; gap: 6px; }
-.frameFields label { display: grid; gap: 2px; font-size: 13px; color: var(--av-text-muted); }
-.frameFields input, .frameFields textarea { min-height: 36px; padding: 6px 10px; font-size: 14px; }
 
 /* ───────── Revisión inteligente ───────── */
 .gate { margin: 0; padding: 10px 14px; border-radius: var(--av-radius-control); font-weight: 600; font-size: 15px; background: var(--av-bg-sunken); }
@@ -182,7 +170,6 @@
 @media (max-width: 720px) {
   .preview { grid-template-columns: 1fr; }
   .phone { max-width: 360px; }
-  .frames[data-shape="single"] { grid-template-columns: 1fr; }
   .findingBody div { grid-template-columns: 1fr; gap: 2px; }
   .formatRow, .stageRow { grid-template-columns: 1fr; }
   .card, .timelineCard { padding: var(--av-space-3); }
@@ -190,10 +177,6 @@
   .inlineField select, .inlineField input { flex: 1; min-width: 0; }
 }
 
-.frameCanvas:has(textarea){grid-template-columns:minmax(0,1fr);width:100%;min-height:215px;align-content:center;background:linear-gradient(150deg,#f9f7f2,#f3eee9);gap:8px}
-.frameCanvas textarea{display:block;resize:vertical;min-width:0;width:100%;max-height:152px;padding:6px;border:1px solid transparent;color:#24262a;font:inherit;line-height:1.35;font-size:13px;background:#ffffff80;border-radius:6px;text-align:center}
-.frameCanvas textarea:first-of-type{font-size:15px;font-weight:650}
-.frameCanvas textarea:is(:hover,:focus){background:#fff;border-color:#cd6947}
 
 .guidelines { min-width:0; grid-template-columns:minmax(0,1fr) }
 .guidelines .card { min-width:0; overflow-wrap:anywhere; border:1px solid var(--av-border); padding:clamp(16px,2vw,24px) }

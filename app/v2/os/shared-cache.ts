@@ -14,6 +14,7 @@ type Data = {
   profileAi?: boolean;
   draftAi?: boolean;
   axisAi?: boolean;
+  sketchAi?: boolean;
   example?:boolean;
   attempts?: number;
   manage?: boolean;
@@ -30,6 +31,7 @@ type Cache = {
   profileAi: boolean;
   draftAi: boolean;
   axisAi: boolean;
+  sketchAi: boolean;
   example:boolean;
   attempts: number;
   revision: number;
@@ -56,6 +58,7 @@ export function updateSharedAttempts(slug:string,remaining:number){
   if(current?.slug===slug&&Number.isSafeInteger(remaining)&&remaining>=0)
     current.attempts=Math.min(current.attempts,remaining);
 }
+export const sharedSketchAi=(slug:string)=>current?.slug===slug&&current.sketchAi;
 export const sharedAxisAi=(slug:string)=>current?.slug===slug&&current.axisAi;
 export const axisExample=(slug:string)=>current?.slug===slug&&current.example;
 export const sharedDraftAi = (slug:string) => current?.slug===slug && current.draftAi;
@@ -117,6 +120,7 @@ export async function openShared(
     profileAi: !!data.profileAi,
     draftAi: !!data.draftAi,
     axisAi:!!data.axisAi,
+    sketchAi:!!(data.sketchAi||data.draftAi),
     example:!!data.example,
     attempts: data.attempts ?? 0,
     profileError: !!data.manage && !data.profile,

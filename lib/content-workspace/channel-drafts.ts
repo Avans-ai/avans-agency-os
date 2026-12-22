@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LAYOUTS, MOTIFS, compositionProperties, layoutInstructions } from "../../app/v2/os/modules/sketch-layout";
 import { CONTENT_CHANNELS, CHANNEL_COPY_LIMIT, formatShape, isCompatible } from "../../app/v2/os/modules/content-channels";
 import { editorialAxes, type EditorialPlan } from "../../app/v2/os/modules/editorial-plan";
 import { activeGuide, records, type SharedDoc } from "./model";
@@ -20,11 +21,12 @@ type Request = z.infer<typeof draftRequest>;
 export const framesSchema = {
   type: "array",
   items: {
-    type: "object", additionalProperties: false, required: ["title", "text", "visual", "duration"],
-    properties: { title: {type:"string"}, text: {type:"string"}, visual: {type:"string"}, duration: {type:"string"} },
+    type: "object", additionalProperties: false, required: ["title", "text", "visual", "duration", "layout", "motif"],
+    properties: { ...compositionProperties, title: {type:"string"}, text: {type:"string"}, visual: {type:"string"}, duration: {type:"string"} },
   },
 };
 export const draftFrames = z.array(z.object({
+  layout:z.enum(LAYOUTS).optional(), motif:z.enum(MOTIFS).optional(),
   title: z.string().trim().min(1).max(120), text: z.string().trim().max(400),
   visual: z.string().trim().min(1).max(300), duration: z.string().trim().max(20),
 }).strict()).min(1).max(6);
@@ -44,6 +46,7 @@ const schema = {
 };
 
 export const frameInstructions = [
+  layoutInstructions,
   "En frames bocetá lo que va a ver la persona. Escribí en title el titular visible (máximo 70 caracteres), en text el apoyo breve (120) y en visual una indicación concreta de encuadre, sujeto y composición para Diseño (160).",
   "Post, publicación, pin, artículo o newsletter: un solo cuadro. Carrusel: tres o cuatro láminas con apertura, desarrollo y cierre. Historia: dos o tres pantallas. Video o reel: tres escenas con duración en segundos en duration. En todo otro formato duration es una cadena vacía.",
   "Hacé avanzar el relato. Evitá repetir el copy en los cuadros. No numeres ni rotules las placas o escenas.",

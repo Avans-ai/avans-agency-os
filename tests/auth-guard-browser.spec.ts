@@ -1300,3 +1300,101 @@ test("Ejes con Claude simulado · ficha y plan, edición, aprobación individual
     expect(calls).toBe(1);
   }finally{Object.assign(tables,old);}
 });
+
+test("Bocetos · regeneración simulada sobre la edición actual, deshacer, error recuperable y persistencia por canal",async({page,context},info)=>{
+  const {exampleState,exampleSlug,examplePiece}=await import("../lib/content-workspace/axis-example");
+  const {sketchRequest,sketchResult,sketchPrompt}=await import("../lib/content-workspace/sketch");
+  const {records,piecesKey}=await import("../lib/content-workspace/model");
+  const base=exampleState();
+  const seed=JSON.parse(JSON.stringify(base).replaceAll(exampleSlug,account.slug)) as typeof base;
+  const piece=records(seed.document,piecesKey)[0];
+  const old={...tables};
+  const api=REQUIRED+"/api/content-workspace/"+account.slug;
+  const scope={organization_id:account.organization_id,client_id:account.id,revision:1};
+  tables.client_discoveries=[{...scope,payload:{workspaceV1:{"knowledge:v1":seed.knowledge}}}];
+  tables.content_workspaces=[{...scope,document:seed.document}];
+  tables.knowledge_sources=[];
+  try{
+    await signIn(context,trialAdmin);
+    const data={channel:"Instagram",format:"Carrusel",revision:0,pieceId:piece.id,updatedAt:piece.updatedAt,guidelines:true,frames:[]};
+    for(const origin of [REQUIRED,"https://other.example"])
+      expect((await page.request.post(api+"/sketch",{headers:{origin},data})).status()).toBe(403);
+    const title="Antes de viajar en auto";
+    const body="Tres pasos para preparar tu próxima salida a la ruta.";
+    const visual="Auto de frente sobre una ruta al amanecer. Dejar aire sobre el camino para el título.\nMostrar el vehículo y el paisaje en dos mitades. Usar un encuadre abierto, sin tapar las señales y sin agregar marcas en la escena.";
+    let calls=0;
+    await page.route(api,async route=>{
+      if(route.request().method()!=="GET")return route.continue();
+      const response=await route.fetch();
+      await route.fulfill({response,json:{...await response.json(),sketchAi:true,attempts:3}});
+    });
+    await page.route(api+"/sketch",async route=>{
+      const input=sketchRequest.parse(route.request().postDataJSON());
+      expect(input.frames[0]).toMatchObject({title,text:body,visual,layout:"hero"});
+      expect(input.frames).toHaveLength(4);
+      const prompt=sketchPrompt(input,seed.document,account.slug);
+      expect(JSON.parse(prompt.user).cuadros[0].visual).toBe(visual);
+      expect(prompt.user).not.toContain("LinkedIn");
+      if(++calls===1)return route.fulfill({status:503,json:{message:"Servicio en pausa",remaining:2}});
+      const frames=sketchResult({frames:input.frames.map((f,i)=>({
+        index:i+1,layout:["poster","headline","badge","sequence"][i],motif:f.motif,
+      }))},input);
+      const meta={runId:"qa-"+calls,provider:"anthropic",model:"simulado",at:new Date().toISOString(),durationMs:10,loggedOnServer:true};
+      return route.fulfill({json:{result:{frames,notes:""},meta,remaining:3-calls}});
+    });
+    await page.setViewportSize({width:1750,height:1300});
+    await page.goto(REQUIRED+"/v2/clientes/"+account.slug+"/contenido?seccion=calendario&pieza="+examplePiece);
+    const open=page.getByRole("button",{name:"Editar boceto"});
+    await open.click();
+    const card=page.getByRole("region",{name:"Boceto preliminar"});
+    const tiles=card.getByRole("listitem");
+    await expect(tiles).toHaveCount(4);
+    const first=tiles.first();
+    const titleField=first.getByLabel("Título",{exact:true});
+    const textField=first.getByLabel("Texto",{exact:true});
+    const indication=first.getByLabel("Indicación visual");
+    const layout=first.getByRole("combobox");
+    const generate=card.getByRole("button",{name:"Regenerar boceto con IA"});
+    const noClipping=async()=>{
+      await expect.poll(()=>card.locator("textarea").evaluateAll(fields=>fields.filter(
+        f=>f.scrollHeight>f.clientHeight+1||f.scrollWidth>f.clientWidth+1
+      ).map(f=>f.getAttribute("aria-label")))).toEqual([]);
+    };
+    await titleField.fill(title);
+    await textField.fill(body);
+    await indication.fill(visual);
+    await expect(layout).toHaveValue("hero");
+    await expect(card.getByLabel("Canal",{exact:true})).toBeDisabled();
+    await noClipping();
+    await generate.click();
+    await expect(card.getByRole("alert")).toHaveText("Servicio en pausa");
+    await expect(indication).toHaveValue(visual);
+    await generate.click();
+    await expect(layout).toHaveValue("poster");
+    await card.getByRole("button",{name:"Deshacer propuesta"}).click();
+    await expect(layout).toHaveValue("hero");
+    await expect(titleField).toHaveValue(title);
+    await generate.click();
+    await expect(layout).toHaveValue("poster");
+    await expect(textField).toHaveValue(body);
+    await noClipping();
+    await card.screenshot({path:info.outputPath("boceto.png")});
+    await page.setViewportSize({width:390,height:844});
+    await noClipping();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await first.screenshot({path:info.outputPath("boceto-390.png")});
+    expect(calls).toBe(3);
+    const saving=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+    await card.getByRole("button",{name:"Guardar boceto"}).click();
+    expect((await saving).status()).toBe(200);
+    await page.reload();
+    await open.click();
+    await expect(layout).toHaveValue("poster");
+    await expect(indication).toHaveValue(visual);
+    await expect(titleField).toHaveValue(title);
+    await card.getByLabel("Canal",{exact:true}).selectOption("LinkedIn");
+    await expect(tiles).toHaveCount(1);
+    await expect(titleField).toHaveValue("Preparativos para viajes de trabajo en auto");
+    await noClipping();
+  }finally{Object.assign(tables,old);}
+});

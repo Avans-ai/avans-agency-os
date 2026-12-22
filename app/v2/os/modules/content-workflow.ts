@@ -1,3 +1,4 @@
+import { layoutNames, type Layout } from "./sketch-layout";
 import {wireframeFor} from "./content-wireframe";
 import type { ModuleRecord } from "./types";
 import { channelProblems, formatDimensions, isContentChannel, pieceChannels, pieceFormats } from "./content-channels";
@@ -388,9 +389,9 @@ export function linkedMaterials(values: Record<string, string>): LinkedMaterial[
 /** Resumen en texto del boceto guardado (para la preproducción y el pedido de diseño). */
 export function wireframeSummary(raw?: string) {
   try {
-    const parsed = JSON.parse(raw || "null") as { channel?: string; format?: string; frames?: { title?: string; text?: string; visual?: string }[] } | null;
+    const parsed = JSON.parse(raw || "null") as { channel?: string; format?: string; frames?: { title?: string; text?: string; visual?: string; layout?:Layout; duration?:string }[] } | null;
     if (!parsed || !Array.isArray(parsed.frames) || !parsed.frames.length) return "";
-    return [`${parsed.channel || ""} · ${parsed.format || ""}`.trim(), ...parsed.frames.map((frame, index) => `${index + 1}. ${[frame.title, frame.text, frame.visual ? `Visual: ${frame.visual}` : ""].filter(Boolean).join(" — ")}`)].join("\n");
+    return [`${parsed.channel || ""} · ${parsed.format || ""}`.trim(), ...parsed.frames.map((frame, index) => `${index + 1}. ${[frame.layout ? layoutNames[frame.layout] : "", frame.duration, frame.title, frame.text, frame.visual ? `Visual: ${frame.visual}` : ""].filter(Boolean).join(" — ")}`)].join("\n");
   } catch { return ""; }
 }
 

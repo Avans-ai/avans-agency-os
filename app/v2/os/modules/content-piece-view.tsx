@@ -20,6 +20,7 @@ import { HistoryTab, PreproductionTab, workflowRole } from "./content-detail";
 import { MaterialLinks } from "./content-materials";
 import { ContentPieceForm } from "./content-piece-form";
 import { ContentReview } from "./content-piece-review";
+import type {Wireframe} from "./content-wireframe";
 import { WireframeEditor } from "./content-piece-wireframe";
 import { AxisTag, ScheduleTag, StagePill, useContentThumbs } from "./content-ui";
 import { CONTENT_STAGES, STAGE_ROLE_LABEL, contentComments, contentState, contentTransitions, contentVersionLabel, currentDesignVersion, getContentActions, isDesignReview, preproductionChecklist, safeContentUrl, stageIdForState, stageIndex, stageOwnersOf, type ContentAction, type ContentState } from "./content-workflow";
@@ -77,6 +78,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const copyDirty = canEdit && dirty;
   const conflicts = dirty && pending?.base !== savedKey;
   const [sketchDirty,setSketchDirty]=useState(false);
+  const [sketch,setSketch]=useState<Wireframe|null>(null);
   const wirePanel = useRef<HTMLDetailsElement>(null);
   const issues = useRef<HTMLDivElement>(null);
   const aiPanel = useRef<HTMLDetailsElement>(null);
@@ -227,7 +229,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
         <section className={`${o.card} ${e.composer}`} aria-label="Vista previa">
           {v.borradorIA&&canEdit&&<div className={o.draftLabel}><Sparkles size={16} aria-hidden/>Borrador de Claude<span>Revisá el copy y el boceto de cada canal.</span></div>}
           <div className={e.layout}>
-            <ContentMedia client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
+            <ContentMedia sketch={sketch} client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
               thumb={active === v.canal && formats[active] === saved.formats[active] ? thumb : null}
               canUpload={canUpload && saved.channels.includes(active) && saved.formats[active] === formats[active]}
               onEditWireframe={canWireframe ? () => showPanel(wirePanel.current) : undefined} />
@@ -302,7 +304,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
             </div>}
             <details ref={wirePanel} data-tool="wireframe">
               <summary><PanelsTopLeft size={16} /> Estructura del boceto<ChevronDown size={15} /></summary>
-              <WireframeEditor key={`${record.id}-${v.wireframe?.length || 0}`} record={record} channels={saved.channels} formats={saved.formats} preferred={active} onDirty={setSketchDirty} editable={canWireframe && !auditing} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
+              <WireframeEditor key={record.id} onPreview={setSketch} onChannel={setTab} copyDirty={copyDirty} record={record} channels={saved.channels} formats={saved.formats} preferred={active} onDirty={setSketchDirty} editable={canWireframe && !auditing} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
                 if (copyDirty) { notify("Guardá primero los cambios de la publicación.", "error"); return null; }
                 return operations.saveWireframe(record, wireframe, entry);
               }} onLog={(entry) => operations.logAiRun(record, entry)} />
