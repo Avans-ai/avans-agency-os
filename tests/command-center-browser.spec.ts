@@ -4,9 +4,11 @@ test("Inicio de Operaciones muestra tareas, alertas y clientes; no muestra respo
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/v2");
 
-  const tasks = page.locator('section[aria-labelledby="home-tasks-title"]');
-  const alerts = page.locator("#atencion");
-  const clients = page.locator('section[aria-labelledby="assigned-clients-title"]');
+  // Medir las tarjetas montadas y excluir el fragmento oculto que Next envía durante la carga.
+  const main = page.locator("main#contenido");
+  const tasks = main.locator('section[aria-labelledby="home-tasks-title"]');
+  const alerts = main.locator("#atencion");
+  const clients = main.locator('section[aria-labelledby="assigned-clients-title"]');
 
   await expect(tasks.getByRole("heading", { name: "Tareas pendientes" })).toBeVisible();
   await expect(alerts.getByRole("heading", { name: "Requiere atención" })).toBeVisible();
@@ -18,7 +20,7 @@ test("Inicio de Operaciones muestra tareas, alertas y clientes; no muestra respo
     tasks.boundingBox(),
     alerts.boundingBox(),
     clients.boundingBox(),
-    page.locator("[class*=\"homeGrid\"]").first().boundingBox(),
+    main.locator("[class*=\"homeGrid\"]").first().boundingBox(),
   ]);
   expect(taskBox && alertBox && clientBox && gridBox).toBeTruthy();
   expect(Math.abs(taskBox!.y - alertBox!.y)).toBeLessThan(2);

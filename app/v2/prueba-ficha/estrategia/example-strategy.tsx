@@ -61,6 +61,7 @@ export function ExampleStrategy({
       className={s.stack}
       style={{
         padding: "clamp(12px, 3vw, 42px)",
+        paddingInlineEnd: "var(--os-idea-gutter, clamp(12px, 3vw, 42px))",
         maxWidth: 1280,
         margin: "0 auto",
       }}

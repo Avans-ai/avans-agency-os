@@ -147,7 +147,7 @@
 
 /* En escritorio la lamparita queda en el margen, fuera del área de trabajo. */
 @media (min-width:768px){
-  .shell:has([data-quick-idea]){--os-idea-gutter:66px}
+  .shell{--os-idea-gutter:66px}
 }
 
 /* ───────── Primitives ───────── */

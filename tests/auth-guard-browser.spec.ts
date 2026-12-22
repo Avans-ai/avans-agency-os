@@ -902,7 +902,16 @@ test("Clientes · acceso único a servicios y espacio interior en el alta y la b
   await expect(nav.getByRole("button",{name:"+ Agregar módulo",exact:true})).toBeVisible();
   await expect(nav.getByRole("link",{name:/Contenidos/})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Servicios contratados"})).toHaveCount(0);
-  await expect(page.locator("[data-quick-idea]")).toHaveCount(1);
+  const lamp=page.locator("[data-quick-idea]");
+  await expect(lamp).toHaveCount(1);
+  await page.setViewportSize({width:1440,height:950});
+  const planning=page.getByRole("link",{name:"Planificación",exact:true});
+  await expect(planning).toBeVisible();
+  expect((await planning.evaluate(el=>el.getBoundingClientRect().right))).toBeLessThan((await lamp.boundingBox())!.x);
+  await page.setViewportSize({width:320,height:800});
+  await page.goto(clients+"/"+account.slug+"?view=benchmark");
+  await expect(page.getByRole("button",{name:/Ejecutar escaneo/})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.goto(clients+"?q=nombre-inexistente");
   const create=page.getByRole("region",{name:"Nuevo cliente"});
   await expect(create.getByRole("button",{name:"Crear cliente"})).toBeVisible();
