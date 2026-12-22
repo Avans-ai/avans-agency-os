@@ -368,31 +368,43 @@ test("shared clients · márgenes, estrategia en columnas y resumen del plan en 
   await expect(link).toBeVisible();
   for(const width of [1440,390]){
     await dimensions(width);
+    await page.screenshot({path:info.outputPath("inicio-"+width+".png"),fullPage:true});
     for (const node of [link,page.getByText("Todavía no hay piezas cargadas.",{exact:true}),page.getByText(/Completá el cuestionario o importá material/),page.getByRole("link",{name:"Discovery del negocio",exact:true})]){
       const inset=await node.evaluate(el=>{
         const box=el.closest("section")!.getBoundingClientRect();
-        const pos=el.getBoundingClientRect();
+        // Un párrafo con padding ocupa toda la tarjeta. Medimos su texto visible,
+        // y en un enlace medimos el área que se puede pulsar.
+        const range=document.createRange();
+        range.selectNodeContents(el);
+        const pos=el.tagName==="P"?range.getBoundingClientRect():el.getBoundingClientRect();
         return Math.min(pos.x-box.x,box.right-pos.right,box.bottom-pos.bottom);
       });
-      expect(inset).toBeGreaterThanOrEqual(12);
+      expect(inset,width+" px · "+await node.innerText()).toBeGreaterThanOrEqual(12);
     }
-    await page.screenshot({path:info.outputPath("inicio-"+width+".png"),fullPage:true});
   }
   await link.click();
   await expect(page.getByRole("link",{name:"Editar en el plan de marketing"})).toBeVisible();
   await expect(page.getByRole("region",{name:"Resumen editorial"})).toBeVisible();
-  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator("#editorial-overview").getByRole("textbox")).toHaveCount(0);
   await page.getByRole("link",{name:"Editar en el plan de marketing"}).click();
   await expect(page).toHaveURL(/view=plan.*tab=estrategia#plan-contenidos/);
   const strategy=page.locator("#plan-lineamientos-generales");
   const progress=strategy.getByRole("group",{name:"Avance de la estrategia"});
   await expect(progress).toContainText("0 de 6 áreas validadas");
   await expect(progress.getByRole("link")).toHaveCount(6);
+  const contentTitle=page.locator("#plan-contenidos-title");
+  await expect.poll(()=>contentTitle.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.top>=120 && rect.bottom<window.innerHeight-72;
+  })).toBe(true);
+  await expect(page.getByText("Sincronizado",{exact:false}).first()).not.toBeInViewport();
+  await page.screenshot({path:info.outputPath("salto-plan-390.png")});
   await expect(strategy.getByText("Sin decisiones cargadas.")).toHaveCount(0);
   for(const width of [1440,900,390]){
     await dimensions(width);
     const cols=await strategy.locator("section[data-topic]").evaluateAll(elements=>new Set(elements.map(el=>Math.round(el.getBoundingClientRect().left))).size);
     if(width===1440)expect(cols).toBe(3);
+    if(width===900)expect(cols).toBe(2);
     if(width===390)expect(cols).toBe(1);
     await strategy.screenshot({path:info.outputPath("estrategia-"+width+".png")});
     await page.locator("#plan-contenidos").screenshot({path:info.outputPath("pautas-"+width+".png")});

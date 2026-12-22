@@ -134,6 +134,10 @@ export function useContentGuidelinesDoc(client: OsClient) {
   }
 
   return {
+    // El plan toma el público de los ejes si no se validó en Posicionamiento.
+    audienceFromAxes: Boolean(derived.plan.values.audience) && !(k.plan.modules.estrategia ?? []).some(item =>
+      item.section === "positioning" && item.status === "Validado" && (!sharedOpen() || !item.demo)
+      && typeof item.values.audience === "string" && item.values.audience.trim()),
     hydrated, plan:derived.plan, reviewRevision:editorialRevision(safeDoc.revision,derived.plan), doc: safeDoc, values, effective: derived.effective, assignments: derived.assignments, audit: derived.audit, glossary: derived.glossary, planRules: derived.rules,
     ownerValues: () => stageOwnerValues(derived.assignments),
     learnings: learnings || [], approved: approvedLearnings(learnings || []),

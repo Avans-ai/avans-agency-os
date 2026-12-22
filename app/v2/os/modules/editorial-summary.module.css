@@ -36,5 +36,12 @@
 .team dd{margin:0;font-weight:600}
 .focus{background:none;border:0;cursor:pointer;align-self:flex-start;color:var(--av-text);margin-top:auto;padding:8px 0 2px;font-weight:620;font-size:14px}
 .focus:is(:focus-visible,:hover){text-decoration:underline;text-underline-offset:4px}
+.overview article:last-child:nth-child(odd){grid-column:1/-1}
+.overview .lead,.overview .voice,.overview .field p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+@container (width >= 1000px){
+  .overview:has(>article:nth-child(odd):last-child:not(:only-child)){grid-template-columns:repeat(6,minmax(0,1fr))}
+  .overview:has(>article:nth-child(odd):last-child:not(:only-child))>article{grid-column:span 2}
+  .overview:has(>article:nth-child(5):last-child)>article:nth-child(n+4){grid-column:span 3}
+}
 @container(width < 660px){.grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 @media(max-width:600px){.blank{flex-direction:column;gap:14px}.head>a{min-height:44px}}

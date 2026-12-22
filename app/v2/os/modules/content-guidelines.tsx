@@ -151,12 +151,13 @@ function SectionForm({ section, guidelines }: { section: GuidelineSectionId; gui
     <div className={o.guideFields}>{def.fields.map((field) => {
       const effective = guidelines.effective[field.key];
       const inherited=!!guidelines.plan.values[field.key];
+      const source=field.key==="audience" && guidelines.audienceFromAxes ? "contenidos-contentAxes" : sectionSource[field.key];
       const fallback = !values[field.key].trim() && effective?.origin && effective.origin !== "lineamientos" ? effective : null;
       return <div key={field.key} className={o.guideField}>
         <label htmlFor={`guide-${field.key}`}>{field.label}</label>
         {editable && !inherited ? <textarea id={`guide-${field.key}`} className={s.input} rows={field.list ? 4 : 3} maxLength={4000} value={values[field.key]} placeholder={fallback ? fallback.value : undefined} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /> : <p className={o.copyRead}>{effective?.value || "Sin definir"}</p>}
         {editable && !inherited && field.hint ? <small className={o.hint}>{field.key==="pillars"?"Un pilar por línea. Si hay ejes validados, se usan automáticamente.":field.hint}</small> : null}
-        {inherited ? <small className={o.origin}>{editable?<a className={s.link} href={"#decision-"+sectionSource[field.key]}>Editar decisión del plan</a>:"Plan de marketing · Validado"}</small> : fallback ? <small className={o.origin} data-origin={fallback.origin || ""}>Vigente desde {ORIGIN_LABEL[fallback.origin!]}{editable ? <> · <button type="button" className={c.linkButton} onClick={() => setValues({ ...values, [field.key]: fallback.value })}>Copiar para editar</button></> : null}</small> : effective?.origin === "lineamientos" ? <small className={o.origin} data-origin="lineamientos">Plan de marketing · Pautas del equipo</small> : null}
+        {inherited ? <small className={o.origin}>{editable?<a className={s.link} href={"#decision-"+source}>Editar decisión del plan</a>:"Plan de marketing · Validado"}</small> : fallback ? <small className={o.origin} data-origin={fallback.origin || ""}>Vigente desde {ORIGIN_LABEL[fallback.origin!]}{editable ? <> · <button type="button" className={c.linkButton} onClick={() => setValues({ ...values, [field.key]: fallback.value })}>Copiar para editar</button></> : null}</small> : effective?.origin === "lineamientos" ? <small className={o.origin} data-origin="lineamientos">Plan de marketing · Pautas del equipo</small> : null}
       </div>;
     })}</div>
   </form>;
@@ -166,7 +167,7 @@ function AxesManager({ client, editable }: { client: OsClient; editable: boolean
   const { data } = useModuleRecords(client.slug, "contenidos", ["ejes", "piezas", "planes", "ideas"]);
   const [open, setOpen] = useState<ModuleRecord | "new" | null>(null);
   const axes = (data.ejes || []).filter((item) => item.client === client.slug);
-  if(!editable&&!axes.some(axis=>axis.values.estado!=="Pausado"))return <p className={e.note}>No hay ejes adicionales activos.</p>;
+  if(!editable&&!axes.some(axis=>axis.values.estado!=="Pausado"))return null;
   return <section className={o.card} aria-labelledby="guide-axes">
     <header className={o.cardHead}><div><h3 id="guide-axes">Ejes adicionales</h3><p className={o.muted}>Para temas puntuales, como una campaña o una fecha especial.</p></div>{editable ? <button type="button" className={buttonClass("secondary", true)} onClick={() => setOpen("new")}>Nuevo eje temático</button> : null}</header>
     {axes.length ? <ul className={o.stageTable}>{axes.filter(axis=>editable||axis.values.estado!=="Pausado").map((axis) => <li key={axis.id} className={o.stageRow}>

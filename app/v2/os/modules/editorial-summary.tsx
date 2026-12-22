@@ -49,18 +49,19 @@ export function EditorialSummary({guidelines:g,slug,go,canEdit}:BriefProps&{go:(
     </section>;
   }
   return <section className={e.brief} aria-label="Resumen editorial">
-    <div className={e.grid}>
+    <div className={e.grid+" "+e.overview}>
       {(goals.length>0||v.audience||axes.length>0) && <article className={e.feature}>
         <h3><Compass size={19} aria-hidden/>Objetivo y público</h3>
         {goals.length>0 && <div className={e.lead}>{goals[0]}</div>}
         {goals.length>1 && <Points values={goals.slice(1,3)}/>}
         {v.audience && <div className={e.field}><strong><Users size={15} aria-hidden/> Público objetivo</strong><p>{v.audience}</p></div>}
-        {axes.length>0 && <div className={e.field}><strong><Shapes size={15} aria-hidden/> Ejes de contenido</strong><Terms values={axes}/></div>}
+        {axes.length>0 && <div className={e.field}><strong><Shapes size={15} aria-hidden/> Ejes de contenido</strong><Terms values={axes.slice(0,5)}/>{axes.length>5 && <small>Y {axes.length-5} más en Estrategia</small>}</div>}
         {action(canEdit?"Editar estrategia":"Ver estrategia","estrategia")}
       </article>}
       {(voice.length>0||approved.length>0||excluded.length>0||v.glossary) && <article>
         <h3><MessageSquareText size={19} aria-hidden/>Voz de la marca</h3>
         {voice.length>0 && <p className={e.voice}>{voice.join(" · ")}</p>}
+        {v.glossary && !voice.length && !approved.length && !excluded.length && <Points values={unique([v.glossary]).slice(0,3)}/>}
         {approved.length>0 && <div className={e.field}><strong><CheckCircle2 size={16} aria-hidden/> Usamos</strong><Points values={approved.slice(0,3)}/></div>}
         {excluded.length>0 && <div className={e.field} data-tone="avoid"><strong><XCircle size={16} aria-hidden/> Evitamos</strong><Points values={excluded.slice(0,3)}/></div>}
         {action(canEdit?"Editar identidad verbal":"Ver todas las reglas","verbal")}

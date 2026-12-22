@@ -175,6 +175,9 @@ test("El resumen publicado y el plan usan la misma guía y la edición conserva 
   for(const width of [1440,390]){
     await page.setViewportSize({width,height:900});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const cards = summary.getByRole("article");
+    await expect(cards).toHaveCount(3);
+    expect(await cards.evaluateAll(nodes=>new Set(nodes.map(el=>el.getBoundingClientRect().left)).size)).toBe(width===1440?3:1);
     await page.locator("#editorial-overview").screenshot({path:info.outputPath("resumen-"+width+".png")});
   }
   await summary.getByRole("button",{name:"Ver todas las reglas"}).click();

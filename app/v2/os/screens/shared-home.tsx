@@ -101,7 +101,7 @@ export function SharedHome({ client }: { client: OsClient }) {
                     .join(" · ") || "Ver módulo"}
                 </span>
               </span>
-              <span aria-hidden="true">↗</span>
+              <ArrowUpRight size={17} aria-hidden="true" />
             </Link>
           ))}
         </section>
