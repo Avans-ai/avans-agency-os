@@ -1,4 +1,5 @@
 "use client";
+import { axisExample } from "../shared-cache";
 
 
 /* «Lineamientos de Contenidos»: configuración permanente de cada cliente, editable por pestañas.
@@ -120,7 +121,7 @@ function EditorialChapter({client,inPlan,decisions}:{client:OsClient;inPlan:bool
     {inPlan && decisions?.[tab]}
     {!inPlan && tab==="estrategia" && guidelines.plan.axes.length>0 && <section className={o.card}><h3>Ejes del plan de marketing</h3><ul className={o.plainList}>{guidelines.plan.axes.map(axis=><li key={axis.id}><strong>{axis.name}</strong><p>{axis.description}</p><small>{[axis.audience,axis.formats].filter(Boolean).join(" · ")}</small></li>)}</ul></section>}
     {!inPlan && tab==="verbal" && guidelines.plan.rules.some(r=>r.type==="Nunca") && <section className={o.card}><h3>Qué evitar según el plan</h3><ul className={o.plainList}>{guidelines.plan.rules.filter(r=>r.type==="Nunca").map(r=><li key={r.id}>{r.rule}{r.examples&&<p>{r.examples}</p>}</li>)}</ul></section>}
-    {tab === "estrategia" ? <AxesManager client={client} editable={guidelines.canEditValues} /> : null}
+    {tab === "estrategia" && !axisExample(client.slug) ? <AxesManager client={client} editable={guidelines.canEditValues} /> : null}
     {tab === "verbal" ? <FichaGlossary client={client} /> : null}
     {tab === "operacion" ? <StagesForm key={`stages-${guidelines.doc.revision}-${guidelines.hydrated}`} client={client} guidelines={guidelines} /> : null}
     {tab === "aprendizajes" && (inPlan ? <LearningsPanel guidelines={guidelines} /> :

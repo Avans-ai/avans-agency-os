@@ -8,7 +8,7 @@ import e from "./content-composer.module.css";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { OsClient } from "../os-data";
-import { sharedOpen } from "../shared-cache";
+import { sharedOpen,axisExample } from "../shared-cache";
 import { useOsStore } from "../os-store";
 import { previewActor } from "../preview-roles";
 import { useUnsavedChanges } from "../navigation/back";
@@ -373,7 +373,7 @@ function ValidationTimeline({ confirming,client, record, editable, guidelines, b
   const owners = stageOwnersOf(record.values);
   const transitions = contentTransitions(record);
   const comments = contentComments(record).filter((entry) => !transitions.some((item) => item.at === entry.at && item.actor === entry.actor));
-  const actions = editable ? getContentActions(record, workflowRole(role)) : [];
+  const actions = editable ? getContentActions(record, workflowRole(role)).filter(a=>!axisExample(record.client)||a.id==="submit") : [];
   const [comment, setComment] = useState("");
   const [visibility, setVisibility] = useState<"internal" | "client">("internal");
   const [designUrl, setDesignUrl] = useState(record.values.archivoDiseno || "");

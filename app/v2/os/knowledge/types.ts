@@ -147,6 +147,7 @@ export type ReviewNotice = {
   resolvedBy?: string;
 };
 export type KnowledgeItem = {
+  axisRefs?: import("./axis-sources").AxisRef[];
   id: string;
   section: string;
   values: Record<string, KnowledgeValue>;

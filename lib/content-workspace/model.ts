@@ -269,6 +269,9 @@ export function changeDocument(
     if (key !== piecesKey) continue;
     const old = new Map(existing.map((r) => [r.id, r]));
     for (const x of existing) if (!map.has(x.id)) throw Error("DELETION");
+    const activeAxes = new Set(editorialAxes(profile?.plan, slug, records(next, "module:contenidos:ejes"))
+      .filter(a => a.values.estado !== "Pausado" && a.values.estado !== "En revisión")
+      .map(a => a.id));
     for (const item of items) {
       const earlier = old.get(item.id);
       if (
@@ -285,6 +288,9 @@ export function changeDocument(
           ].some((k) => earlier.values[k] !== item.values[k]))
       )
         throw Error("FORBIDDEN");
+      const submitting = earlier && contentState(earlier) === "Borrador" && contentState(item) === "Revisión interna de producción";
+      if (profile?.plan && item.values.eje && (earlier?.values.eje !== item.values.eje || submitting)
+        && !activeAxes.has(item.values.eje)) throw Error("AXIS");
       if (earlier) validTransition(earlier, item, role, actor, next, profile);
       else if (
         contentState(item) !== "Borrador" ||

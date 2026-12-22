@@ -13,6 +13,8 @@ type Data = {
   contentActive?:boolean;
   profileAi?: boolean;
   draftAi?: boolean;
+  axisAi?: boolean;
+  example?:boolean;
   attempts?: number;
   manage?: boolean;
   profile?: { revision: number; document: Record<string, unknown> } | null;
@@ -27,6 +29,8 @@ type Cache = {
   profileError: boolean;
   profileAi: boolean;
   draftAi: boolean;
+  axisAi: boolean;
+  example:boolean;
   attempts: number;
   revision: number;
   entries: Map<string, string>;
@@ -52,6 +56,8 @@ export function updateSharedAttempts(slug:string,remaining:number){
   if(current?.slug===slug&&Number.isSafeInteger(remaining)&&remaining>=0)
     current.attempts=Math.min(current.attempts,remaining);
 }
+export const sharedAxisAi=(slug:string)=>current?.slug===slug&&current.axisAi;
+export const axisExample=(slug:string)=>current?.slug===slug&&current.example;
 export const sharedDraftAi = (slug:string) => current?.slug===slug && current.draftAi;
 export const sharedProfileAi = () => current?.profileAi === true;
 export const profileUnavailable = () => current?.profileError === true;
@@ -110,6 +116,8 @@ export async function openShared(
     manage: !!data.manage && !!data.profile,
     profileAi: !!data.profileAi,
     draftAi: !!data.draftAi,
+    axisAi:!!data.axisAi,
+    example:!!data.example,
     attempts: data.attempts ?? 0,
     profileError: !!data.manage && !data.profile,
     profileRevision: data.profile?.revision ?? 0,

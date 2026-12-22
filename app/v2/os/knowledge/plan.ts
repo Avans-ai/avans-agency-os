@@ -1,3 +1,4 @@
+import { axisValidation } from "./axis-sources";
 import { GENERAL_PLAN_ORDER, GENERAL_PLAN_SERVICE, planBlueprints, visibleFields, type Blueprint } from "./blueprints";
 import { itemMissing, validateItem } from "./benchmark";
 import type { ServiceId } from "../os-data";
@@ -101,7 +102,8 @@ export function validatePlanItem(
     }
   }
   if (item.status === "Validado") {
-    if (!item.discoveryRefs.length && !item.findingIds.length)
+    if (service==="contenidos" && item.section==="contentAxes" && item.axisRefs) errors.push(...axisValidation(k,item));
+    else if (!item.discoveryRefs.length && !item.findingIds.length)
       errors.push(
         "Vinculá un hallazgo del Discovery o una conclusión del Benchmark",
       );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { inAxisPreview } from "../../lib/content-workspace/axis-preview";
 import type { AuthContext } from "../../lib/auth/authorize";
 import { accountOverview } from "../../lib/content-workspace/overview";
 import { V2Chrome } from "./components/v2-chrome";
@@ -129,6 +130,9 @@ export async function SharedList({
               Probar ficha con Claude
             </Link>
             <Link className={buttonClass("primary", true)} href="/v2/prueba-ficha/estrategia">Probar estrategia con Taller Nube</Link>
+            {inAxisPreview() && accounts?.some(a=>a.name.trim().toLowerCase()==="aca") && (
+              <Link className={buttonClass("secondary",true)} href="/v2/clientes/aca-prueba-ejes?view=plan#plan-contenidos">Probar ejes de ACA</Link>
+            )}
           </div>
         )}
         {!accounts ? (
