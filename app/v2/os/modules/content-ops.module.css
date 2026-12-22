@@ -153,7 +153,7 @@
 .guideTabs a, .guideTabs button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: var(--av-radius-pill); border: 1px solid var(--av-border); background: var(--av-bg-raised); color: var(--av-text); text-decoration: none; font: inherit; cursor: pointer; }
 .guideTabs [aria-current="page"], .guideTabs [aria-pressed="true"] { background: var(--av-bg-inverse); color: var(--av-text-on-dark); border-color: var(--av-bg-inverse); }
 .guideTabs em { font-style: normal; font-size: 12px; background: var(--av-coral-300); color: var(--av-cocoa); border-radius: var(--av-radius-pill); padding: 1px 7px; }
-.guideFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--av-space-3); }
+.guideFields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .guideField { display: grid; gap: 6px; align-content: start; }
 .guideField label { font-weight: 600; font-size: 15px; }
 .guideField textarea { min-height: 96px; resize: vertical; }
@@ -185,3 +185,16 @@
 .frameCanvas textarea{display:block;resize:vertical;min-width:0;width:100%;max-height:152px;padding:6px;border:1px solid transparent;color:#24262a;font:inherit;line-height:1.35;font-size:13px;background:#ffffff80;border-radius:6px;text-align:center}
 .frameCanvas textarea:first-of-type{font-size:15px;font-weight:650}
 .frameCanvas textarea:is(:hover,:focus){background:#fff;border-color:#cd6947}
+
+.guidelines { min-width:0; grid-template-columns:minmax(0,1fr) }
+.guidelines .card { min-width:0; overflow-wrap:anywhere; border:1px solid var(--av-border); padding:clamp(16px,2vw,24px) }
+.guidelines .cardHead {align-items:center;gap:16px}
+.guideField {min-width:0;align-content:start}
+.guideField textarea {line-height:1.5;width:100%;min-width:0;min-height:78px;max-width:100%}
+.guideField .copyRead {margin:0}
+.guideField:only-child{grid-column:1/-1}
+.guidelines .stageTable{list-style:none;padding:0;margin:0}
+.guidelines .stageRow:last-child{border:0}
+.guidelines .stageRow :is(select,input,label){min-width:0;max-width:100%}
+.guidelines .stageRow:is(:only-child,:last-child){padding-bottom:0}
+@media(max-width:830px){.guideFields{grid-template-columns:minmax(0,1fr);gap:18px}.guidelines .stageRow{grid-template-columns:minmax(0,1fr)}}

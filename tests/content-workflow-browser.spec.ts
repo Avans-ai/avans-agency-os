@@ -122,17 +122,17 @@ test("idea conversion preserves source and prevents a second conversion; daily d
   await page.getByRole("button", { name: "Nueva idea", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Nueva idea", exact: true });
   await modal.getByLabel("Idea", { exact: false }).first().fill("QA Idea del benchmark");
-  await modal.getByLabel("Origen", { exact: true }).selectOption("Benchmark");
-  await modal.getByLabel("Por qué resulta interesante").fill("Claridad del formato para explicar un proceso propio");
-  await modal.getByLabel("URL de referencia").fill("https://example.com/referencia");
-  await modal.getByLabel("Estado", { exact: false }).selectOption("Nueva");
-  await modal.getByRole("button", { name: "Guardar en este navegador" }).click();
+  await expect(modal.getByRole("combobox")).toHaveCount(0);
+  await modal.getByRole("button", {name:"Guardar idea",exact:true}).click();
+  await expect(modal).toHaveCount(0);
+  await page.reload();
   const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "QA Idea del benchmark", exact: true }) });
   await card.getByRole("button", { name: "Planificar contenido" }).click();
   const conversion = page.getByRole("dialog", { name: "Planificar idea como contenido" });
   // El alta simplificada trae el título y la referencia de la idea; faltan canal y formato.
   await expect(conversion.getByLabel("Título *")).toHaveValue("QA Idea del benchmark");
-  await expect(conversion.getByLabel("URL de referencia")).toHaveValue("https://example.com/referencia");
+  await expect(conversion.getByLabel("URL de referencia")).toHaveValue("");
+  await conversion.getByLabel("URL de referencia").fill("https://example.com/referencia");
   await conversion.getByRole("checkbox", { name: "Instagram" }).check();
   await conversion.locator("#piece-format-Instagram").selectOption("Reel");
   await conversion.getByRole("button", { name: "Crear contenido" }).click();
@@ -140,7 +140,7 @@ test("idea conversion preserves source and prevents a second conversion; daily d
   await expect(card.getByRole("link", { name: "Abrir contenido" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Planificar contenido" })).toHaveCount(0);
   const record = (await contentData(page)).find((item: { values: { titulo: string } }) => item.values.titulo === "QA Idea del benchmark");
-  expect(record.values).toMatchObject({ origen: "Benchmark", referencia: "https://example.com/referencia", estado: "Borrador", canal: "Instagram", formato: "Reel" });
+  expect(record.values).toMatchObject({ origen: "Equipo", referencia: "https://example.com/referencia", estado: "Borrador", canal: "Instagram", formato: "Reel" });
   expect(record.values.ideaId).toBeTruthy();
   await page.goto("/v2/clientes/epsa/contenido?vista=mes&fecha=2026-11-01");
   await page.getByRole("button", { name: "Crear contenido el 2026-11-27", exact: true }).click();

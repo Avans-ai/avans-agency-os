@@ -5,7 +5,7 @@ import {serviceLabel} from "../os-data";
 import {useOsStore} from "../os-store";
 import { useState, type ReactNode } from "react";
 import type { OsClient, ServiceId } from "../os-data";
-import { buttonClass, ContextHelp } from "../ui";
+import { ContextHelp } from "../ui";
 import { useKnowledge } from "./use-knowledge";
 import { GENERAL_PLAN_SERVICE, planBlueprints, type Blueprint } from "./blueprints";
 import { newItem } from "./benchmark";
@@ -14,7 +14,6 @@ import {
   planCoverage,
   validatePlanItem,
   allocationErrors,
-  sitemapTree,
 } from "./plan";
 import { discoveryAndFindingsToPlan } from "./proposals";
 import { savePlanItem, deletePlanItem } from "./mutations";
@@ -22,15 +21,14 @@ import type { KnowledgeItem } from "./types";
 import {
   History,
   ItemEditor,
-  ItemDetails,
   LocalNotice,
   ReviewBanner,
 } from "./shared-ui";
 import m from "./knowledge.module.css";
+import {PlanCards, StrategyProgress} from "./plan-cards";
 import {
   DocumentSection,
   DocumentShell,
-  SectionStateBadge,
   type SectionState,
 } from "./document-shell";
 export function PlanView({
@@ -66,11 +64,6 @@ export function PlanView({
           "No se pudo guardar. Revisá el aviso; el formulario conserva tus cambios.",
         ];
   }
-  function blockState(module: (typeof modules)[number], blockId: string): SectionState {
-    const c = planCoverage(module.items, module.service).find((x) => x.id === blockId);
-    if (!c || !c.loaded) return "empty";
-    return c.complete ? "validated" : "pending-validation";
-  }
   function moduleState(module: (typeof modules)[number]): SectionState | undefined {
     if (module.templatePending) return undefined;
     if (module.needsReview.length) return "review";
@@ -79,62 +72,13 @@ export function PlanView({
     if (coverage.every((c) => c.complete)) return "validated";
     return coverage.some((c) => !c.loaded) ? "missing" : "pending-validation";
   }
-  function decisions(module: (typeof modules)[number], bp: Blueprint) {
-    const rows = module.items.filter((i) => i.section === bp.id);
-    return rows.length ? (
-      rows.map((item) => (
-        <article className={m.card} key={item.id}>
-          <span className={m.badge}>
-            {item.status}
-            {item.demo ? " · DEMO" : ""}
-          </span>
-          <ItemDetails item={item} bp={bp} k={k} />
-          <p className={m.small}>
-            Fundamentos:{" "}
-            {item.discoveryRefs
-              .map(
-                (id) =>
-                  inputs.discovery.find((d) => d.record.id === id)?.record.id ||
-                  id,
-              )
-              .join(" · ") || "Discovery pendiente"}{" "}
-            ·{" "}
-            {item.findingIds
-              .map((id) =>
-                String(
-                  k.benchmark.findings.find((f) => f.id === id)?.values
-                    .statement || id,
-                ),
-              )
-              .join(" · ") || "Benchmark pendiente"}
-          </p>
-          {editable ? (
-            <div className={m.actions}>
-              <button
-                className={buttonClass("secondary", true)}
-                onClick={() =>
-                  setEditor({ item, bp, service: module.service, revision: k.revision })
-                }
-              >
-                Editar
-              </button>
-              <button
-                className={buttonClass("ghost", true)}
-                onClick={() =>
-                  mutate((s, c) => deletePlanItem(s, item, module.service, c))
-                }
-              >
-                Quitar
-              </button>
-            </div>
-          ) : null}
-        </article>
-      ))
-    ) : (
-      <p className={m.empty}>
-        Sin decisiones cargadas.
-      </p>
-    );
+  function cards(module:(typeof modules)[number], sections?:string[]){
+    return <PlanCards chapter={module} k={k} sections={sections}
+      onEdit={editable?(bp,item)=>setEditor({
+        item:item??newItem(bp.id,context()),bp,service:module.service,revision:k.revision,
+      }):undefined}
+      onRemove={editable?item=>mutate((state,ctx)=>deletePlanItem(state,item,module.service,ctx)):undefined}
+    />;
   }
   const generalItems = k.plan.modules[GENERAL_PLAN_SERVICE] ?? [];
   const generalBlocks = planBlueprints.filter((blueprint) => blueprint.service === GENERAL_PLAN_SERVICE);
@@ -177,12 +121,11 @@ export function PlanView({
               key={module.service}
               id={module.general?"plan-lineamientos-generales":"plan-"+module.service}
               number={module.general?"Estrategia de la empresa":"Servicio contratado"}
-              title={module.general?"Estrategia general de la cuenta":serviceLabel(module.service)}
-              hint={module.general?"Posicionamiento, storytelling, objetivos y ecosistema digital. Es la referencia común que orienta a todos los servicios.":"Decisiones y lineamientos específicos del servicio."}
-              state={moduleState(module)}
+              title={module.general?"Estrategia general de la cuenta":module.service==="contenidos"?"Lineamientos de Contenidos":serviceLabel(module.service)}
+              actions={module.general?<StrategyProgress chapter={module}/>:undefined}
+              state={module.general||module.service==="contenidos"?undefined:moduleState(module)}
             >
               <ReviewBanner client={client} type="marketing-plan" id={module.service} />
-              {module.service==="contenidos" && <PlanEditorialSettings client={client}/>}
               {module.templatePending ? (
                 <section className={m.block}>
                   <p>Plantilla estratégica pendiente de definición</p>
@@ -203,51 +146,13 @@ export function PlanView({
                       distribuciones completas.
                     </div>
                   ) : null}
-                  {module.blueprints.map((bp) => (
-                    <div className={m.block} key={bp.id} id={"decision-"+module.service+"-"+bp.id} style={{scrollMarginTop:100}}>
-                      <div className={m.blockHead}>
-                        <h4>{bp.label}</h4>
-                        <div className={m.actions}>
-                          <SectionStateBadge state={blockState(module, bp.id)} />
-                          {editable ? (
-                            <button
-                              className={buttonClass("secondary", true)}
-                              onClick={() =>
-                                setEditor({
-                                  item: newItem(bp.id, context()),
-                                  bp,
-                                  service: module.service,
-                                  revision: k.revision,
-                                })
-                              }
-                            >
-                              + Agregar
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                      {bp.methodology ? (
-                        <p className={m.small}>
-                          <strong>Metodología</strong> · {bp.methodology}
-                        </p>
-                      ) : null}
-                      {bp.id === "sitemap" &&
-                      module.items.some((x) => x.section === "sitemap") ? (
-                        <ul className={m.tree}>
-                          {sitemapTree(module.items).map(({ item, depth }) => (
-                            <li
-                              key={item.id}
-                              style={{ marginLeft: Math.min(depth, 8) * 16 }}
-                            >
-                              {String(item.values.name || "Página sin nombre")} ·{" "}
-                              {String(item.values.type || "")}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      {decisions(module, bp)}
-                    </div>
-                  ))}
+                  {module.service==="contenidos" ? (
+                    <PlanEditorialSettings client={client} decisions={{
+                      estrategia:cards(module,["contentAxes"]),
+                      verbal:cards(module,["contentRules"]),
+                      aprendizajes:cards(module,["contentKpis"]),
+                    }} />
+                  ) : cards(module)}
                 </>
               )}
             </DocumentSection>

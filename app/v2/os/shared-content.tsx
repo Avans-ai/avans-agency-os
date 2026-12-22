@@ -76,9 +76,10 @@ export function SharedContent({
       <div
         role={failed ? "alert" : "status"}
         style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 20,
+          // Un estado normal no debe tapar la cuenta ni el índice del plan.
+          position: failed || state === "saving" ? "sticky" : "static",
+          top: "var(--os-header-h, 64px)",
+          zIndex: 16,
           padding: "8px 16px",
           fontSize: 14,
           color: failed ? "#912812" : "#145742",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { ContentAttention,useContentAttention } from "./content-attention";
 import { ScrollRestorer } from "./navigation/back";
 import { ThemeSync, ThemeToggle } from "../components/theme-toggle";
 import { osAreas, osSettingsItems, type OsNavArea } from "../navigation";
@@ -307,6 +308,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
   const [sheet, setSheet] = useState(false);
   const approvals = pendingApprovals(tasks).length;
   const mine = myApprovals(tasks, previewActor(role)).length;
+  const attention=useContentAttention(identity?.internal ? identity.email : undefined);
   const demoArea=!!identity&&liveAreas.some(a=>a.slug===root&&a.slug!=="operaciones");
   const restricted = role !== "admin" && RESTRICTED_FOR_OPERATIVE.has(root);
   const restrictedArea = osAreas.find(area => area.slug === root)?.label ?? title;
@@ -365,7 +367,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
           {identity?<form action="/v2/clientes"><input type="search" name="q" className={s.input} placeholder="Buscar cliente" aria-label="Buscar en clientes"/></form>:<GlobalSearch />}
           <div className={s.headerTools}>
             {(!identity||demoArea)&&<details className={s.mode}><summary className={s.demoBadge}>Datos de demostración</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>}
-            {!identity&&<Notifications />}
+            {identity?<ContentAttention feed={attention}/>:<Notifications />}
             <ProfileMenu />
           </div>
         </header>
@@ -373,7 +375,7 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
           <Link href="/v2" aria-label="Avans OS — Inicio"><AvansIsotipo size={28} /></Link>
           <p className={s.mobileTitle}>{title}</p>
           {(!identity||demoArea)&&<details className={s.mode}><summary className={s.demoBadge}>Demo</summary><p>Los ejemplos están identificados como Demo. Cada módulo indica dónde se conservan los cambios.</p></details>}
-          {identity?<ProfileMenu/>:<Notifications />}
+          {identity?<><ContentAttention feed={attention}/><ProfileMenu/></>:<Notifications />}
         </header>
 
         <main id="contenido" className={s.content} tabIndex={-1}>

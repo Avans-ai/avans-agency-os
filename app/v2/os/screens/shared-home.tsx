@@ -5,6 +5,7 @@ import { serviceHref } from "../service-workspace-data";
 import { useServiceModules } from "../service-modules";
 import { AddServiceModuleButton } from "./service-modules-dialog";
 import Link from "next/link";
+import { ArrowUpRight, Files, Compass, BookOpen, CalendarDays } from "lucide-react";
 import { useOsStore } from "../os-store";
 import { useModuleRecords } from "../modules/store";
 import { useKnowledge } from "../knowledge/use-knowledge";
@@ -82,7 +83,7 @@ export function SharedHome({ client }: { client: OsClient }) {
               variant="secondary"
             />
           </div>
-          {!activeIds.length && <p>No hay servicios activos.</p>}
+          {!activeIds.length && <p className={s.cardBody}>No hay servicios activos.</p>}
           {activeIds.map((id) => (
             <Link
               key={id}
@@ -100,12 +101,12 @@ export function SharedHome({ client }: { client: OsClient }) {
                     .join(" · ") || "Ver módulo"}
                 </span>
               </span>
-              <span aria-hidden="true">↗</span>
+              <ArrowUpRight size={17} aria-hidden="true" />
             </Link>
           ))}
         </section>
       )}
-      <div className={d.homeGrid}>
+      <div className={d.accountGrid}>
         <section className={s.surface + " " + d.homePanel}>
           <div className={s.cardHead}>
             <h2>Próximas tareas</h2>
@@ -145,7 +146,7 @@ export function SharedHome({ client }: { client: OsClient }) {
             <div className={s.cardHead}>
               <h2>Contenidos</h2>
               <Link className={s.link} href={root + "/contenido"}>
-                Operación mensual
+                Planificación
               </Link>
             </div>
             {pieces.length ? (
@@ -162,40 +163,42 @@ export function SharedHome({ client }: { client: OsClient }) {
                 </div>
               ))
             ) : (
-              <p>Todavía no hay piezas cargadas.</p>
+              <div className={s.cardBody}>
+                <CalendarDays size={21} aria-hidden="true" />
+                <p>Todavía no hay piezas cargadas.</p>
+              </div>
             )}
-            <Link
-              className={s.link}
-              href={root + "/contenido?area=lineamientos"}
-            >
-              Ver lineamientos
-            </Link>
+            <div className={s.cardActions}>
+              <Link className={d.accountLink} href={root + "/contenido?area=lineamientos"}>
+                <BookOpen size={16} aria-hidden="true" /> Ver lineamientos <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
           </section>
         )}
         {manager && (
-          <section className={s.surface + " " + d.homePanel}>
+          <section className={[s.surface,d.homePanel,d.accountWide].join(" ")}>
             <div className={s.cardHead}>
               <h2>Gestión y estrategia</h2>
               <Link className={s.link} href={root + "?view=ficha"}>
                 Ficha del cliente
               </Link>
             </div>
-            <p>
+            <p className={s.cardBody}>
               {discovery.companyProfile.definition ||
                 "Completá el cuestionario o importá material para empezar a definir el negocio."}
             </p>
-            <div className={s.actions}>
+            <div className={s.cardActions}>
               <Link
-                className={s.link}
+                className={d.accountLink}
                 href={root + "?view=ficha&ficha=discovery"}
               >
-                Discovery del negocio
+                <Compass size={16} aria-hidden="true" /> Discovery del negocio
               </Link>
-              <Link className={s.link} href={root + "?view=documentos"}>
-                Archivos y documentos
+              <Link className={d.accountLink} href={root + "?view=documentos"}>
+                <Files size={16} aria-hidden="true" /> Archivos y documentos
               </Link>
-              <Link className={s.link} href={root + "?view=plan"}>
-                Plan de marketing
+              <Link className={d.accountLink} href={root + "?view=plan"}>
+                <BookOpen size={16} aria-hidden="true" /> Plan de marketing
               </Link>
             </div>
           </section>

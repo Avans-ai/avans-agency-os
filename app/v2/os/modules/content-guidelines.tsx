@@ -11,6 +11,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
+import { sharedOpen } from "../shared-cache";
 import { canEditDiscovery } from "../discovery/permissions";
 import { glossaryOf } from "../knowledge/profile-model";
 import { newSource } from "../knowledge/sources";
@@ -21,7 +22,7 @@ import { buttonClass } from "../ui";
 import { CONTENT_DEMO_LABEL } from "./content-demo";
 import { type GuidelineSources } from "./content-guideline-check";
 import { formatDateTime, Panel, StatusBadge } from "./module-ui";
-import { useUnsavedChanges } from "../navigation/back";
+import { confirmDiscardChanges, useUnsavedChanges } from "../navigation/back";
 import s from "../os.module.css";
 import { AxisEditor } from "./content-plan";
 import { GUIDELINE_FIELD_LABEL, GUIDELINE_SECTIONS, LEARNING_LABEL, ORIGIN_LABEL, type ContentLearning, type GuidelineSectionId, type StageConfig } from "./content-guidelines-model";
@@ -29,6 +30,8 @@ import { CONTENT_STAGES, STAGE_ROLE_LABEL, type ContentStageId } from "./content
 import { useModuleRecords } from "./store";
 import type { ModuleRecord } from "./types";
 import o from "./content-ops.module.css";
+import { EditorialSummary, EditorialDetail } from "./editorial-summary";
+import e from "./editorial-summary.module.css";
 import { ServiceGuidelines } from "./service-guidelines";
 import c from "./content.module.css";
 
@@ -55,8 +58,9 @@ export function useGuidelineCheckSources(client: OsClient): GuidelineSources {
   }, [k, notes.own, notes.saved.values.donts]);
 }
 
-type TabId = "estrategia" | "verbal" | "visual" | "operacion" | "aprendizajes";
+type TabId = "resumen" | "estrategia" | "verbal" | "visual" | "operacion" | "aprendizajes";
 const TABS: { id: TabId; label: string; section?: GuidelineSectionId }[] = [
+  { id: "resumen", label: "Resumen" },
   { id: "estrategia", label: "Estrategia", section: "strategy" },
   { id: "verbal", label: "Identidad verbal", section: "verbal" },
   { id: "visual", label: "Identidad visual", section: "visual" },
@@ -67,44 +71,64 @@ const TABS: { id: TabId; label: string; section?: GuidelineSectionId }[] = [
 export function ContentGuidelines({client}:{client:OsClient}){
  return <EditorialChapter client={client} inPlan={false}/>;
 }
-export function PlanEditorialSettings({client}:{client:OsClient}){
- return <EditorialChapter client={client} inPlan/>;
+type Decisions = Partial<Record<TabId,React.ReactNode>>;
+export function PlanEditorialSettings({client, decisions}:{client:OsClient;decisions:Decisions}){
+ return <EditorialChapter client={client} inPlan decisions={decisions}/>;
+
 }
-function EditorialChapter({client,inPlan}:{client:OsClient;inPlan:boolean}){
+function EditorialChapter({client,inPlan,decisions}:{client:OsClient;inPlan:boolean;decisions?:Decisions}){
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const {role}=useOsStore();
+  const {role,localHydrated}=useOsStore();
   const source=useContentGuidelinesDoc(client);
   const manage=source.canEditValues&&canEditDiscovery(role,client);
   const guidelines=inPlan&&manage?source:{...source,canEditValues:false,canEditStages:false,canDecide:false};
   const requested = params.get("tab");
-  const tab: TabId = TABS.some((item) => item.id === requested) ? requested as TabId : "estrategia";
+  const tab: TabId = TABS.some((item) => item.id === requested) ? requested as TabId : "resumen";
   const pending = guidelines.learnings.filter((item) => item.status === "pendiente").length;
   function go(id: TabId) {
+    if(tab===id || !confirmDiscardChanges())return;
     const next = new URLSearchParams(params.toString());
     if(!inPlan)next.set("area", "lineamientos");
-    if (id === "estrategia") next.delete("tab"); else next.set("tab", id);
+    if (id === "resumen") next.delete("tab"); else next.set("tab", id);
     router.replace(pathname+"?"+next.toString()+(inPlan?"#plan-contenidos":""), { scroll: false });
+    const anchor = document.getElementById(inPlan?"plan-contenidos":"editorial-overview");
+    if(anchor && anchor.getBoundingClientRect().top<72)anchor.scrollIntoView({block:"start"});
   }
   const section = TABS.find((item) => item.id === tab)?.section;
-  return <div className={o.guidelines}>
-    <header className={o.guideHead}>
-      <div><h2>Lineamientos de Contenidos</h2>
-      <p className={o.muted}>{inPlan?"Las decisiones validadas del plan se aplican a la redacción y a la revisión. Completá acá las pautas adicionales del equipo.":"Estas pautas surgen del plan de marketing de "+client.name+". Los cambios se hacen desde Gestión y estrategia."}</p>
-      {source.doc.revision>0&&<small className={o.muted}>{source.doc.updatedBy} · {formatDateTime(source.doc.updatedAt)}</small>}</div>
-      {inPlan?<Link className={buttonClass("secondary",true)} href={"/v2/clientes/"+client.slug+"/contenido?area=lineamientos&tab="+tab}>Ver en Contenidos</Link>:manage?<Link className={buttonClass("primary",true)} href={planHref(client.slug).replace("#","&tab="+tab+"#")}>Editar en el plan de marketing</Link>:<span className={o.tag}>Solo lectura</span>}
+  const editTarget = tab==="resumen" ? "estrategia" : tab;
+  const editHref=planHref(client.slug).replace("#","&tab="+editTarget+"#");
+  const summary=tab==="resumen";
+  // Evitar que la primera edición se pierda al montar los valores de la cuenta.
+  if(!localHydrated || !source.hydrated)return <p role="status">Cargando lineamientos…</p>;
+  return <div className={o.guidelines+" "+e.chapter} id={inPlan?undefined:"editorial-overview"}>
+    <header className={e.head}>
+      <div>
+        {!inPlan && <h2>Lineamientos de Contenidos</h2>}
+        <p>{inPlan ? "Las decisiones validadas del plan tienen prioridad sobre las pautas del equipo." : "Pautas vigentes del plan de marketing de "+client.name+"."}</p>
+      </div>
+      {inPlan ? <Link className={buttonClass("secondary",true)} href={"/v2/clientes/"+client.slug+"/contenido?area=lineamientos&tab="+tab}>Ver en Contenidos</Link>
+        : manage ? <Link className={buttonClass("primary",true)} href={editHref}>Editar en el plan de marketing</Link>
+        : <span className={o.tag}>Solo lectura</span>}
     </header>
-    <nav className={o.guideTabs} aria-label="Secciones de lineamientos">{TABS.map((item) => <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => go(item.id)}>{item.label}{item.id === "aprendizajes" && pending ? <em>{pending}</em> : null}</button>)}</nav>
-    {section ? <SectionForm key={`${section}-${guidelines.doc.revision}-${guidelines.hydrated}`} section={section} guidelines={guidelines} /> : null}
-    {tab==="estrategia"&&guidelines.plan.axes.length>0&&<section className={o.card}><h3>Ejes del plan de marketing</h3><ul className={o.plainList}>{guidelines.plan.axes.map(axis=><li key={axis.id}><strong>{axis.name}</strong><p>{axis.description}</p><small>{[axis.audience,axis.formats].filter(Boolean).join(" · ")}</small></li>)}</ul></section>}
-    {tab==="verbal"&&guidelines.plan.rules.some(r=>r.type==="Nunca")&&<section className={o.card}><h3>Qué evitar según el plan</h3><ul className={o.plainList}>{guidelines.plan.rules.filter(r=>r.type==="Nunca").map(r=><li key={r.id}>{r.rule}{r.examples&&<p>{r.examples}</p>}</li>)}</ul></section>}
+    <nav className={o.guideTabs} aria-label="Secciones de lineamientos">{TABS.map(item=><button key={item.id} type="button" aria-pressed={tab===item.id} onClick={()=>go(item.id)}>
+      {item.label}{inPlan && item.id==="aprendizajes" && pending>0 && <em>{pending}</em>}
+    </button>)}</nav>
+    {summary && <EditorialSummary slug={client.slug} guidelines={guidelines} canEdit={inPlan&&manage} go={go}/>}
+    {section && (inPlan&&manage ? <SectionForm key={section+"-"+guidelines.doc.revision+"-"+guidelines.hydrated} section={section} guidelines={guidelines}/> : <EditorialDetail section={section} guidelines={guidelines}/>)}
+    {inPlan && decisions?.[tab]}
+    {!inPlan && tab==="estrategia" && guidelines.plan.axes.length>0 && <section className={o.card}><h3>Ejes del plan de marketing</h3><ul className={o.plainList}>{guidelines.plan.axes.map(axis=><li key={axis.id}><strong>{axis.name}</strong><p>{axis.description}</p><small>{[axis.audience,axis.formats].filter(Boolean).join(" · ")}</small></li>)}</ul></section>}
+    {!inPlan && tab==="verbal" && guidelines.plan.rules.some(r=>r.type==="Nunca") && <section className={o.card}><h3>Qué evitar según el plan</h3><ul className={o.plainList}>{guidelines.plan.rules.filter(r=>r.type==="Nunca").map(r=><li key={r.id}>{r.rule}{r.examples&&<p>{r.examples}</p>}</li>)}</ul></section>}
     {tab === "estrategia" ? <AxesManager client={client} editable={guidelines.canEditValues} /> : null}
     {tab === "verbal" ? <FichaGlossary client={client} /> : null}
     {tab === "operacion" ? <StagesForm key={`stages-${guidelines.doc.revision}-${guidelines.hydrated}`} client={client} guidelines={guidelines} /> : null}
-    {tab === "aprendizajes" ? <LearningsPanel guidelines={guidelines} /> : null}
+    {tab === "aprendizajes" && (inPlan ? <LearningsPanel guidelines={guidelines} /> :
+      <section aria-label="Aprendizajes aprobados" className={o.card}>{guidelines.approved.length ?
+        <ul className={o.plainList}>{guidelines.approved.map(item=><li key={item.id}>{item.text}</li>)}</ul>
+        : <p className={o.muted}>Todavía no hay aprendizajes aprobados.</p>}</section>)}
     {inPlan && tab === "estrategia" ? <PlanReference client={client} /> : null}
-    {guidelines.doc.history.length ? <details className={o.card}><summary className={o.summary}>Historial de cambios · {guidelines.doc.history.length}</summary><ol className={o.plainList}>{guidelines.doc.history.map((entry) => <li key={`${entry.revision}-${entry.at}`}>Revisión {entry.revision} · {entry.actor} · {formatDateTime(entry.at)} · {entry.text}</li>)}</ol></details> : null}
+    {inPlan && !summary && guidelines.doc.history.length ? <details className={o.card}><summary className={o.summary}>Historial de cambios · {guidelines.doc.history.length}</summary><ol className={o.plainList}>{guidelines.doc.history.map((entry) => <li key={`${entry.revision}-${entry.at}`}>Revisión {entry.revision} · {entry.actor} · {formatDateTime(entry.at)} · {entry.text}</li>)}</ol></details> : null}
     {inPlan && tab === "operacion" ? <details className={c.serviceMore}><summary>Alcance, procedimientos y criterios del servicio</summary><ServiceGuidelines client={client} serviceId="contenidos" /></details> : null}
   </div>;
 }
@@ -130,12 +154,13 @@ function SectionForm({ section, guidelines }: { section: GuidelineSectionId; gui
     <div className={o.guideFields}>{def.fields.map((field) => {
       const effective = guidelines.effective[field.key];
       const inherited=!!guidelines.plan.values[field.key];
+      const source=field.key==="audience" && guidelines.audienceFromAxes ? "contenidos-contentAxes" : sectionSource[field.key];
       const fallback = !values[field.key].trim() && effective?.origin && effective.origin !== "lineamientos" ? effective : null;
       return <div key={field.key} className={o.guideField}>
         <label htmlFor={`guide-${field.key}`}>{field.label}</label>
-        {editable && !inherited ? <textarea id={`guide-${field.key}`} className={s.input} rows={field.list ? 4 : 3} maxLength={4000} value={values[field.key]} placeholder={fallback ? fallback.value : field.hint} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /> : <p className={o.copyRead}>{effective?.value || "Sin definir"}</p>}
-        {editable && !inherited && field.hint ? <small className={o.hint}>{field.hint}</small> : null}
-        {inherited ? <small className={o.origin}>{editable?<a className={s.link} href={"#decision-"+sectionSource[field.key]}>Editar decisión del plan</a>:"Plan de marketing · Validado"}</small> : fallback ? <small className={o.origin} data-origin={fallback.origin || ""}>Vigente desde {ORIGIN_LABEL[fallback.origin!]}{editable ? <> · <button type="button" className={c.linkButton} onClick={() => setValues({ ...values, [field.key]: fallback.value })}>Copiar para editar</button></> : null}</small> : effective?.origin === "lineamientos" ? <small className={o.origin} data-origin="lineamientos">Plan de marketing · Pautas del equipo</small> : null}
+        {editable && !inherited ? <textarea id={`guide-${field.key}`} className={s.input} rows={field.list ? 4 : 3} maxLength={4000} value={values[field.key]} placeholder={fallback ? fallback.value : undefined} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /> : <p className={o.copyRead}>{effective?.value || "Sin definir"}</p>}
+        {editable && !inherited && field.hint ? <small className={o.hint}>{field.key==="pillars"?"Un pilar por línea. Si hay ejes validados, se usan automáticamente.":field.hint}</small> : null}
+        {inherited ? <small className={o.origin}>{editable?<a className={s.link} href={"#decision-"+source}>Editar decisión del plan</a>:"Plan de marketing · Validado"}</small> : fallback ? <small className={o.origin} data-origin={fallback.origin || ""}>Vigente desde {ORIGIN_LABEL[fallback.origin!]}{editable ? <> · <button type="button" className={c.linkButton} onClick={() => setValues({ ...values, [field.key]: fallback.value })}>Copiar para editar</button></> : null}</small> : effective?.origin === "lineamientos" ? <small className={o.origin} data-origin="lineamientos">Plan de marketing · Pautas del equipo</small> : null}
       </div>;
     })}</div>
   </form>;
@@ -145,20 +170,21 @@ function AxesManager({ client, editable }: { client: OsClient; editable: boolean
   const { data } = useModuleRecords(client.slug, "contenidos", ["ejes", "piezas", "planes", "ideas"]);
   const [open, setOpen] = useState<ModuleRecord | "new" | null>(null);
   const axes = (data.ejes || []).filter((item) => item.client === client.slug);
-  if(!editable&&!axes.length)return null;
+  if(!editable&&!axes.some(axis=>axis.values.estado!=="Pausado"))return null;
   return <section className={o.card} aria-labelledby="guide-axes">
-    <header className={o.cardHead}><div><h3 id="guide-axes">Ejes operativos</h3><p className={o.muted}>Los ejes validados del plan ya aparecen al crear una pieza. Acá podés conservar y pausar ejes adicionales.</p></div>{editable ? <button type="button" className={buttonClass("secondary", true)} onClick={() => setOpen("new")}>Nuevo eje temático</button> : null}</header>
-    {axes.length ? <ul className={o.stageTable}>{axes.map((axis) => <li key={axis.id} className={o.stageRow}>
+    <header className={o.cardHead}><div><h3 id="guide-axes">Ejes adicionales</h3><p className={o.muted}>Para temas puntuales, como una campaña o una fecha especial.</p></div>{editable ? <button type="button" className={buttonClass("secondary", true)} onClick={() => setOpen("new")}>Nuevo eje temático</button> : null}</header>
+    {axes.length ? <ul className={o.stageTable}>{axes.filter(axis=>editable||axis.values.estado!=="Pausado").map((axis) => <li key={axis.id} className={o.stageRow}>
       <span><strong>{axis.values.nombre}</strong><br /><small className={o.muted}>{axis.values.objetivo || axis.values.descripcion || "Sin objetivo"}</small></span>
       <span><small className={o.muted}>{axis.values.perfil || axis.values.icp || "Público a definir"} · {(data.piezas || []).filter((piece) => piece.values.eje === axis.id).length} contenidos</small></span>
       <span className={o.actions}><StatusBadge status={axis.values.estado} />{editable ? <button type="button" className={buttonClass("ghost", true)} onClick={() => setOpen(axis)}>Editar</button> : null}</span>
-    </li>)}</ul> : <p className={o.empty}>Todavía no hay ejes temáticos.</p>}
+    </li>)}</ul> : null}
     {open ? <AxisEditor client={client} refs={data} record={open === "new" ? undefined : open} initial={{ estado: "Activo" }} onClose={() => setOpen(null)} /> : null}
   </section>;
 }
 
 function FichaGlossary({ client }: { client: OsClient }) {
   const {glossary} = useContentGuidelinesDoc(client);
+  if(!glossary.use.length && !glossary.avoid.length)return null;
   return <section className={o.card} aria-labelledby="guide-ficha">
     <header className={o.cardHead}><div><h3 id="guide-ficha">Glosario de la Ficha del cliente</h3><p className={o.muted}>También lo usa la revisión inteligente. Se edita en la Ficha.</p></div><Link className={buttonClass("ghost", true)} href={`/v2/clientes/${client.slug}?view=ficha&ficha=glosario`}>Ver en la Ficha</Link></header>
     <div className={c.dosDonts}>
@@ -177,11 +203,16 @@ function StagesForm({ client, guidelines }: { client: OsClient; guidelines: Api 
   const people = Array.from(new Set([client.owner, ...client.team.map((member) => member.name), `Cliente · ${client.name}`, ...client.contacts.map((contact) => `Cliente · ${contact.name}`)].filter(Boolean)));
   return <form className={o.card} onSubmit={(event) => { event.preventDefault(); guidelines.save({ stages }); }} aria-labelledby="guide-stages">
     <header className={o.cardHead}><div><h3 id="guide-stages">Responsables y validadores por etapa</h3><p className={o.muted}>Se aplican solos a cada contenido al crearlo y en cada paso. El cliente puede ser responsable o validador. Solo un PM o administrador los cambia.</p></div>{editable ? <button type="submit" className={buttonClass("primary", true)} disabled={!dirty}>Guardar responsables</button> : <span className={o.tag}>Consulta</span>}</header>
+    {editable&&sharedOpen()&&<p className={o.muted}>Para avisarle a una persona específica, usá el correo con el que ingresa a Avans OS. Si lo dejás vacío, el aviso irá al rol de la etapa. Solo lo ven quienes ya tienen acceso de edición a esta cuenta.</p>}
     <ol className={o.stageTable}>{CONTENT_STAGES.map((stage, index) => {
       const current = guidelines.assignments[stage.id];
       return <li key={stage.id} className={o.stageRow}>
         <span><strong>{index + 1}. {stage.label}</strong><br /><small className={o.muted}>{STAGE_ROLE_LABEL[stage.role]} · {stage.does}</small></span>
-        {editable ? <label>Responsable<select className={s.input} value={stages[stage.id].owner} onChange={(event) => setStages({ ...stages, [stage.id]: { ...stages[stage.id], owner: event.target.value } })}><option value="">Según el equipo ({current.configured ? "—" : current.owner || "sin asignar"})</option>{Array.from(new Set([...people, stages[stage.id].owner].filter(Boolean))).map((person) => <option key={person}>{person}</option>)}</select></label> : <span>{current.owner || "Sin asignar"}{current.configured ? "" : <small className={o.muted}> · según el equipo</small>}</span>}
+        {editable && sharedOpen() && stage.role!=="client" ? <label>Responsable
+          <input className={s.input} placeholder={"Por rol · "+STAGE_ROLE_LABEL[stage.role]} maxLength={120}
+            value={stages[stage.id].owner} autoCapitalize="none" autoComplete="off"
+            onChange={e=>setStages({...stages,[stage.id]:{...stages[stage.id],owner:e.target.value}})}/>
+        </label>:editable ? <label>Responsable<select className={s.input} value={stages[stage.id].owner} onChange={(event) => setStages({ ...stages, [stage.id]: { ...stages[stage.id], owner: event.target.value } })}><option value="">Según el equipo ({current.configured ? "—" : current.owner || "sin asignar"})</option>{Array.from(new Set([...people, stages[stage.id].owner].filter(Boolean))).map((person) => <option key={person}>{person}</option>)}</select></label> : <span>{current.owner || "Sin asignar"}{current.configured ? "" : <small className={o.muted}> · según el equipo</small>}</span>}
         {editable ? <label>Validadores (separados por coma)<input className={s.input} value={stages[stage.id].validators} maxLength={400} onChange={(event) => setStages({ ...stages, [stage.id]: { ...stages[stage.id], validators: event.target.value } })} placeholder="Opcional" /></label> : <span><small className={o.muted}>{current.validators.join(", ") || "Sin validadores adicionales"}</small></span>}
       </li>;
     })}</ol>

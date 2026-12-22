@@ -242,3 +242,14 @@
 .serviceRow:hover{background:var(--av-accent-soft)}
 .serviceHeading{flex-wrap:wrap;gap:12px}
 .operationNav>button{flex:none;white-space:nowrap}
+
+.accountGrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.accountGrid > .homePanel{display:flex;flex-direction:column;min-width:0}
+.accountWide,.accountGrid > .homePanel:only-child,.accountGrid > .homePanel:first-child:nth-last-child(2):has(+.accountWide){grid-column:1/-1}
+.homePanel .homeAlert{padding-inline:var(--panel-inset,20px);line-height:1.4}
+.homePanel .homeAlert:last-child{border-radius:0 0 var(--av-radius-card) var(--av-radius-card)}
+.accountGrid .homeAlert + div:last-child:not(.homeAlert){padding-top:16px}
+.accountLink{display:inline-flex;gap:8px;align-items:center;min-height:38px;padding:8px 12px;border-radius:var(--av-radius-control);border:1px solid var(--av-border);font-size:14px;color:var(--av-text);font-weight:550;text-decoration:none}
+.accountLink:hover,.accountLink:focus-visible{background:var(--av-accent-soft);border-color:var(--av-coral-300)}
+.accountLink svg{flex-shrink:0}
+@media (max-width:960px){.accountGrid{grid-template-columns:minmax(0,1fr)}}

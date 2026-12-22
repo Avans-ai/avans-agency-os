@@ -10,10 +10,11 @@ import { resolveModules, useServiceModules } from "../service-modules";
 import { useKnowledge } from "../knowledge/use-knowledge";
 import { GENERAL_PLAN_ORDER, GENERAL_PLAN_SERVICE, planBlueprints, type Blueprint } from "../knowledge/blueprints";
 import { newItem } from "../knowledge/benchmark";
-import { validatePlanItem } from "../knowledge/plan";
+import { validatePlanItem, visiblePlan } from "../knowledge/plan";
 import { savePlanItem, deletePlanItem } from "../knowledge/mutations";
 import type { KnowledgeItem } from "../knowledge/types";
-import { ItemDetails, ItemEditor } from "../knowledge/shared-ui";
+import { PlanCards } from "../knowledge/plan-cards";
+import { ItemEditor } from "../knowledge/shared-ui";
 import { Badge, buttonClass } from "../ui";
 import { Panel, formatDateTime } from "./module-ui";
 import d from "./design-workspace.module.css";
@@ -37,8 +38,7 @@ export function PlanReference({ client, serviceId }: { client: OsClient; service
   const { k, editable, mutate, context } = useKnowledge(client);
   const general = k.plan.modules[GENERAL_PLAN_SERVICE] || [];
   const ordered = GENERAL_PLAN_ORDER.flatMap((id) => general.filter((item) => item.section === id));
-  const blueprints = serviceId === GENERAL_PLAN_SERVICE ? [] : planBlueprints.filter((bp) => bp.service === serviceId);
-  const items = k.plan.modules[serviceId] || [];
+  const chapter = visiblePlan(k,[serviceId]).find(c=>!c.general);
   const [editor, setEditor] = useState<{ item: KnowledgeItem; bp: Blueprint; revision: number } | null>(null);
 
   function save(item: KnowledgeItem) {
@@ -65,26 +65,13 @@ export function PlanReference({ client, serviceId }: { client: OsClient; service
         </div>
       </Panel>
 
-      {serviceId !== GENERAL_PLAN_SERVICE ? (
+      {chapter && !chapter.templatePending ? (
         <Panel title="Lineamientos de este módulo" id="plan-service">
-          <div className={m.root}>
-            {blueprints.map((bp) => {
-              const rows = items.filter((item) => item.section === bp.id);
-              return <section className={m.block} key={bp.id}>
-                <div className={m.blockHead}>
-                  <div><h4>{bp.label}</h4>{bp.methodology ? <p className={m.small}>{bp.methodology}</p> : null}</div>
-                  {editable ? <button className={buttonClass("secondary", true)} onClick={() => setEditor({ item: newItem(bp.id, context()), bp, revision: k.revision })}>+ Agregar</button> : null}
-                </div>
-                {rows.length ? rows.map((item) => <article className={m.card} key={item.id}>
-                  <div className={m.actions}><Badge tone={item.status === "Validado" ? "cool" : item.status === "Requiere revisión" ? "error" : "stone"}>{item.status}{item.demo ? " · DEMO" : ""}</Badge></div>
-                  <ItemDetails item={item} bp={bp} k={k} />
-                  {editable ? <div className={m.actions}>
-                    <button className={buttonClass("secondary", true)} onClick={() => setEditor({ item, bp, revision: k.revision })}>Editar</button>
-                    <button className={buttonClass("ghost", true)} onClick={() => mutate((state, ctx) => deletePlanItem(state, item, serviceId, ctx))}>Quitar</button>
-                  </div> : null}
-                </article>) : <p className={m.empty}>Sin definiciones cargadas en este bloque.</p>}
-              </section>;
-            })}
+          <div className={m.panelBody}>
+            <PlanCards chapter={chapter} k={k}
+              onEdit={editable?(bp,item)=>setEditor({item:item??newItem(bp.id,context()),bp,revision:k.revision}):undefined}
+              onRemove={editable?item=>mutate((state,ctx)=>deletePlanItem(state,item,serviceId,ctx)):undefined}
+            />
           </div>
         </Panel>
       ) : null}
@@ -110,7 +97,7 @@ export function ServiceGuidelines({ client, serviceId, compact = false }: { clie
     <Panel title="Alcance del servicio" id="service-guidelines" actions={<Badge tone="stone">{config?.kind === "contracted" ? "Contratado" : "Demostración"}</Badge>}>
       <div className={d.plans}><article className={d.plan}><h3>Alcance</h3><p>{config?.scope || scope.summary}</p><p><strong>Responsable:</strong> {config?.leader || "Pendiente de asignación"}</p><p><strong>Entregables:</strong> {scope.deliverables.join(" · ")}</p></article></div>
     </Panel>
-    <PlanReference client={client} serviceId={serviceId} />
+    {serviceId!=="contenidos" && <PlanReference client={client} serviceId={serviceId} />}
     {defined.length ? (
       <Panel title="Notas operativas anteriores" id="service-procedures" description="Guardadas antes de que los lineamientos se leyeran del Plan. Se conservan sin cambios; para que rijan, cargalas en los lineamientos de este módulo.">
         <div className={m.panelBody}>{defined.map(([id, label]) => <div key={id}><strong>{label}</strong><p style={{ whiteSpace: "pre-wrap" }}>{saved.values[id]}</p></div>)}

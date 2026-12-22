@@ -9,6 +9,7 @@ import { ReturnLink } from "../navigation/back";
 import { AvansIcon, AvansModuleIcon } from "../brand";
 import { canEditService, canManageClient } from "../director-data";
 import { serviceCatalog, type OsClient, type ServiceId } from "../os-data";
+import { IdeaCapture } from "../modules/idea-capture";
 import { useOsStore } from "../os-store";
 import { serviceHref } from "../service-workspace-data";
 import d from "./director-update.module.css";
@@ -53,6 +54,8 @@ export function ClientOperationNav({ client, active }: { client: OsClient; activ
       })}
     {sharedManager(client.slug)&&<AddServiceModuleButton client={client} label="+ Agregar módulo" variant="secondary" />}
     </nav>
+    {modules.some(service=>service.id==="contenidos") && canEditService(role,client.slug,"contenidos")
+      && ["admin","pm","content","designer","operativo"].includes(role) && <IdeaCapture client={client}/>}
     </>
   );
 }
