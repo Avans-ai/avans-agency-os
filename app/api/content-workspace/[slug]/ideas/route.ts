@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiAuth,isSameOrigin } from "../../../../../lib/auth/session";
 import { createSupabaseAdminClient } from "../../../../../lib/supabase/admin";
 import { getAccount,getState } from "../../../../../lib/content-workspace/access";
+import { ideaProjects } from "../../../../../lib/content-workspace/idea-projects";
 import { records } from "../../../../../lib/content-workspace/model";
 import { readProfile } from "../../../../../lib/client-profile/access";
 import { audioLimit,captureRecord,ideaId,ideaKey,validVoice,voicePath } from "../../../../../lib/content-workspace/idea";
@@ -41,8 +42,16 @@ async function handle(req:Request,context:Route) {
   if(form.has("target")){
     if(form.has("revision")||form.get("target")!==account.id)return fail(409);
   }else if(String(current.revision)!==form.get("revision"))return fail(409);
+  let project;
+  if(form.has("projectId")){
+    const projectId=form.get("projectId");
+    if(!form.has("target")||typeof projectId!=="string"||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(projectId))return fail(422);
+    const projects=await ideaProjects([account],projectId);
+    project=projects.get(account.id)?.find(p=>p.id===projectId);
+    if(!project)return fail(403);
+  }
   const file=voicePath(account.org,account.id,id);
-  const {record,document}=captureRecord(current.document,slug,id,auth.ctx.name||auth.ctx.email,text,!!audio,new Date().toISOString());
+  const {record,document}=captureRecord(current.document,slug,id,auth.ctx.name||auth.ctx.email,text,!!audio,new Date().toISOString(),project);
   if(audio){
     if(typeof audio==="string"||audio.size>audioLimit)return fail(413);
     const raw=Buffer.from(await audio.arrayBuffer());

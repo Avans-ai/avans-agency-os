@@ -257,6 +257,15 @@ export function changeDocument(
     )
       throw Error("SCOPE");
     if (role === "designer" && key !== piecesKey) throw Error("FORBIDDEN");
+    if (key === "module:contenidos:ideas") {
+      // El proyecto solo se asigna durante la captura, después de comprobar el acceso.
+      const previousIdeas = new Map(existing.map(item => [item.id, item.values]));
+      for (const item of items) {
+        const old = previousIdeas.get(item.id);
+        if (item.values.projectId !== old?.projectId || item.values.proyecto !== old?.proyecto)
+          throw Error("SCOPE");
+      }
+    }
     if (key !== piecesKey) continue;
     const old = new Map(existing.map((r) => [r.id, r]));
     for (const x of existing) if (!map.has(x.id)) throw Error("DELETION");

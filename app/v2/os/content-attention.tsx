@@ -7,7 +7,7 @@ import {Glyph} from "./glyphs";
 import {buttonClass} from "./ui";
 import s from "./os.module.css";
 
-type Feed={items:Attention[];ideaClients:IdeaDestination[];unavailable:boolean;loading:boolean};
+type Feed={items:Attention[];ideaClients:IdeaDestination[];projectsUnavailable?:boolean;unavailable:boolean;loading:boolean};
 const empty:Feed={items:[],ideaClients:[],unavailable:false,loading:true};
 
 export function useContentAttention(email?:string){
@@ -28,7 +28,7 @@ export function useContentAttention(email?:string){
       try{
         const res=await fetch("/api/content-attention",{cache:"no-store",signal:ctrl.signal});
         if(!res.ok)throw Error("ACCESS");
-        const {items,user,ideaClients}:{items:Attention[];user:string;ideaClients?:IdeaDestination[]}=await res.json();
+        const {items,user,ideaClients,projectsUnavailable}:Pick<Feed,"items"|"ideaClients"|"projectsUnavailable">&{user:string}=await res.json();
         if(ctrl.signal.aborted)return;
         if(user!==email||!Array.isArray(items))throw Error("IDENTITY");
         if(previous){
@@ -36,7 +36,7 @@ export function useContentAttention(email?:string){
           if(added.length)toast.current(added.length===1?added[0].name+" · "+added[0].title:added.length+" nuevas tareas de Contenidos","success");
         }
         previous=new Set(items.map(item=>item.key));
-        setFeed({items,ideaClients:Array.isArray(ideaClients)?ideaClients:[],loading:false,unavailable:false,user});
+        setFeed({items,projectsUnavailable,ideaClients:Array.isArray(ideaClients)?ideaClients:[],loading:false,unavailable:false,user});
       }catch{
         if(!ctrl.signal.aborted)setFeed({...empty,loading:false,unavailable:true,user:email});
       }

@@ -394,7 +394,8 @@ export function OsShell({ active, root, title, crumbs, children }: { active: str
       </div>
 
       {!/^\/v2\/clientes\/[^/]+/.test(pathname) &&
-        <PlatformIdeaCapture key={identity?.email ?? role} clients={attention.ideaClients} />}
+        <PlatformIdeaCapture key={identity?.email ?? role} clients={attention.ideaClients}
+          projectsUnavailable={attention.projectsUnavailable} projectSlug={pathname.match(/^\/v2\/proyectos\/([^/]+)/)?.[1]} />}
       <nav className={s.bottomNav} aria-label="Navegación móvil">
         {bottom.map(item => (
           <Link key={item.href} href={item.href} className={s.bottomItem} aria-current={item.current ? "page" : undefined}>

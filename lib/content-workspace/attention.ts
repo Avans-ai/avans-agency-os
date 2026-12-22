@@ -16,7 +16,8 @@ const help={
 
 export type Attention={key:string;name:string;title:string;stage:string;help:string;href:string;at:string};
 type Scope={slug:string;org:string;id:string;name:string;role:string;edit:boolean;contentActive:boolean;tasks:OsTask[]};
-export type IdeaDestination = Pick<Scope, "id" | "slug" | "name">;
+export type IdeaProject = { id: string; name: string };
+export type IdeaDestination = Pick<Scope, "id" | "slug" | "name"> & { project?: IdeaProject };
 
 // Una misma URL no puede apuntar a dos cuentas de distintas organizaciones.
 export function ideaDestinations(ctx: AuthContext, accounts: Scope[]): IdeaDestination[] {

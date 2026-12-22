@@ -1,3 +1,4 @@
+import type { IdeaProject } from "./attention";
 import type { ModuleRecord } from "../../app/v2/os/modules/types";
 import { documentLimit, records, type SharedDoc } from "./model";
 
@@ -19,7 +20,7 @@ export function validVoice(raw:Buffer){
     raw.toString("latin1",36,40)==="data" && raw.readUInt32LE(40)===raw.length-44;
 }
 
-export function captureRecord(doc:SharedDoc, slug:string, id:string, actor:string, text:string, audio:boolean, at:string){
+export function captureRecord(doc:SharedDoc, slug:string, id:string, actor:string, text:string, audio:boolean, at:string, project?:IdeaProject){
   const rows=records(doc,ideaKey);
   if(!ideaId.test(id) || rows.some(row=>row.id===id) || rows.length>=3000) throw Error("ID");
   text=text.trim();
@@ -27,7 +28,7 @@ export function captureRecord(doc:SharedDoc, slug:string, id:string, actor:strin
   const record:ModuleRecord={
     id, client:slug, module:"contenidos", collection:"ideas", source:"manual",user:actor,
     createdAt:at,updatedAt:at,history:[{at,user:actor,text: audio?"Grabó una idea":"Anotó una idea"}],
-    values:{idea:text.slice(0,150)||"Nota de voz",detalle:text.length>150?text:"",estado:"Nueva",origen:"Equipo",tipo:"Oportunidad",...(audio?{audio:"wav"}:{})},
+    values:{idea:text.slice(0,150)||"Nota de voz",detalle:text.length>150?text:"",estado:"Nueva",origen:"Equipo",tipo:"Oportunidad",...(project?{projectId:project.id,proyecto:project.name}:{}),...(audio?{audio:"wav"}:{})},
   };
   const document={...doc,[ideaKey]:[record,...rows]};
   if(Buffer.byteLength(JSON.stringify(document))>documentLimit) throw Error("SIZE");

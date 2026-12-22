@@ -147,3 +147,24 @@ test("idea conversion preserves source and prevents a second conversion; daily d
   await expect(page.getByRole("dialog", { name: "Nuevo contenido" })).toContainText("Fecha prevista");
   await expect(page.getByRole("dialog", { name: "Nuevo contenido" })).toContainText("27 de noviembre");
 });
+
+test("Ideas en proyecto · la ficha conserva el contexto y desde Inicio se elige de nuevo",async({page})=>{
+  const title="Contenidos always-on Q4";
+  const idea="Una nota en el proyecto abierto";
+  const button=page.getByRole("button",{name:"Nueva idea",exact:true});
+  const dialog=page.getByRole("dialog",{name:"Nueva idea"});
+  await page.goto("/v2/proyectos/contenidos-always-on-q4");
+  await button.click();
+  await expect(dialog).toContainText(title);
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await dialog.getByRole("textbox",{name:"Idea",exact:true}).fill(idea);
+  await dialog.getByRole("button",{name:"Guardar idea"}).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/v2/clientes/epsa/contenido?seccion=ideas");
+  await expect(page.getByRole("article").filter({hasText:idea})).toContainText(title);
+  await page.goto("/v2");
+  await button.click();
+  const selector=dialog.getByRole("combobox",{name:"Proyecto"});
+  await expect(selector).toHaveValue("");
+  await expect(selector).toContainText(title);
+});
