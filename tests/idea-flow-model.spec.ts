@@ -40,7 +40,9 @@ test("Claude · limita las fuentes seleccionadas y descarta aprobaciones, canale
   expect(prompt.user).toContain("Texto elegido");
   for(const hidden of ["Privado","Idea ficticia","actor@"])expect(prompt.user).not.toContain(hidden);
   expect(ideaContext(doc,"a",undefined,false).rules).toEqual({});
-  const suggestion={title:"Un proceso",concept:"Mostrar el paso a paso",axis:"otro",copy:"Primero...",channel:"Instagram",format:"Reel",date:"2026-12-25",brief:"Tres escenas",check:"Revisar fecha"};
+  const frames=[{title:"Del campo",text:"Algodón",visual:"Cosecha",duration:"3 s"},{title:"Al telar",text:"Hilo",visual:"Primer plano",duration:"4 s"}];
+  const suggestion={frames,title:"Un proceso",concept:"Mostrar el paso a paso",axis:"otro",copy:"Primero...",channel:"Instagram",format:"Reel",date:"2026-12-25",brief:"Tres escenas",check:"Revisar fecha"};
+  expect(JSON.parse(ideaProposal(suggestion,context,date).wireframe).frames[1]).toMatchObject({kind:"escena",title:"Al telar"});
   expect(ideaProposal(suggestion,context,date)).toMatchObject({fecha:"2026-12-25",eje:"",formato:"Reel"});
   expect(()=>ideaProposal({...suggestion,estado:"Aprobado"},context,date)).toThrow();
   expect(()=>ideaProposal({...suggestion,format:"Artículo"},context,date)).toThrow();

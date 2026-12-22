@@ -186,7 +186,7 @@ function FichaGlossary({ client }: { client: OsClient }) {
   const {glossary} = useContentGuidelinesDoc(client);
   if(!glossary.use.length && !glossary.avoid.length)return null;
   return <section className={o.card} aria-labelledby="guide-ficha">
-    <header className={o.cardHead}><div><h3 id="guide-ficha">Glosario de la Ficha del cliente</h3><p className={o.muted}>También lo usa la revisión inteligente. Se edita en la Ficha.</p></div><Link className={buttonClass("ghost", true)} href={`/v2/clientes/${client.slug}?view=ficha&ficha=glosario`}>Ver en la Ficha</Link></header>
+    <header className={o.cardHead}><div><h3 id="guide-ficha">Glosario de la Ficha del cliente</h3><p className={o.muted}>También lo usa el control de lineamientos. Se edita en la Ficha.</p></div><Link className={buttonClass("ghost", true)} href={`/v2/clientes/${client.slug}?view=ficha&ficha=glosario`}>Ver en la Ficha</Link></header>
     <div className={c.dosDonts}>
       <div><h4 className={c.eyebrow}>Palabras que usamos</h4>{glossary.use.length ? <ul data-tone="do">{glossary.use.map((word) => <li key={word}>{word}</li>)}</ul> : <p className={o.muted}>Sin palabras definidas.</p>}</div>
       <div><h4 className={c.eyebrow}>Palabras que evitamos</h4>{glossary.avoid.length ? <ul data-tone="dont">{glossary.avoid.map((word) => <li key={word}>{word}</li>)}</ul> : <p className={o.muted}>Sin palabras definidas.</p>}</div>
@@ -229,7 +229,7 @@ function LearningsPanel({ guidelines }: { guidelines: Api }) {
     { title: "Descartados", items: guidelines.learnings.filter((item) => item.status === "descartado") },
   ];
   return <section className={o.card} aria-labelledby="guide-learnings">
-    <header className={o.cardHead}><div><h3 id="guide-learnings">Aprendizajes</h3><p className={o.muted}>Surgen al resolver observaciones de la revisión inteligente. Ningún aprendizaje cambia los lineamientos sin la aprobación de un PM o administrador.</p></div></header>
+    <header className={o.cardHead}><div><h3 id="guide-learnings">Aprendizajes</h3><p className={o.muted}>Surgen al resolver observaciones del control de lineamientos. Ningún aprendizaje cambia los lineamientos sin la aprobación de un PM o administrador.</p></div></header>
     {groups.map((group) => group.items.length ? <div key={group.title} className={o.findingGroup}><h4>{group.title} · {group.items.length}</h4><ul>{group.items.map((item) => <li key={item.id} className={o.learning} data-status={item.status}>
       <div className={o.findingHead}><strong>{LEARNING_LABEL[item.kind]}</strong><span className={o.tag}>{item.status}</span>{item.contentTitle ? <small className={o.muted}>{item.contentTitle}</small> : null}</div>
       <p className={o.copyRead}>{item.text}</p>

@@ -192,7 +192,7 @@ export function buildContentTask(client: OsClient, record: ModuleRecord, tasks: 
   const serviceId: ServiceId = design ? "diseno-marca" : "contenidos";
   const owner = ownerOrPending(contentOwner(client, record));
   const review = /Revisión|Aprobación/.test(stage);
-  const title = `${contentTaskVerb(stage, record.values.returnState)} · ${record.values.titulo || record.id}`;
+  const title = `${stage==="Borrador"&&record.values.borradorIA?"Validar copy y bocetos":contentTaskVerb(stage, record.values.returnState)} · ${record.values.titulo || record.id}`;
   const due = record.values.fecha || record.values.fechaPublicacion || "Sin fecha";
   return {
     ...previous, id, clientSlug: client.slug,

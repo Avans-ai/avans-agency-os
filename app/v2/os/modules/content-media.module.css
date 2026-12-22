@@ -81,7 +81,11 @@
 .wire strong { font-size: clamp(15px, 7.5cqi, 22px); line-height: 1.12; letter-spacing: -.025em; -webkit-line-clamp: 3; }
 .wire > span { color: var(--av-text-muted); font-size: clamp(12px, 5.3cqi, 15px); -webkit-line-clamp: 4; }
 .wire > span:empty { display: none; }
-.counter { pointer-events: none; position: absolute; top: 8px; right: 8px; padding: 4px 9px; background: rgb(20 20 24 / 76%); color: white; border-radius: var(--av-radius-pill); font-size: 12px; font-variant-numeric: tabular-nums; }
+.visualGuide {display:grid;justify-items:center;align-content:center;gap:6px;width:100%;min-height:0}
+.visual small {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;max-width:88%;padding:0 8px;background:transparent;font-size:13px;line-height:1.4;text-align:center}
+.visual:has(small) {background:var(--av-bg-raised)}
+.visual:has(small):has(span) {padding-bottom:26px}
+
 
 .nav, .tools { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 6px; }
 .strip { display: flex; gap: 5px; position: relative; overflow-x: auto; scrollbar-width: thin; }

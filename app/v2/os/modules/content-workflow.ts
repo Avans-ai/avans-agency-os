@@ -37,7 +37,7 @@ export type ContentStageId = "redaccion" | "revision-interna" | "cliente" | "pro
 export type ContentStageRole = "content" | "pm" | "client" | "designer";
 export const STAGE_ROLE_LABEL: Record<ContentStageRole, string> = { content: "Content Manager", pm: "Project Manager", client: "Cliente", designer: "Diseñador" };
 export const CONTENT_STAGES: { id: ContentStageId; label: string; role: ContentStageRole; does: string; states: ContentState[] }[] = [
-  { id: "redaccion", label: "Redacción", role: "content", does: "Prepará el texto y el boceto. Al enviar, el sistema revisa ambos antes de que le lleguen al gestor.", states: ["Borrador"] },
+  { id: "redaccion", label: "Redacción", role: "content", does: "Verificá el copy y el boceto de cada canal. Editá lo necesario antes de enviarlos al gestor.", states: ["Borrador"] },
   { id: "revision-interna", label: "Revisión interna", role: "pm", does: "Aprueba internamente o pide ajustes.", states: ["Revisión interna de producción"] },
   { id: "cliente", label: "Aprobación del cliente", role: "client", does: "Aprueba la propuesta, pide cambios o comenta.", states: ["Revisión preliminar del cliente", "Información del cliente"] },
   { id: "produccion", label: "Coordinación de producción", role: "content", does: "Prepara con Diseño la producción final y envía el pedido.", states: ["Preproducción"] },

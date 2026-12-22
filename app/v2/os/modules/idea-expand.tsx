@@ -3,7 +3,7 @@
 import { useEffect,useRef,useState } from "react";
 import { OSModal } from "../overlays";
 import { buttonClass } from "../ui";
-import { ensureSharedSaved,sharedOpen,sharedRevisions,sharedAttempts,updateSharedAttempts,sharedProfileAi } from "../shared-cache";
+import { ensureSharedSaved,sharedOpen,sharedRevisions,sharedAttempts,updateSharedAttempts,sharedDraftAi } from "../shared-cache";
 import { transcribeNote } from "./idea-voice";
 import type { ModuleRecord } from "./types";
 import q from "./ideas.module.css";
@@ -37,7 +37,7 @@ export function ExpandIdea({item,onProposal,onClose}:{item:ModuleRecord;onPropos
     }finally{if(!abort.signal.aborted)setTranscribing(false);}
   }
   async function generate(){
-    if(loading||transcribing||!sharedProfileAi()||!sharedAttempts()||text.trim().length<3)return;
+    if(loading||transcribing||!sharedDraftAi(item.client)||!sharedAttempts()||text.trim().length<3)return;
     setLoading(true);setError("");
     try{
       await ensureSharedSaved();
@@ -49,7 +49,7 @@ export function ExpandIdea({item,onProposal,onClose}:{item:ModuleRecord;onPropos
       const data=await result.json();
       if(!result.ok||!data.proposal?.titulo)throw Error(data.message||"No se pudo generar el borrador.");
       updateSharedAttempts(item.client,data.remaining);
-      onProposal(data.proposal);
+      onProposal({...data.proposal,usarLineamientos:include?"si":"no"});
     }catch(e){setLoading(false);setError(e instanceof Error?e.message:"No se pudo generar la propuesta.");}
   }
   return <OSModal title="Ampliar con Claude" titleId="idea-expand" onClose={()=>{if(!loading)onClose();}} footer={<>
@@ -61,7 +61,7 @@ export function ExpandIdea({item,onProposal,onClose}:{item:ModuleRecord;onPropos
       {voice&&!text.trim()&&<button type="button" className={buttonClass("secondary")} disabled={loading||transcribing} onClick={transcribe}>{transcribing?"Transcribiendo en el dispositivo…":"Transcribir en este dispositivo"}</button>}
       <label>Texto para Claude<textarea rows={5} maxLength={3000} className={s.input} value={text} disabled={loading||transcribing} onChange={e=>setText(e.target.value)} placeholder="Contá en una frase qué proponés en la nota de voz."/></label>
       <label className={q.check}><input type="checkbox" checked={include} disabled={loading} onChange={e=>setInclude(e.target.checked)}/>Incluir objetivos, público, tono, reglas de marca y ejes vigentes del cliente.</label>
-      <small>Se envía el texto seleccionado. El audio se conserva en la cuenta. Esta generación usa una prueba de ACA. Vas a poder revisar todo antes de guardar.</small>
+      <small>Se envía el texto seleccionado. El audio se conserva en la cuenta. El copy y el boceto se preparan juntos en una prueba de ACA. Vas a poder revisar todo antes de guardar.</small>
       {error&&<p className={s.fieldError} role="alert">{error}</p>}
     </div>
   </OSModal>;

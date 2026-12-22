@@ -3,7 +3,7 @@ import { pieceHref } from "../../app/v2/os/modules/content-calendar-state";
 import type { AuthContext } from "../auth/authorize";
 
 const help={
-  "Borrador":["content","Completá el concepto, el copy y el boceto. Revisá las pautas antes de pasar a PM."],
+  "Borrador":["content","Verificá el copy y el boceto por canal. Editá lo necesario antes de enviar al PM."],
   "Revisión interna de producción":["pm","Revisá el borrador, resolvé observaciones y decidí si lo presentás al cliente."],
   "Revisión preliminar del cliente":["pm","Seguí la devolución del cliente sobre el borrador."],
   "Información del cliente":["pm","Revisá qué falta pedirle al cliente para destrabar la pieza."],

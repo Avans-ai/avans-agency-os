@@ -241,7 +241,7 @@ export type AuditGate =
 /** ¿Se puede enviar a la próxima etapa de aprobación? Requiere una revisión del contenido vigente. */
 export function auditGate(values: Record<string, string | undefined>,revision?:number): AuditGate {
   const run = auditRuns(values).at(-1);
-  if (!run) return { status: "missing", message: "Falta la revisión inteligente de este contenido." };
+  if (!run) return { status: "missing", message: "Falta comprobar la versión actual antes de enviar." };
   if (revision!==undefined && run.guidelinesRevision!==revision) return {status:"stale",run,message:"Cambió el plan. Al enviar se revisará la versión vigente."};
   if (run.ai?.status==="error")return {status:"stale",run,message:"La revisión quedó incompleta. Volvé a intentarlo antes de enviar."};
   if (run.contentHash !== contentHash(values)) return { status: "stale", run, message: "El contenido cambió después de la última revisión." };

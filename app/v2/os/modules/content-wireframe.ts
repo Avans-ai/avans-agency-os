@@ -32,7 +32,7 @@ export function baseWireframe(input: { values: Record<string, string>; channel: 
     const middle = body.slice(0, 7);
     frames = [
       { id: "f1", kind: "lamina", title: clip(title, 70), text: clip(idea || body[0] || "", 120), visual: `Portada. ${style}` },
-      ...middle.map((text, index) => ({ id: `f${index + 2}`, kind: "lamina" as const, title: `Lámina ${index + 2}`, text: clip(text, 160), visual: "Un dato o paso por lámina, jerarquía clara." })),
+      ...middle.map((text, index) => ({ id: `f${index + 2}`, kind: "lamina" as const, title: "Desarrollo", text: clip(text, 160), visual: "Un dato o paso por lámina, jerarquía clara." })),
       { id: `f${middle.length + 2}`, kind: "lamina", title: "Cierre", text: clip(body.at(-1) || "Llamado a la acción", 120), visual: "Logo y cierre de marca." },
     ];
   } else if (shape === "story") {
@@ -45,7 +45,7 @@ export function baseWireframe(input: { values: Record<string, string>; channel: 
     const scenes = body.slice(0, 5);
     frames = [
       { id: "f1", kind: "escena", title: "Gancho", text: clip(title, 80), visual: `Primeros segundos: lo más llamativo. ${style}`, duration: "0–3 s" },
-      ...scenes.map((text, index) => ({ id: `f${index + 2}`, kind: "escena" as const, title: `Escena ${index + 2}`, text: clip(text, 140), visual: "Texto en pantalla breve; subtítulos.", duration: `${3 + index * 4}–${7 + index * 4} s` })),
+      ...scenes.map((text, index) => ({ id: `f${index + 2}`, kind: "escena" as const, title: "Desarrollo", text: clip(text, 140), visual: "Texto en pantalla breve; subtítulos.", duration: `${3 + index * 4}–${7 + index * 4} s` })),
       { id: `f${scenes.length + 2}`, kind: "escena", title: "Cierre", text: "Marca y llamado a la acción", visual: "Logo y cierre.", duration: `${3 + scenes.length * 4}–${6 + scenes.length * 4} s` },
     ];
   } else {
