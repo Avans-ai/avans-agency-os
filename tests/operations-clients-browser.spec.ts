@@ -192,7 +192,10 @@ test("cartera filtrada recupera búsqueda y grilla al volver desde un módulo", 
   await page.getByRole("button", { name: "Vista de grilla" }).click();
   const listUrl = page.url();
   await page.getByRole("link", { name: /EPSA \/ Line Up/ }).last().click();
-  await page.getByRole("navigation", { name: "Navegación de EPSA / Line Up" }).getByRole("link", { name: "Contenidos" }).click();
+  const contentTab = page.getByRole("navigation", { name: "Navegación de EPSA / Line Up" }).getByRole("link", { name: "Contenidos" });
+  await contentTab.click();
+  // Ambas pantallas tienen «Volver». Esperar a que el módulo esté activo.
+  await expect(contentTab).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Volver", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Resumen de módulos" })).toBeVisible();
   await page.getByRole("link", { name: "Volver", exact: true }).click();
