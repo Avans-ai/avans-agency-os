@@ -799,6 +799,15 @@ test("Captura en una cuenta · texto, audio privado, recarga, restricciones y av
   expect((await page.request.post(post,{headers:{origin:REQUIRED},multipart:{...meta,voice:{name:"x.wav",mimeType:"audio/wav",buffer:Buffer.from("inválido")}}})).status()).toBe(422);
   expect((await page.request.post(post+"/expand",{headers:{origin:REQUIRED},data:{id:meta.id,text:"Una prueba",updatedAt:"fecha",revision:state.revision,guidelines:true}})).status()).toBe(403);
   await expect(page.getByRole("button",{name:"Ampliar con IA"})).toHaveCount(0);
+  const mobileBar=page.getByRole("navigation",{name:"Navegación móvil"});
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:848});
+    const bounds=await fab.boundingBox(),bar=await mobileBar.boundingBox();
+    expect(bounds!.y).toBeGreaterThanOrEqual(bar!.y);
+    expect(bounds!.x).toBeGreaterThanOrEqual((await mobileBar.getByRole("link",{name:"Mis tareas"}).evaluate(el=>el.getBoundingClientRect().right)));
+    expect(bounds!.x+bounds!.width).toBeLessThanOrEqual((await mobileBar.getByRole("link",{name:/Aprobaciones/}).boundingBox())!.x);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
   await page.screenshot({path:info.outputPath("ideas-390.png")});
   await page.setViewportSize({width:1440,height:900});
   await page.screenshot({path:info.outputPath("ideas-1440.png")});
@@ -845,7 +854,7 @@ test("Propuesta de ideas con respuesta simulada · revisable, borrador editable 
     expect(body.text).toBe("Textura del algodón");
     expect(Object.keys(body).sort()).toEqual(["guidelines","id","revision","text","updatedAt"]);
     calls++;
-    await route.fulfill({json:{proposal:{titulo:"De la fibra a la tela",canal:"Instagram",formato:"Reel",canales:'["Instagram"]',formatos:'{"Instagram":"Reel"}',idea:"Mostrar el recorrido del algodón",copy:"¿Cómo empieza?",brief:"Acercamiento de la fibra",controlPM:"Verificar el origen de los materiales",fecha:"2026-12-27"}}});
+    await route.fulfill({json:{remaining:0,proposal:{titulo:"De la fibra a la tela",canal:"Instagram",formato:"Reel",canales:'["Instagram"]',formatos:'{"Instagram":"Reel"}',idea:"Mostrar el recorrido del algodón",copy:"¿Cómo empieza?",brief:"Acercamiento de la fibra",controlPM:"Verificar el origen de los materiales",fecha:"2026-12-27"}}});
   });
   await page.reload();
   const card=page.getByRole("article").filter({hasText:"Textura del algodón"});

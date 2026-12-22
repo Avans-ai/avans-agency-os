@@ -350,3 +350,15 @@ textarea.input{resize:vertical;min-height:96px}
 .attention{overflow-wrap:anywhere;color:var(--av-text)}
 .attention .popList a{display:grid;gap:4px}
 .mobileHeader .attention{position:fixed;inset:68px 12px auto auto;max-height:calc(100dvh - 145px);overflow:auto}
+
+@media(max-width:767px){
+  .modal[aria-labelledby="idea-capture"]{inset:auto 0 0;height:auto;max-height:96dvh;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .modal[aria-labelledby="idea-capture"] .modalFoot{gap:10px}
+}
+
+@media(max-width:767px){
+  .shell:has([data-quick-idea]) .bottomNav{grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr) 62px minmax(0,1.24fr) minmax(0,.76fr);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .shell:has([data-quick-idea]) .bottomItem{min-height:66px;padding-inline:1px;font-size:clamp(10px,3.1vw,13px)}
+  .shell:has([data-quick-idea]) .bottomItem:nth-child(3){grid-column:4}
+  .shell:has([data-quick-idea]) .main{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+}

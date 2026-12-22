@@ -30,20 +30,33 @@ interface LocalSpeech{
 }
 
 // Nunca volver al reconocimiento remoto si falta el paquete local.
+type SpeechConstructor = {
+  new(): LocalSpeech;
+  available?:(options:{langs:string[];processLocally:true})=>Promise<string>;
+};
 export function localSpeech(track:MediaStreamTrack,onText:(text:string)=>void){
-  const w=window as unknown as {SpeechRecognition?:new()=>LocalSpeech;webkitSpeechRecognition?:new()=>LocalSpeech};
-  try{
-    const Constructor=w.SpeechRecognition||w.webkitSpeechRecognition;
-    if(!Constructor)return;
-    const speech=new Constructor();
-    if(!("processLocally" in speech))return;
-    speech.processLocally=true;
-    if(!speech.processLocally)return;
-    speech.lang="es-AR";speech.continuous=true;speech.interimResults=false;
-    speech.onresult=e=>{
-      for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onText(e.results[i][0].transcript.trim());
-    };
-    speech.start(track);
-    return ()=>{try{speech.stop();}catch{/* ya terminó */}};
-  }catch{return;}
+  const w=window as unknown as {SpeechRecognition?:SpeechConstructor;webkitSpeechRecognition?:SpeechConstructor};
+  const Constructor=w.SpeechRecognition||w.webkitSpeechRecognition;
+  if(!Constructor?.available)return;
+  let closed=false;
+  const speech=new Constructor();
+  if(!("processLocally" in speech))return;
+  speech.processLocally=true;
+  speech.continuous=true;speech.interimResults=false;
+  speech.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onText(e.results[i][0].transcript.trim());
+  };
+  const recognize=async()=>{
+    for(const lang of ["es-AR","es-ES"]){
+      const state=await Constructor.available!({langs:[lang],processLocally:true});
+      if(closed||track.readyState!=="live")return;
+      if(state==="available"&&speech.processLocally){
+        speech.lang=lang;
+        speech.start(track);
+        return;
+      }
+    }
+  };
+  void recognize().catch(()=>{ /* Se guarda el audio aunque no haya dictado. */ });
+  return ()=>{closed=true;try{speech.stop();}catch{/* sin reconocimiento activo */}};
 }

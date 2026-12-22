@@ -46,6 +46,10 @@ export const sharedEditorial=(slug:string)=>current?.slug===slug ?current.editor
 export const sharedManager = (slug: string) =>
   current ? current.slug === slug && current.manage : undefined;
 export const sharedAttempts = () => current?.attempts ?? 0;
+export function updateSharedAttempts(slug:string,remaining:number){
+  if(current?.slug===slug&&Number.isSafeInteger(remaining)&&remaining>=0)
+    current.attempts=Math.min(current.attempts,remaining);
+}
 export const sharedProfileAi = () => current?.profileAi === true;
 export const profileUnavailable = () => current?.profileError === true;
 export const sharedRevisions = () =>

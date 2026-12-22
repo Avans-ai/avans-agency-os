@@ -16,8 +16,8 @@ import s from "../os.module.css";
 export function IdeaCapture({client}:{client:OsClient}){
   const [open,setOpen]=useState(false);
   return <>
-    <button type="button" className={q.fab} onClick={()=>setOpen(true)} aria-label="Nueva idea" title={"Anotar o grabar una idea para "+client.name}>
-      <Lightbulb size={21} aria-hidden/><span>Nueva idea</span>
+    <button type="button" className={q.fab} data-quick-idea="true" onClick={()=>setOpen(true)} aria-label="Nueva idea" title={"Anotar o grabar una idea para "+client.name}>
+      <Lightbulb size={21} aria-hidden/><span><span>Nueva </span>idea</span>
     </button>
     {open&&<QuickNote key={client.slug} client={client} close={()=>setOpen(false)}/>}
   </>;
@@ -66,7 +66,7 @@ function QuickNote({client,close}:{client:OsClient;close:()=>void}){
       const parts: Blob[]=[];
       const start=Date.now();
       let ended=false;
-      let stopSpeech:(()=>void)|undefined;
+      const voiceRecognition:{stop?:()=>void}={};
       const timer=window.setInterval(()=>{
         const elapsed=Math.floor((Date.now()-start)/1000);
         setSeconds(Math.min(elapsed,60));
@@ -76,7 +76,7 @@ function QuickNote({client,close}:{client:OsClient;close:()=>void}){
         if(ended)return;
         ended=true;
         window.clearInterval(timer);
-        stopSpeech?.();
+        voiceRecognition.stop?.();
         if(!stopped.current)setPhase("processing");
         if(recorder.state!=="inactive")recorder.stop();
         tracks.forEach(track=>track.stop());
@@ -95,7 +95,9 @@ function QuickNote({client,close}:{client:OsClient;close:()=>void}){
         }finally{if(!stopped.current)setPhase("ready");}
       };
       recorder.start();
-      stopSpeech=localSpeech(tracks[0],part=>{if(!stopped.current)setText(old=>(old+" "+part).trim().slice(0,3000));});
+      try{
+        voiceRecognition.stop=localSpeech(tracks[0],part=>{if(!stopped.current)setText(old=>(old+" "+part).trim().slice(0,3000));});
+      }catch{ /* La captura de audio es independiente del dictado. */ }
       setPhase("recording");
     }catch{
       release.current();stream?.getTracks().forEach(track=>track.stop());

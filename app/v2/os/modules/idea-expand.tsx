@@ -3,7 +3,7 @@
 import { useEffect,useRef,useState } from "react";
 import { OSModal } from "../overlays";
 import { buttonClass } from "../ui";
-import { ensureSharedSaved,sharedOpen,sharedRevisions,sharedAttempts,sharedProfileAi } from "../shared-cache";
+import { ensureSharedSaved,sharedOpen,sharedRevisions,sharedAttempts,updateSharedAttempts,sharedProfileAi } from "../shared-cache";
 import type { ModuleRecord } from "./types";
 import q from "./ideas.module.css";
 import s from "../os.module.css";
@@ -34,6 +34,7 @@ export function ExpandIdea({item,onProposal,onClose}:{item:ModuleRecord;onPropos
       });
       const data=await result.json();
       if(!result.ok||!data.proposal?.titulo)throw Error(data.message||"No se pudo generar el borrador.");
+      updateSharedAttempts(item.client,data.remaining);
       onProposal(data.proposal);
     }catch(e){setLoading(false);setError(e instanceof Error?e.message:"No se pudo generar la propuesta.");}
   }

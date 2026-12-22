@@ -11,6 +11,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
+import { sharedOpen } from "../shared-cache";
 import { canEditDiscovery } from "../discovery/permissions";
 import { glossaryOf } from "../knowledge/profile-model";
 import { newSource } from "../knowledge/sources";
@@ -202,11 +203,16 @@ function StagesForm({ client, guidelines }: { client: OsClient; guidelines: Api 
   const people = Array.from(new Set([client.owner, ...client.team.map((member) => member.name), `Cliente · ${client.name}`, ...client.contacts.map((contact) => `Cliente · ${contact.name}`)].filter(Boolean)));
   return <form className={o.card} onSubmit={(event) => { event.preventDefault(); guidelines.save({ stages }); }} aria-labelledby="guide-stages">
     <header className={o.cardHead}><div><h3 id="guide-stages">Responsables y validadores por etapa</h3><p className={o.muted}>Se aplican solos a cada contenido al crearlo y en cada paso. El cliente puede ser responsable o validador. Solo un PM o administrador los cambia.</p></div>{editable ? <button type="submit" className={buttonClass("primary", true)} disabled={!dirty}>Guardar responsables</button> : <span className={o.tag}>Consulta</span>}</header>
+    {editable&&sharedOpen()&&<p className={o.muted}>Para avisarle a una persona específica, usá el correo con el que ingresa a Avans OS. Si lo dejás vacío, el aviso irá al rol de la etapa. Solo lo ven quienes ya tienen acceso de edición a esta cuenta.</p>}
     <ol className={o.stageTable}>{CONTENT_STAGES.map((stage, index) => {
       const current = guidelines.assignments[stage.id];
       return <li key={stage.id} className={o.stageRow}>
         <span><strong>{index + 1}. {stage.label}</strong><br /><small className={o.muted}>{STAGE_ROLE_LABEL[stage.role]} · {stage.does}</small></span>
-        {editable ? <label>Responsable<select className={s.input} value={stages[stage.id].owner} onChange={(event) => setStages({ ...stages, [stage.id]: { ...stages[stage.id], owner: event.target.value } })}><option value="">Según el equipo ({current.configured ? "—" : current.owner || "sin asignar"})</option>{Array.from(new Set([...people, stages[stage.id].owner].filter(Boolean))).map((person) => <option key={person}>{person}</option>)}</select></label> : <span>{current.owner || "Sin asignar"}{current.configured ? "" : <small className={o.muted}> · según el equipo</small>}</span>}
+        {editable && sharedOpen() && stage.role!=="client" ? <label>Responsable
+          <input className={s.input} placeholder={"Por rol · "+STAGE_ROLE_LABEL[stage.role]} maxLength={120}
+            value={stages[stage.id].owner} autoCapitalize="none" autoComplete="off"
+            onChange={e=>setStages({...stages,[stage.id]:{...stages[stage.id],owner:e.target.value}})}/>
+        </label>:editable ? <label>Responsable<select className={s.input} value={stages[stage.id].owner} onChange={(event) => setStages({ ...stages, [stage.id]: { ...stages[stage.id], owner: event.target.value } })}><option value="">Según el equipo ({current.configured ? "—" : current.owner || "sin asignar"})</option>{Array.from(new Set([...people, stages[stage.id].owner].filter(Boolean))).map((person) => <option key={person}>{person}</option>)}</select></label> : <span>{current.owner || "Sin asignar"}{current.configured ? "" : <small className={o.muted}> · según el equipo</small>}</span>}
         {editable ? <label>Validadores (separados por coma)<input className={s.input} value={stages[stage.id].validators} maxLength={400} onChange={(event) => setStages({ ...stages, [stage.id]: { ...stages[stage.id], validators: event.target.value } })} placeholder="Opcional" /></label> : <span><small className={o.muted}>{current.validators.join(", ") || "Sin validadores adicionales"}</small></span>}
       </li>;
     })}</ol>

@@ -30,5 +30,14 @@
 .check input{width:18px;height:18px;flex-shrink:0}
 .byline{font-size:13px}
 @media(max-width:1023px){.fab{bottom:calc(78px + env(safe-area-inset-bottom,0px));right:16px;min-height:48px;padding-inline:16px}}
-@media(max-width:600px){.bar input{flex-basis:100%}.bank{padding:0 12px 58px}.tools button{min-height:42px}.fab{max-width:160px;font-size:14px}.capture textarea{min-height:90px}}
+@media(max-width:600px){.bar input{flex-basis:100%}.bank{padding:0 12px 18px}.tools button{min-height:42px}.fab{max-width:160px;font-size:14px}.capture textarea{min-height:90px}}
 @media(min-width:1024px) and (max-width:1279px){.fab{bottom:calc(78px + env(safe-area-inset-bottom,0px))}}
+
+/* El acceso flotante ocupa un lugar propio en la barra móvil, fuera del reproductor. */
+@media(max-width:767px){
+  .fab{z-index:51;left:50%;right:auto;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom,0px));flex-direction:column;width:54px;height:54px;padding:0;gap:0;border:2px solid var(--av-chrome);background:#ff8769;color:#17191c;box-shadow:0 0 0 1px #ff8769;font-size:12px}
+  .fab:hover{background:#ffa188}
+  .fab svg{color:inherit}
+  .fab>span{text-transform:capitalize}
+  .fab>span>span{display:none}
+}
