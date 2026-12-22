@@ -133,7 +133,10 @@ export function valuePresent(v: unknown) {
 }
 export function itemMissing(item: KnowledgeItem, bp: Blueprint) {
   const values = itemValues(item);
+  // Una respuesta de la ficha o una decisión del plan también puede ser el respaldo directo.
+  const direct = bp.id==="contentAxes" && item.section===bp.id && !!item.axisRefs?.length;
   return [...bp.fields, ...commonKnowledgeFields]
+    .filter(f=>!direct || (f.key!=="sourceIds" && f.key!=="icpIds"))
     .filter(
       (f) =>
         f.required &&

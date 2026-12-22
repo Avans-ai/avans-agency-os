@@ -1,6 +1,7 @@
 /* IA de Contenidos · pedido, validación y aislamiento por cliente (sin dependencias de navegador).
  * Todo el contexto viaja rotulado con el cliente; un pedido que mezcla cuentas se rechaza. */
 import { z } from "zod";
+import { LAYOUTS,MOTIFS,compositionProperties } from "../../app/v2/os/modules/sketch-layout";
 import { AUDIT_CATEGORIES } from "../../app/v2/os/modules/content-audit";
 
 export const CONTENT_AI_ACTIONS = ["copy", "improve", "variants", "tone", "wireframe", "audit"] as const;
@@ -29,6 +30,7 @@ export const contentAiRequestSchema = z.object({
   documents: z.array(z.object({ clientSlug: slug, title: text(200), summary: text(800) })).max(20).default([]),
   options: z.object({
     tone: text(120).optional(), instruction: text(600).optional(), channel: text(30).optional(), format: text(40).optional(),
+    frames: z.array(z.object({title:text(120),text:text(400),visual:text(300),duration:text(20),layout:z.enum(LAYOUTS),motif:z.enum(MOTIFS)}).strict()).max(20).optional(),
     findings: z.array(z.object({ element: text(300), rule: text(400), reason: text(600), recommendation: text(600) })).max(20).optional(),
   }).default({}),
 });
@@ -61,7 +63,8 @@ const proposal = { type: "object", additionalProperties: false, required: ["labe
 } } as const;
 export const PROPOSALS_SCHEMA = { type: "object", additionalProperties: false, required: ["proposals", "notes"], properties: { proposals: { type: "array", items: proposal }, notes: { type: "array", items: { type: "string" } } } } as const;
 export const WIREFRAME_SCHEMA = { type: "object", additionalProperties: false, required: ["frames", "notes"], properties: {
-  frames: { type: "array", items: { type: "object", additionalProperties: false, required: ["kind", "title", "text", "visual", "duration"], properties: {
+  frames: { type: "array", items: { type: "object", additionalProperties: false, required: ["kind", "title", "text", "visual", "duration","layout","motif"], properties: {
+    ...compositionProperties,
     kind: { type: "string", enum: ["imagen", "lamina", "pantalla", "escena"] }, title: { type: "string", description: "Hasta 70 caracteres" }, text: { type: "string", description: "Hasta 160 caracteres" }, visual: { type: "string", description: "Una frase de hasta 160 caracteres" }, duration: { type: "string" },
   } } },
   notes: { type: "string", description: "Una frase de hasta 250 caracteres" },
@@ -81,7 +84,7 @@ export const proposalsOutput = z.object({
   notes: z.array(text(400)).max(8),
 });
 export const wireframeOutput = z.object({
-  frames: z.array(z.object({ kind: z.enum(["imagen", "lamina", "pantalla", "escena"]), title: text(160), text: text(500), visual: text(400), duration: text(30) })).min(1).max(20),
+  frames: z.array(z.object({ layout:z.enum(LAYOUTS),motif:z.enum(MOTIFS),kind: z.enum(["imagen", "lamina", "pantalla", "escena"]), title: text(120), text: text(400), visual: text(300), duration: text(20) })).min(1).max(20),
   notes: text(800),
 });
 export const auditOutput = z.object({

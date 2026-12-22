@@ -1,15 +1,17 @@
 "use client";
 
-/* El original local sirve para previsualizar en este dispositivo. No reemplaza al
- * archivo de Diseño que se entrega a revisión ni cambia el estado de la pieza. */
+/* La carga de originales y el envío a validación son acciones independientes. */
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Image as Photo, Pencil, Upload, Video } from "lucide-react";
 import type { OsClient } from "../os-data";
 import type { ModuleRecord } from "./types";
+import {sharedOpen,sharedHasOriginals} from "../shared-cache";
+import {listOriginals,attachOriginals} from "./original-upload";
 import { ChannelLogo } from "./channel-logo";
-import { formatShape } from "./content-channels";
-import { baseWireframe, wireframeFor } from "./content-wireframe";
+import { formatShape, pieceChannels, pieceFormats } from "./content-channels";
+import { baseWireframe, wireframeFor, type Wireframe } from "./content-wireframe";
+import { SketchCanvas } from "./sketch-canvas";
 import { safeContentUrl } from "./content-workflow";
 import m from "./content-media.module.css";
 
@@ -19,9 +21,10 @@ type Props = {
   channel: string;
   format: string;
   copy: string;
+  sketch?:Wireframe|null;
   thumb?: string | null;
   canUpload: boolean;
-  onEditWireframe?: () => void;
+  onEditWireframe?: (index:number) => void;
 };
 type Media = { url: string; video: boolean };
 const IMAGES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -54,12 +57,13 @@ function originals(scope: string, changes?: { start: number; files: File[] }): P
   });
 }
 
-async function checkFile(file: File, allowVideo: boolean) {
+async function checkFile(file: File, allowVideo: boolean, shared:boolean) {
+  if(shared&&(file.type==="video/webm"||file.type==="image/gif"))throw Error(allowVideo?"Usá JPG, PNG, WebP o MP4.":"Usá imágenes JPG, PNG o WebP.");
   const video = MOVIES.includes(file.type);
   if (!IMAGES.includes(file.type) && !(video && allowVideo)) {
     throw new Error(allowVideo ? "Elegí una imagen JPG, PNG, GIF, WebP o un video MP4 o WebM." : "Elegí imágenes JPG, PNG, GIF o WebP.");
   }
-  const max = video ? 100 : 15;
+  const max = video ? shared?20:100 : 15;
   if (!file.size || file.size > max * 1024 * 1024) throw new Error(`Archivo vacío o mayor a ${max} MB.`);
   const url = URL.createObjectURL(file);
   try {
@@ -90,8 +94,17 @@ export function ContentMedia(props: Props) {
   return <Gallery key={scope} {...props} scope={scope} />;
 }
 
-function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEditWireframe, scope }: Props & { scope: string }) {
+function allowTypes(format:string,images:string[],shared:boolean){
+  return (["video","story"].includes(formatShape(format))?[...images,...(shared?["video/mp4"]:MOVIES)]:images).join(",");
+}
+
+function Gallery({ client, record, channel, format, copy, sketch, thumb, canUpload, onEditWireframe, scope }: Props & { scope: string }) {
   const [media, setMedia] = useState(new Map<number, Media>());
+  const shared=sharedOpen();
+  const images=shared?IMAGES.filter(t=>t!=="image/gif"):IMAGES;
+  const accept=allowTypes(format,images,shared);
+  const [retry,setRetry]=useState(0);
+  const [unavailable,setUnavailable]=useState(false);
   const [position, setPosition] = useState(0);
   const [preferArt, setPreferArt] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(true);
@@ -102,7 +115,7 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
   const v = record.values;
   const shape = formatShape(format);
   const allowVideo = shape === "video" || shape === "story";
-  const saved = wireframeFor(v, channel, format);
+  const saved = sketch?.channel===channel&&sketch.format===format?sketch:wireframeFor(v, channel, format);
   const wire = saved?.frames.length && saved.shape === shape && saved.channel === channel
     ? saved : baseWireframe({ values: { ...v, copy }, channel, format, visual: {}, at: record.updatedAt, by: record.user });
   const count = Math.max(wire.frames.length, ...Array.from(media.keys(), (n) => n + 1));
@@ -110,9 +123,12 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
   const frame = wire.frames[index];
   const original = media.get(index);
   const artwork = original?.url || (index === 0 ? thumb : null);
-  const showArt = Boolean(artwork && (!frame || (preferArt ?? Boolean(original))));
+  const showArt = Boolean(artwork && (!frame || (preferArt ?? (Boolean(original)&&!sketch))));
+  const showUpload = !original&&canUpload&&(!artwork||record.source!=="demo");
+  const inRecord=!!channel&&!!format&&pieceChannels(v).includes(channel)&&pieceFormats(v)[channel]===format;
+  const canPick=canUpload&&Boolean(channel&&format)&&(!shared||inRecord);
   const maxFiles = shape === "carousel" ? (channel === "LinkedIn" ? 20 : 10) : wire.frames.length;
-  const canAdd = canUpload && Boolean(channel && format) && index < maxFiles;
+  const canAdd = canPick && index < maxFiles;
 
   function display(files: Map<number, File>) {
     if (!mounted.current) return;
@@ -124,14 +140,24 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
   useEffect(() => {
     mounted.current = true;
     let current = true;
-    originals(scope).then((files) => {
-      if (current) display(files);
-    }).catch(() => {
-      if (current) setError("No se pudieron leer los originales de este navegador.");
-    }).finally(() => { if (current) setBusy(false); });
-    return () => { mounted.current = false; current = false; };
-  }, [scope]);
-  useEffect(() => () => media.forEach((item) => URL.revokeObjectURL(item.url)), [media]);
+    const load=async()=>{
+      try{
+        if(shared){
+          const next=inRecord&&sharedHasOriginals(client.slug)?await listOriginals(client.slug,{channel,format,piece:record.id}):new Map<number,Media>();
+          if(current)setMedia(next);
+        }else{
+          const files=await originals(scope);
+          if(current)display(files);
+        }
+        if(current)setUnavailable(false);
+      }catch{
+        if(current)setUnavailable(true);
+      }finally{if(current)setBusy(false);}
+    };
+    void load();
+    return ()=>{mounted.current=false;current=false;};
+  },[scope,client.slug,record.id,channel,format,shared,inRecord,retry]);
+  useEffect(()=>()=>media.forEach(item=>{if(item.url.startsWith("blob:"))URL.revokeObjectURL(item.url);}),[media]);
   useEffect(() => {
     const rail = strip.current;
     const selected = rail?.children.item(index) as HTMLElement | null;
@@ -139,22 +165,28 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
   }, [index]);
 
   async function addFiles(files: File[]) {
-    if (!files.length || !canAdd || busy) return;
+    if (!files.length || !canAdd || busy || unavailable) return;
     if (index + files.length > maxFiles) {
       setError(`Desde esta posición podés subir hasta ${maxFiles - index} archivo(s).`);
       return;
     }
-    if (files.some((_, i) => media.has(index + i)) && !window.confirm("¿Reemplazar los originales locales de las posiciones seleccionadas?")) return;
+    if (files.some((_, i) => media.has(index + i)) && !window.confirm("¿Reemplazar los originales de las posiciones seleccionadas?")) return;
     setError("");
     setBusy(true);
     try {
-      for (const file of files) await checkFile(file, allowVideo);
+      for (const file of files) await checkFile(file, allowVideo,shared);
       if (!mounted.current) return;
-      const updated = await originals(scope, { start: index, files });
-      display(updated);
+      if(shared){
+        const target={channel,format,piece:record.id};
+        await attachOriginals(client.slug,target,index,files);
+        if(!mounted.current)return;
+        try{setMedia(await listOriginals(client.slug,target));}catch{setUnavailable(true);}
+      }else{
+        display(await originals(scope,{start:index,files}));
+      }
       setPreferArt(true);
     } catch (reason) {
-      setError(reason instanceof Error && !(reason instanceof DOMException) ? reason.message : "No se pudo guardar. Revisá el espacio disponible en el navegador.");
+      setError(reason instanceof Error && !(reason instanceof DOMException||reason instanceof TypeError) ? reason.message : shared?"Revisá la conexión y volvé a intentar.":"Revisá el espacio disponible en el navegador.");
     } finally {
       setBusy(false);
     }
@@ -162,18 +194,11 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
 
   return <article className={m.mock} aria-label={`Vista previa en ${channel || "canal a definir"}`}>
     <header><ChannelLogo channel={channel} size={18} decorative /><strong>{client.name}</strong><small>{format || "Sin formato"}</small></header>
-    <div className={m.canvas} data-aspect={wire.aspect}>
+    <div className={m.canvas} data-sketch={!showArt&&!!frame} data-aspect={wire.aspect}>
       {showArt && artwork ? original?.video
         ? <video key={artwork} src={artwork} controls playsInline preload="metadata" aria-label={`Video de ${v.titulo}`} />
         : <img src={artwork} alt={`Pieza de ${v.titulo} · ${index + 1}`} />
-        : frame ? <div className={m.wire}>
-          <div className={m.visual} title={frame.visual}>
-            {artwork && !original?.video ? <img src={artwork} alt={`Referencia de ${v.titulo}`} /> : wire.provider==="anthropic" && frame.visual ? <div className={m.visualGuide}>{shape==="video"?<Video size={22}/>:<Photo size={22}/>}<small>{frame.visual}</small></div> : shape === "video" ? <Video size={32} strokeWidth={1.25} /> : <Photo size={32} strokeWidth={1.25} />}
-            {frame.duration ? <span>{frame.duration}</span> : null}
-          </div>
-          <strong title={frame.title}>{frame.title}</strong>
-          <span title={frame.text}>{frame.text}</span>
-        </div> : null}
+        : frame ? <SketchCanvas frame={frame} index={index} total={wire.frames.length} aspect={wire.aspect}/> : null}
     </div>
     {count > 1 ? <div className={m.nav}>
       <button type="button" aria-label="Lámina anterior" disabled={index === 0} onClick={() => setPosition(index - 1)}><ChevronLeft size={18} /></button>
@@ -182,7 +207,7 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
           const item = media.get(i);
           const image = item?.url || (i === 0 ? thumb : null);
           return <button type="button" key={i} aria-label={`Ver lámina ${i + 1}`} aria-pressed={index === i} onClick={() => setPosition(i)}>
-            {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : <span aria-hidden><Photo size={15}/></span>}
+            {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : wire.frames[i] ? <SketchCanvas frame={wire.frames[i]} index={i} total={wire.frames.length} aspect={wire.aspect} thumbnail/> : <span aria-hidden><Photo size={15}/></span>}
           </button>;
         })}
       </div>
@@ -191,16 +216,22 @@ function Gallery({ client, record, channel, format, copy, thumb, canUpload, onEd
     <div className={m.tools}>
       <div className={m.switch}>
         <button type="button" aria-pressed={!showArt} disabled={!frame} onClick={() => setPreferArt(false)}>Boceto</button>
-        <button type="button" aria-pressed={Boolean(showArt)} disabled={!artwork} onClick={() => setPreferArt(true)}>{!original && artwork && record.source === "demo" ? "Ejemplo" : "Original"}</button>
+        <button type="button" aria-pressed={Boolean(showArt)} disabled={!artwork&&(!canAdd||busy||unavailable)} title={showUpload?"Subir original para esta lámina":"Ver original"} onClick={()=>{
+          if(canAdd&&!busy&&!unavailable&&(!artwork||showUpload))upload.current?.click();
+          else if(artwork)setPreferArt(true);
+        }}>{!original && artwork && record.source === "demo" ? "Ejemplo" : "Original"}</button>
       </div>
-      {onEditWireframe ? <button type="button" aria-label="Editar boceto" title="Editar boceto" onClick={onEditWireframe}><Pencil size={15} /></button> : null}
     </div>
+    {onEditWireframe&&frame&&<button type="button" className={m.upload} onClick={()=>{setPreferArt(false);onEditWireframe(index);}}><Pencil size={14}/>Editar boceto</button>}
     {canAdd ? <>
-      <input ref={upload} type="file" hidden aria-label="Archivos originales" accept={(allowVideo ? [...IMAGES, ...MOVIES] : IMAGES).join(",")} multiple={maxFiles > 1} disabled={busy}
+      <input ref={upload} type="file" hidden aria-label="Archivos originales" accept={accept} multiple={maxFiles > 1} disabled={busy||unavailable}
         onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; void addFiles(files); }} />
-      <button type="button" className={m.upload} disabled={busy} onClick={() => upload.current?.click()} title={maxFiles > 1 ? `Uno o varios archivos a partir de la posición ${index + 1}` : undefined}><Upload size={15} />{busy ? "Cargando…" : original ? "Reemplazar original" : "Subir original"}</button>
+      <button type="button" className={m.upload} disabled={busy||unavailable} onClick={() => upload.current?.click()} title={maxFiles > 1 ? `Uno o varios archivos a partir de la posición ${index + 1}` : undefined}><Upload size={15} />{busy ? "Cargando…" : original ? "Reemplazar original" : "Subir original"}</button>
     </> : null}
-    {canAdd || original ? <small className={m.note}>Originales solo en este navegador</small> : null}
+    {unavailable?<small role="alert" className={m.error}>No se pudieron abrir los originales.
+      <button type="button" disabled={busy} onClick={()=>{setBusy(true);setRetry(n=>n+1);}}>Reintentar</button>
+    </small>:canAdd||original?<small className={m.note}>{shared?
+      (original?"Original guardado · Acceso interno":count>1?"Subí una o varias imágenes desde la lámina "+(index+1):"Archivo privado del equipo"):"Originales solo en este navegador"}</small>:null}
     {error ? <small role="alert" className={m.error}>{error}</small> : null}
     {safeContentUrl(v.archivoDiseno) ? <a href={v.archivoDiseno} target="_blank" rel="noreferrer">Abrir pieza {v.version || ""}<ExternalLink size={13} /></a> : null}
   </article>;

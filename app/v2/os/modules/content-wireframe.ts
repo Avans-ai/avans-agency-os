@@ -6,7 +6,9 @@
  * configurada) puede proponer otra. Ambas se editan y se regeneran; se guardan en `wireframe`. */
 import { formatAspect, formatShape, type FormatShape } from "./content-channels";
 
-export type WireframeFrame = { id: string; kind: "imagen" | "lamina" | "pantalla" | "escena"; title: string; text: string; visual: string; duration?: string };
+import { composition, type Composition } from "./sketch-layout";
+
+export type WireframeFrame = Composition & { id: string; kind: "imagen" | "lamina" | "pantalla" | "escena"; title: string; text: string; visual: string; duration?: string };
 export type Wireframe = { channel: string; format: string; shape: FormatShape; aspect: "4:5" | "9:16"; frames: WireframeFrame[]; source: "base" | "ia" | "manual"; generatedAt: string; by: string; notes?: string; provider?: string; model?: string };
 
 function sentences(text: string) {
@@ -65,6 +67,7 @@ export function readWireframe(raw?: string): Wireframe | null {
 /** Normaliza un boceto editado o recibido (límites de tamaño y cantidad de cuadros). */
 export function cleanWireframe(input: Wireframe): Wireframe {
   const frames = input.frames.slice(0, 20).map((frame, index) => ({
+    ...composition(frame, index, input.frames.length),
     id: frame.id || `f${index + 1}`,
     kind: (["imagen", "lamina", "pantalla", "escena"] as const).includes(frame.kind) ? frame.kind : "lamina",
     title: String(frame.title || "").slice(0, 120), text: String(frame.text || "").slice(0, 400), visual: String(frame.visual || "").slice(0, 300),

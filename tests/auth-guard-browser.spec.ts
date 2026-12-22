@@ -75,6 +75,7 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   const voices=new Map<string,Buffer>();
+  const signed=new Set<string>(), originals=new Map<string,Buffer>();
   stub = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://stub");
     const bearer = request.headers.authorization?.replace(/^Bearer\s+/i, "");
@@ -83,6 +84,37 @@ test.beforeAll(async () => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    const storage="/storage/v1/object/", resource=url.pathname.slice(storage.length);
+    if(url.pathname.startsWith(storage)&&resource.startsWith("upload/sign/avans-client-files/")){
+      if(request.method==="POST"&&bearer==="private-stub"){
+        signed.add(resource);
+        return json(200,{url:"/object/"+resource+"?token=local"});
+      }
+      response.setHeader("Access-Control-Allow-Origin",REQUIRED);
+      response.setHeader("Access-Control-Allow-Methods","PUT, OPTIONS");
+      response.setHeader("Access-Control-Allow-Headers","*");
+      if(request.method==="OPTIONS")return json(200,{});
+      if(request.method!=="PUT"||url.searchParams.get("token")!=="local"||!signed.delete(resource))return json(403,{});
+      const chunks:Buffer[]=[];
+      for await (const chunk of request)chunks.push(Buffer.from(chunk));
+      const form=await new Response(Buffer.concat(chunks),{headers:{"Content-Type":request.headers["content-type"]!}}).formData();
+      const file=form.get("");
+      if(!file||typeof file==="string")return json(400,{});
+      originals.set(resource.slice("upload/sign/".length),Buffer.from(await file.arrayBuffer()));
+      return json(200,{});
+    }
+    if(url.pathname===storage+"sign/avans-client-files"&&request.method==="POST"&&bearer==="private-stub"){
+      let raw="";
+      for await(const chunk of request)raw+=chunk;
+      const {paths}=JSON.parse(raw) as {paths:string[]};
+      return json(200,paths.map(path=>({path,signedURL:"/object/sign/avans-client-files/"+path+"?token=local"})));
+    }
+    if(url.pathname.startsWith(storage)&&resource.includes("/originals/")&&request.method==="GET"){
+      const key=resource.replace(/^(authenticated|sign)\//,"");
+      if(!(bearer==="private-stub"||url.searchParams.get("token")==="local")||!originals.has(key))return json(404,{});
+      response.writeHead(200,{"Content-Type":"image/png"});
+      return response.end(originals.get(key));
+    }
     if(url.pathname.startsWith("/storage/v1/object/")&&bearer==="private-stub"){
       const file=url.pathname.replace("/authenticated/","/");
       if(request.method==="POST"){
@@ -1194,4 +1226,279 @@ test("Si el proveedor falla conserva los campos y deja crear a mano sin repetir 
   await submit.click();
   await expect(page.getByLabel("Copy del contenido")).toHaveValue("");
   expect(calls).toBe(1);
+});
+
+test("Ejes con Claude simulado · ficha y plan, edición, aprobación individual, calendario y tarea del PM",async({page,context},info)=>{
+  const {exampleState,exampleSlug,examplePiece}=await import("../lib/content-workspace/axis-example");
+  const {axisDrafts,axisRequest}=await import("../lib/content-workspace/axis-proposals");
+  const {axisSources,resolveAxisRefs}=await import("../app/v2/os/knowledge/axis-sources");
+  const base=exampleState();
+  const seed=JSON.parse(JSON.stringify(base).replaceAll(exampleSlug,account.slug)) as typeof base;
+  const old={...tables};
+  const api=REQUIRED+"/api/content-workspace/"+account.slug;
+  const root=REQUIRED+"/v2/clientes/"+account.slug;
+  const scope={organization_id:account.organization_id,client_id:account.id,revision:1};
+  tables.client_discoveries=[{...scope,payload:{workspaceV1:{"knowledge:v1":seed.knowledge}}}];
+  tables.content_workspaces=[{...scope,document:seed.document}];
+  tables.knowledge_sources=[];
+  try{
+    await signIn(context,trialAdmin);
+    const disabled=await page.request.post(api+"/axes",{headers:{origin:REQUIRED},data:{sources:[{id:"q:companyProfile.definition",version:"t"}],revision:0}});
+    expect(disabled.status()).toBe(403);
+    expect((await page.request.post(api+"/axes",{headers:{origin:"https://other.example"},data:{}})).status()).toBe(403);
+    expect((await page.request.get(REQUIRED+"/api/content-workspace/"+exampleSlug)).status()).toBe(403);
+    let calls=0;
+    await page.route(api,async route=>{
+      if(route.request().method()!=="GET")return route.continue();
+      const response=await route.fetch();
+      await route.fulfill({response,json:{...await response.json(),axisAi:true,attempts:2}});
+    });
+    await page.route(api+"/axes",async route=>{
+      calls++;
+      const req=axisRequest.parse(route.request().postDataJSON());
+      const selected=resolveAxisRefs(axisSources(seed.knowledge,account.slug),req.sources);
+      expect(selected.map(s=>s.group)).toEqual(["Ficha","Plan de marketing"]);
+      const common={description:"Un chequeo antes de salir de casa. Listas con lo necesario para guardar.",formats:"Carrusel y post",insight:"Facilitar el primer tramo sin olvidos.",audience:"Familias que viajan",references:["F1","F2"],piecesPerMonth:3};
+      const items=axisDrafts({axes:["Preparativos del viaje","Pausas y recorridos","Movilidad laboral"].map(name=>({...common,name}))},selected,[],{actor:"Ana Pérez",at:"2026-12-22T14:00:00.000Z"});
+      await route.fulfill({json:{items,remaining:1}});
+    });
+    const plan=root+"?view=plan#plan-contenidos";
+    const read=async()=> (await (await page.request.get(api)).json());
+    const studio=page.locator("#ejes-propuestos");
+    const first=studio.getByRole("article",{name:"Preparativos del viaje"});
+    await page.goto(plan);
+    await studio.getByRole("button",{name:"Proponer ejes con Claude"}).click();
+    const dlg=page.getByRole("dialog",{name:"Proponer ejes con Claude"});
+    await expect(dlg.getByRole("button",{name:"Generar propuestas"})).toBeDisabled();
+    await dlg.getByRole("checkbox").nth(0).check();
+    await dlg.getByRole("checkbox").nth(2).check();
+    await dlg.getByRole("button",{name:"Generar propuestas"}).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(first).toBeVisible();
+    await page.reload();
+    await expect(studio.getByRole("article")).toHaveCount(3);
+    await studio.screenshot({path:info.outputPath("axes.png")});
+    const pieceUrl=root+"/contenido?seccion=calendario&pieza="+examplePiece;
+    await page.goto(pieceUrl);
+    await page.getByRole("button",{name:"Editar datos"}).click();
+    const editData=page.getByRole("dialog",{name:"Editar contenido"});
+    await expect(editData.getByLabel("Eje temático").locator("option")).toHaveCount(1);
+    await editData.getByRole("button",{name:"Cancelar"}).click();
+    await page.goto(plan);
+    await first.getByRole("button",{name:"Revisar propuesta"}).click();
+    const editor=page.getByRole("dialog",{name:"Revisar eje temático"});
+    const name="Preparación de viajes en auto";
+    await editor.getByLabel("Nombre del eje").fill(name);
+    await editor.getByRole("button",{name:"Guardar borrador"}).click();
+    await expect(editor).toHaveCount(0);
+    await page.reload();
+    await page.setViewportSize({width:390,height:844});
+    const edited=studio.getByRole("article",{name});
+    await expect(edited).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await studio.screenshot({path:info.outputPath("axes-390.png")});
+    await edited.getByRole("button",{name:"Revisar propuesta"}).click();
+    await expect(editor.getByLabel("Nombre del eje")).toHaveValue(name);
+    await editor.getByRole("button",{name:"Aprobar eje"}).click();
+    await expect(editor).toHaveCount(0);
+    await expect(edited.getByText("Aprobado",{exact:true})).toBeVisible();
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(pieceUrl);
+    await page.getByRole("button",{name:"Editar datos"}).click();
+    await expect(editData.getByLabel("Eje temático").locator("option")).toHaveCount(2);
+    await editData.getByLabel("Eje temático").selectOption({label:name});
+    const save=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+    await editData.getByRole("button",{name:"Guardar cambios",exact:true}).click();
+    expect((await save).status()).toBe(200);
+    await page.reload();
+    const timeline=page.getByRole("complementary",{name:"Validación"});
+    await openCurrentStage(timeline);
+    const audit=page.waitForResponse(r=>r.url().endsWith("/api/content-ai/audit"));
+    await timeline.getByRole("button",{name:"Enviar a revisión interna"}).click();
+    const answer=await audit;
+    expect(answer.status()).toBe(200);
+    const result=await answer.json();
+    expect(result.rules.findings.filter((f:{severity:string})=>f.severity==="critical")).toEqual([]);
+    if(result.rules.findings.length)await timeline.getByRole("button",{name:"Confirmar envío al gestor"}).click();
+    await expect.poll(async()=>(await read()).document["module:contenidos:piezas"][0].values.estado).toBe("Revisión interna de producción");
+    await page.reload();
+    await expect(timeline.locator('li[aria-current="step"]')).toContainText("Revisión interna de producción");
+    const data=await read();
+    expect(data.document.workflow.tasks.filter((t:{status:string})=>t.status!=="Hecho")).toMatchObject([{title:"Revisar propuesta · Prueba IA · Antes de salir a la ruta",status:"En aprobación"}]);
+    expect(data.profile.document["knowledge:v1"].plan.modules.contenidos.filter((item:{status:string})=>item.status==="Validado")).toHaveLength(1);
+    expect(JSON.parse(data.document["module:contenidos:piezas"][0].values.contentTransitions)).toHaveLength(1);
+    const notices=await (await page.request.get(REQUIRED+"/api/content-attention")).json();
+    expect(notices.items.filter((i:{href:string})=>i.href.includes(examplePiece))).toHaveLength(1);
+    expect(calls).toBe(1);
+  }finally{Object.assign(tables,old);}
+});
+
+test("Bocetos · regeneración simulada sobre la edición actual, deshacer, error recuperable y persistencia por canal",async({page,context},info)=>{
+  const {exampleState,exampleSlug,examplePiece}=await import("../lib/content-workspace/axis-example");
+  const {sketchRequest,sketchResult,sketchPrompt}=await import("../lib/content-workspace/sketch");
+  const {records,piecesKey}=await import("../lib/content-workspace/model");
+  const base=exampleState();
+  const seed=JSON.parse(JSON.stringify(base).replaceAll(exampleSlug,account.slug)) as typeof base;
+  const piece=records(seed.document,piecesKey)[0];
+  const old={...tables};
+  const api=REQUIRED+"/api/content-workspace/"+account.slug;
+  const scope={organization_id:account.organization_id,client_id:account.id,revision:1};
+  tables.client_discoveries=[{...scope,payload:{workspaceV1:{"knowledge:v1":seed.knowledge}}}];
+  tables.content_workspaces=[{...scope,document:seed.document}];
+  tables.knowledge_sources=[];
+  try{
+    await signIn(context,trialAdmin);
+    const data={channel:"Instagram",format:"Carrusel",revision:0,pieceId:piece.id,updatedAt:piece.updatedAt,guidelines:true,frames:[]};
+    for(const origin of [REQUIRED,"https://other.example"])
+      expect((await page.request.post(api+"/sketch",{headers:{origin},data})).status()).toBe(403);
+    const title="Antes de viajar en auto";
+    const body="Tres pasos para preparar tu próxima salida a la ruta.";
+    const visual="Auto de frente sobre una ruta al amanecer. Dejar aire sobre el camino para el título.\nMostrar el vehículo y el paisaje en dos mitades. Usar un encuadre abierto, sin tapar las señales y sin agregar marcas en la escena.";
+    let calls=0;
+    await page.route(api,async route=>{
+      if(route.request().method()!=="GET")return route.continue();
+      const response=await route.fetch();
+      await route.fulfill({response,json:{...await response.json(),sketchAi:true,attempts:3}});
+    });
+    await page.route(api+"/sketch",async route=>{
+      const input=sketchRequest.parse(route.request().postDataJSON());
+      expect(input.frames[0]).toMatchObject({title,text:body,visual,layout:"hero"});
+      expect(input.frames).toHaveLength(4);
+      const prompt=sketchPrompt(input,seed.document,account.slug);
+      expect(JSON.parse(prompt.user).cuadros[0].visual).toBe(visual);
+      expect(prompt.user).not.toContain("LinkedIn");
+      if(++calls===1)return route.fulfill({status:503,json:{message:"Servicio en pausa",remaining:2}});
+      const frames=sketchResult({frames:input.frames.map((f,i)=>({
+        index:i+1,layout:["poster","headline","badge","sequence"][i],motif:f.motif,
+      }))},input);
+      const meta={runId:"qa-"+calls,provider:"anthropic",model:"simulado",at:new Date().toISOString(),durationMs:10,loggedOnServer:true};
+      return route.fulfill({json:{result:{frames,notes:""},meta,remaining:3-calls}});
+    });
+    await page.setViewportSize({width:1750,height:1300});
+    await page.goto(REQUIRED+"/v2/clientes/"+account.slug+"/contenido?seccion=calendario&pieza="+examplePiece);
+    const open=page.getByRole("button",{name:"Editar boceto"});
+    await open.click();
+    const card=page.getByRole("region",{name:"Boceto preliminar"});
+    const tiles=card.getByRole("listitem");
+    await expect(tiles).toHaveCount(4);
+    const first=tiles.first();
+    const titleField=first.getByLabel("Título",{exact:true});
+    const textField=first.getByLabel("Texto",{exact:true});
+    const indication=first.getByLabel("Indicación visual");
+    const layout=first.getByRole("combobox");
+    const generate=card.getByRole("button",{name:"Regenerar boceto con IA"});
+    const noClipping=async()=>{
+      await expect.poll(()=>card.locator("textarea").evaluateAll(fields=>fields.filter(
+        f=>f.scrollHeight>f.clientHeight+1||f.scrollWidth>f.clientWidth+1
+      ).map(f=>f.getAttribute("aria-label")))).toEqual([]);
+    };
+    await titleField.fill(title);
+    await textField.fill(body);
+    await indication.fill(visual);
+    await expect(layout).toHaveValue("hero");
+    await expect(card.getByLabel("Canal",{exact:true})).toBeDisabled();
+    await noClipping();
+    await generate.click();
+    await expect(card.getByRole("alert")).toHaveText("Servicio en pausa");
+    await expect(indication).toHaveValue(visual);
+    await generate.click();
+    await expect(layout).toHaveValue("poster");
+    await card.getByRole("button",{name:"Deshacer propuesta"}).click();
+    await expect(layout).toHaveValue("hero");
+    await expect(titleField).toHaveValue(title);
+    await generate.click();
+    await expect(layout).toHaveValue("poster");
+    await expect(textField).toHaveValue(body);
+    await noClipping();
+    await card.screenshot({path:info.outputPath("boceto.png")});
+    await page.setViewportSize({width:390,height:844});
+    await noClipping();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await first.screenshot({path:info.outputPath("boceto-390.png")});
+    expect(calls).toBe(3);
+    const saving=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+    await card.getByRole("button",{name:"Guardar boceto"}).click();
+    expect((await saving).status()).toBe(200);
+    await page.reload();
+    await open.click();
+    await expect(layout).toHaveValue("poster");
+    await expect(indication).toHaveValue(visual);
+    await expect(titleField).toHaveValue(title);
+    await card.getByLabel("Canal",{exact:true}).selectOption("LinkedIn");
+    await expect(tiles).toHaveCount(1);
+    await expect(titleField).toHaveValue("Preparativos para viajes de trabajo en auto");
+    await noClipping();
+  }finally{Object.assign(tables,old);}
+});
+
+test("Originales · selección privada por lámina, persistencia, otro usuario y bloqueo de escritura sin permiso",async({page,context,browser},info)=>{
+  const {exampleState,exampleSlug,examplePiece}=await import("../lib/content-workspace/axis-example");
+  const base=exampleState();
+  const seed=JSON.parse(JSON.stringify(base).replaceAll(exampleSlug,account.slug)) as typeof base;
+  const old={...tables};
+  const url=REQUIRED+"/v2/clientes/"+account.slug+"/contenido?seccion=calendario&pieza="+examplePiece;
+  const api=REQUIRED+"/api/content-workspace/"+account.slug+"/originals";
+  const scope={organization_id:account.organization_id,client_id:account.id,revision:1};
+  tables.client_discoveries=[{...scope,payload:{workspaceV1:{"knowledge:v1":seed.knowledge}}}];
+  tables.content_workspaces=[{...scope,document:seed.document}];
+  tables.knowledge_sources=[];
+  const peer=await browser.newContext();
+  try{
+    await signIn(context,trialAdmin);
+    const file={name:"prueba.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=","base64")};
+    const metadata={piece:examplePiece,channel:"Instagram",format:"Carrusel"};
+    const data={action:"prepare",...metadata,start:1,revision:1,files:[{type:file.mimeType,size:file.buffer.length}]};
+    const headers={origin:REQUIRED};
+    expect((await page.request.post(api,{headers:{origin:"https://other.example"},data})).status()).toBe(403);
+    expect((await page.request.post(api,{headers,data:{...data,piece:"ajena"}})).status()).toBe(404);
+    expect((await page.request.post(api,{headers,data:{...data,revision:0}})).status()).toBe(409);
+    expect((await page.request.post(api,{headers,data:{...data,start:10}})).status()).toBe(404);
+    await page.setViewportSize({width:1470,height:1120});
+    await page.goto(url);
+    const gallery=page.getByRole("article",{name:"Vista previa en Instagram"});
+    const original=gallery.getByRole("button",{name:"Original",exact:true});
+    const timeline=page.getByRole("complementary",{name:"Validación"});
+    await expect(timeline.locator("li[data-status]")).toHaveCount(8);
+    await expect(original).toBeEnabled();
+    await gallery.getByRole("button",{name:"Ver lámina 2"}).click();
+    const pick=page.waitForEvent("filechooser");
+    await original.click();
+    await (await pick).setFiles([file,{...file,name:"tercera.png"}]);
+    await expect(gallery.getByText(/Original guardado/)).toBeVisible();
+    await expect(original).toHaveAttribute("aria-pressed","true");
+    expect(tables.content_workspaces[0].revision).toBe(2);
+    await gallery.getByRole("button",{name:"Boceto",exact:true}).click();
+    await expect(original).toHaveAttribute("aria-pressed","false");
+    await original.click();
+    await expect(gallery.getByRole("img",{name:/· 2$/})).toBeVisible();
+    await gallery.getByRole("button",{name:"Ver lámina 1"}).click();
+    await expect(original).toHaveAttribute("aria-pressed","false");
+    await gallery.getByRole("button",{name:"Ver lámina 3"}).click();
+    await expect(original).toHaveAttribute("aria-pressed","true");
+    await gallery.getByRole("button",{name:"Editar boceto"}).click();
+    const editor=page.getByRole("region",{name:"Boceto preliminar"});
+    await expect(editor.getByLabel("Título",{exact:true}).nth(2)).toBeFocused();
+    await editor.getByLabel("Indicación visual").nth(2).fill("Resaltar un mapa y dos paradas.");
+    await editor.getByRole("button",{name:"Guardar boceto"}).click();
+    await expect.poll(()=>tables.content_workspaces[0].revision).toBe(3);
+    await page.reload();
+    await gallery.getByRole("button",{name:"Ver lámina 2"}).click();
+    await expect(gallery.getByText(/Original guardado/)).toBeVisible();
+    await gallery.screenshot({path:info.outputPath("original.png")});
+    await timeline.screenshot({path:info.outputPath("validacion.png")});
+    const other=await page.request.post(api,{headers,data:{...metadata,action:"list",channel:"LinkedIn",format:"Publicación"}});
+    expect(await other.json()).toEqual({items:[]});
+    await signIn(peer,reader);
+    const coworker=await peer.newPage();
+    expect((await coworker.request.post(api,{headers,data:{...data,revision:3}})).status()).toBe(403);
+    await coworker.setViewportSize({width:390,height:844});
+    await coworker.goto(url);
+    const shared=coworker.getByRole("article",{name:"Vista previa en Instagram"});
+    await shared.getByRole("button",{name:"Ver lámina 2"}).click();
+    await expect(shared.getByRole("img",{name:/· 2$/})).toBeVisible();
+    await expect.poll(()=>shared.locator("img[alt^='Pieza de']").evaluateAll(imgs=>imgs.map(x=>(x as HTMLImageElement).naturalWidth))).toEqual([1]);
+    await expect(shared.locator("input[type=file]")).toHaveCount(0);
+    await expect(coworker.getByRole("complementary",{name:"Validación"}).locator("li[data-status]")).toHaveCount(8);
+    await expect.poll(()=>coworker.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  }finally{await peer.close();Object.assign(tables,old);}
 });

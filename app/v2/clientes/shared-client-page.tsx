@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getAuthContext } from "../../../lib/auth/session";
+import { isExampleSlug } from "../../../lib/content-workspace/axis-example";
+import { previewAccount } from "../../../lib/content-workspace/axis-preview";
 import { getAccount } from "../../../lib/content-workspace/access";
 import { V2Chrome } from "../components/v2-chrome";
 import { SharedContent } from "../os/shared-content";
@@ -16,7 +18,7 @@ import type { OsClient } from "../os/os-data";
 export async function sharedClient(slug: string) {
   const ctx = await getAuthContext();
   if (!ctx) return null;
-  const account = await getAccount(ctx, slug);
+  const account = isExampleSlug(slug) ? await previewAccount(ctx,slug) : await getAccount(ctx, slug);
   if (!account) notFound();
   return { ...account, actor: ctx.name || ctx.email };
 }

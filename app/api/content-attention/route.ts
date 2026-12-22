@@ -1,3 +1,4 @@
+import { previewNotice } from "../../../lib/content-workspace/axis-preview";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "../../../lib/auth/session";
 import { attentionFor, ideaDestinations } from "../../../lib/content-workspace/attention";
@@ -11,7 +12,7 @@ export async function GET(){
   if(!auth.ctx)return NextResponse.json({error:"SESSION_REQUIRED"},{status:401,headers});
   try{
     const accounts=await accountOverview(auth.ctx);
-    const items=attentionFor(auth.ctx,accounts);
+    const items=attentionFor(auth.ctx,[...accounts,...await previewNotice(auth.ctx).catch(()=>[])]);
     const clients=ideaDestinations(auth.ctx,accounts);
     // Mantener operativos los avisos y el banco general si el catálogo no responde.
     const destinations=await withProjects(clients,accounts).catch(()=>null);

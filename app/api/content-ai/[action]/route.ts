@@ -1,3 +1,5 @@
+import {exampleSlug} from "../../../../lib/content-workspace/axis-example";
+import {previewAccount,previewRun} from "../../../../lib/content-workspace/axis-preview";
 /* IA de Contenidos (servidor). GET status · POST copy | improve | variants | tone | wireframe | audit.
  * - Las claves del proveedor viven solo en el servidor (assistant/providers.ts).
  * - Sin proveedor configurado no se simula nada: 503 AI_NOT_CONFIGURED. La auditoría igual
@@ -77,6 +79,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   let required=false;
   let scope: { organizationId: string; clientId: string } | null = null;
   if (auth.ctx) {
+    if(input.clientSlug===exampleSlug){
+      const account=await previewAccount(auth.ctx);
+      if(action!=="audit"||!account?.manage)return json({error:"SCOPE"},403);
+      const run=await previewRun(account.org);
+      if(!run)return json({error:"SCOPE"},409);
+      try{
+        const {knowledge,document}=run.state;
+        const verified=withVerifiedContext(input,document,account.name,editorialContext(knowledge,exampleSlug));
+        const check=savedReview(verified,document);
+        return json({action:"audit",rules:ruleAudit(verified,check.record.values),ai:{status:"no-configurada",message:"Control automático por reglas en el ejemplo."},aiFindings:[],aiCompliances:[]});
+      }catch{return json({error:"RELOAD",message:"Actualizá el ejemplo antes de enviarlo."},409);}
+    }
     const account = await getAccount(auth.ctx,input.clientSlug);
     if (!account) return json({ error:"CLIENT_NOT_FOUND" },404);
     if (!account.edit || !account.contentActive) return json({ error:"FORBIDDEN_CLIENT", message:"Tu usuario no puede editar este cliente." },403);

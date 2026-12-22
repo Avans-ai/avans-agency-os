@@ -1,3 +1,5 @@
+import { isExampleSlug } from "../../../../lib/content-workspace/axis-example";
+import { previewWorkspace } from "../../../../lib/content-workspace/axis-preview";
 import {requiresClaude,verifyDeliveries} from "../../../../lib/content-workspace/review";
 import { editorialContext } from "../../../../lib/client-profile/editorial";
 import {
@@ -35,6 +37,7 @@ async function workspace(req: Request, { params }: Route) {
   if (!auth.ok) return auth.response;
   if (!auth.ctx) return json({ error: "SESSION_REQUIRED" }, 401);
   const { slug } = await params;
+  if(isExampleSlug(slug))return previewWorkspace(req,auth.ctx,slug);
   const account = await getAccount(auth.ctx, slug);
   if (!account) return json({ error: "UNAVAILABLE" }, 403);
   if (req.method === "GET") {
@@ -56,6 +59,7 @@ async function workspace(req: Request, { params }: Route) {
       ...current,
       editorial: account.manage?undefined:(await readEditorial(account))?.plan,
       profileAi,
+      axisAi: draftAi && account.manage && ["pm","admin"].includes(account.role),
       draftAi,
       attempts,
       contentActive: account.contentActive,

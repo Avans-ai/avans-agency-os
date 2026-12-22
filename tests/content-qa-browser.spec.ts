@@ -252,3 +252,22 @@ test("QA Contenidos ACA: calendario mes/semana/día con canales, aislamiento, ro
   }
   expect(errors).toEqual([]);
 });
+
+test("Validación · el avance completo y los responsables se ven desde PM, Content y Diseño",async({page})=>{
+  await page.goto("/v2/clientes/aca/contenido?pieza=PZA-ACA-D06");
+  const stages=timeline(page).locator("li[data-status]");
+  await expect(stages).toHaveCount(8);
+  const status=await stages.evaluateAll(elements=>elements.map(item=>item.getAttribute("data-status")));
+  for(const role of ["Project Manager · Valentina Ríos","Content Manager","Diseñador"]){
+    await setRole(page,role);
+    await expect(stages).toHaveCount(8);
+    await expect(stages.first().locator("button small")).toContainText("Content Manager");
+    await expect(stages.nth(1).locator("button small")).toContainText("Project Manager");
+    await expect(stages.nth(4).locator("button small")).toContainText("Diseñador");
+    expect(await stages.evaluateAll(elements=>elements.map(item=>item.getAttribute("data-status")))).toEqual(status);
+    await page.setViewportSize({width:390,height:844});
+    await expect(stages.last()).toContainText("Programación");
+    await noOverflow(page);
+    await page.setViewportSize({width:1440,height:900});
+  }
+});

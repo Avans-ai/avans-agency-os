@@ -1,5 +1,6 @@
 "use client";
-import {sharedOpen} from "../shared-cache";
+import {AxisStudio} from "./axis-studio";
+import {sharedOpen,axisExample,sharedAxisAi} from "../shared-cache";
 import { PlanEditorialSettings } from "../modules/content-guidelines";
 import {serviceLabel} from "../os-data";
 import {useOsStore} from "../os-store";
@@ -73,13 +74,15 @@ export function PlanView({
     return coverage.some((c) => !c.loaded) ? "missing" : "pending-validation";
   }
   function cards(module:(typeof modules)[number], sections?:string[]){
-    return <PlanCards chapter={module} k={k} sections={sections}
-      onEdit={editable?(bp,item)=>setEditor({
+    return <PlanCards chapter={{...module,items:module.items.filter(item=>!item.axisRefs)}} k={k} sections={sections}
+      onEdit={editable&&!axisExample(client.slug)?(bp,item)=>setEditor({
         item:item??newItem(bp.id,context()),bp,service:module.service,revision:k.revision,
       }):undefined}
-      onRemove={editable?item=>mutate((state,ctx)=>deletePlanItem(state,item,module.service,ctx)):undefined}
+      onRemove={editable&&!axisExample(client.slug)?item=>mutate((state,ctx)=>deletePlanItem(state,item,module.service,ctx)):undefined}
     />;
   }
+  const hasStudio=axisExample(client.slug)||sharedAxisAi(client.slug)||k.plan.modules.contenidos?.some(x=>x.axisRefs);
+  const studio=hasStudio?<AxisStudio key={client.slug} k={k} mutate={mutate} editable={editable}/>:null;
   const generalItems = k.plan.modules[GENERAL_PLAN_SERVICE] ?? [];
   const generalBlocks = planBlueprints.filter((blueprint) => blueprint.service === GENERAL_PLAN_SERVICE);
   const completedBlocks = new Set(generalItems.map((item) => item.section)).size;
@@ -148,7 +151,8 @@ export function PlanView({
                   ) : null}
                   {module.service==="contenidos" ? (
                     <PlanEditorialSettings client={client} decisions={{
-                      estrategia:cards(module,["contentAxes"]),
+                      resumen:studio,
+                      estrategia:<>{studio}{!axisExample(client.slug)&&cards(module,["contentAxes"])}</>,
                       verbal:cards(module,["contentRules"]),
                       aprendizajes:cards(module,["contentKpis"]),
                     }} />

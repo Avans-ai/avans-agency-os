@@ -1,3 +1,4 @@
+import { layoutNames, type Layout } from "./sketch-layout";
 import {wireframeFor} from "./content-wireframe";
 import type { ModuleRecord } from "./types";
 import { channelProblems, formatDimensions, isContentChannel, pieceChannels, pieceFormats } from "./content-channels";
@@ -179,6 +180,13 @@ export function getContentActions(record: ModuleRecord, role: ContentRole): { id
   if (state === "Aprobación final del cliente" && allowed("client")) actions = ["approve-final", "request-changes"];
   if (state === "Aprobado" && allowed("content", "pm")) actions = ["schedule"];
   return actions.map((id) => ({ id, label: ACTION_LABELS[id] }));
+}
+
+/** El servidor y el editor aplican las mismas reglas para adjuntar un original. */
+export function canUploadOriginal(record:ModuleRecord,role:ContentRole){
+  const state=contentState(record);
+  if(["admin","pm","content"].includes(role)&&(state==="Borrador"||state==="Preproducción"||state==="Ajustes"&&!isDesignReview(record)))return true;
+  return getContentActions(record,role).some(({id})=>id==="deliver-design"||id==="resubmit"&&isDesignReview(record));
 }
 
 export function addContentComment(record: ModuleRecord, input: Omit<ContentComment, "id" | "at"> & { at?: string }): ModuleRecord {
@@ -388,9 +396,9 @@ export function linkedMaterials(values: Record<string, string>): LinkedMaterial[
 /** Resumen en texto del boceto guardado (para la preproducción y el pedido de diseño). */
 export function wireframeSummary(raw?: string) {
   try {
-    const parsed = JSON.parse(raw || "null") as { channel?: string; format?: string; frames?: { title?: string; text?: string; visual?: string }[] } | null;
+    const parsed = JSON.parse(raw || "null") as { channel?: string; format?: string; frames?: { title?: string; text?: string; visual?: string; layout?:Layout; duration?:string }[] } | null;
     if (!parsed || !Array.isArray(parsed.frames) || !parsed.frames.length) return "";
-    return [`${parsed.channel || ""} · ${parsed.format || ""}`.trim(), ...parsed.frames.map((frame, index) => `${index + 1}. ${[frame.title, frame.text, frame.visual ? `Visual: ${frame.visual}` : ""].filter(Boolean).join(" — ")}`)].join("\n");
+    return [`${parsed.channel || ""} · ${parsed.format || ""}`.trim(), ...parsed.frames.map((frame, index) => `${index + 1}. ${[frame.layout ? layoutNames[frame.layout] : "", frame.duration, frame.title, frame.text, frame.visual ? `Visual: ${frame.visual}` : ""].filter(Boolean).join(" — ")}`)].join("\n");
   } catch { return ""; }
 }
 

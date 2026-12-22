@@ -5,6 +5,7 @@ import {
 } from "./modules";
 import type { ServiceModuleState } from "../../app/v2/os/service-modules";
 import type { ModuleRecord } from "../../app/v2/os/modules/types";
+import { axisFields, axisValidation, sourceRefs } from "../../app/v2/os/knowledge/axis-sources";
 import { campaignSchema } from "../../app/v2/os/knowledge/strategy";
 import { z } from "zod";
 import { isKnowledge } from "../../app/v2/os/knowledge/state";
@@ -176,6 +177,20 @@ export function changeProfile(
       new Set(value.sources.map((s) => s.id)).size !== value.sources.length
     )
       throw Error("SOURCES");
+    const oldAxes=previous["knowledge:v1"]?.plan.modules.contenidos??[];
+    const items=value.plan.modules.contenidos??[];
+    if(new Set(items.map(x=>x.id)).size!==items.length)throw Error("AXIS_DUPLICATE");
+    for(const item of items){
+      const prior=oldAxes.find(x=>x.id===item.id);
+      if(isDeepStrictEqual(item,prior)||(!item.axisRefs&&!prior?.axisRefs))continue;
+      if(item.section!=="contentAxes"||item.demo||item.updatedBy!==actor||
+        (prior&&!isDeepStrictEqual(prior.axisRefs?.map(r=>r.id),item.axisRefs?.map(r=>r.id)))||
+        (!prior&&item.status!=="Borrador")||
+        !["Borrador","Validado"].includes(item.status))throw Error("AXIS");
+      sourceRefs.parse(item.axisRefs);
+      axisFields.parse(item.values);
+      if(axisValidation(value,item).length)throw Error("AXIS_SOURCE");
+    }
     if (value.strategyDraft !== undefined) {
       const { strategyDraft: r } = value;
       if (

@@ -26,6 +26,7 @@ export function editorialPlan(
   const axes = current("contentAxes", "contenidos")
     .map((row) => ({
       id: row.id,
+      ...(typeof row.values.piecesPerMonth==="number"?{piecesPerMonth:row.values.piecesPerMonth}:{}),
       name: str(row.values.name).slice(0, 160),
       description: str(row.values.description).slice(0, 600),
       audience: str(row.values.audience).slice(0, 400),
@@ -109,6 +110,7 @@ export function editorialAxes(
       descripcion: a.description,
       perfil: a.audience,
       formatos: a.formats,
+      ...(a.piecesPerMonth?{cantidad:String(a.piecesPerMonth)}:{}),
       estado: "Activo",
     },
   }));

@@ -1,5 +1,7 @@
 "use client";
-import { ensureSharedSaved,sharedOpen } from "../shared-cache";
+import { ensureSharedSaved,sharedOpen,sharedSketchAi,sharedAccess,sharedRevisions,updateSharedAttempts } from "../shared-cache";
+import {composition,type Composition} from "./sketch-layout";
+import type {Wireframe} from "./content-wireframe";
 
 /* IA de Contenidos en el navegador: arma el contexto del cliente abierto (lineamientos, ejes,
  * aprendizajes aprobados, documentos y contenidos anteriores) y llama a /api/content-ai.
@@ -18,8 +20,8 @@ export type ContentAiStatus = { configured: boolean; provider: string | null; mo
 export type ContentAiAction = "copy" | "improve" | "variants" | "tone" | "wireframe";
 export type AiProposal = { label: string; headline: string; copy: string; explanation: string; changes: { what: string; why: string; rule: string }[] };
 export type AiMeta = { runId: string; provider: string; model: string; usage?: { inputTokens?: number; outputTokens?: number }; durationMs: number; at: string; loggedOnServer?: boolean };
-export type AiWireframe = { frames: { kind: "imagen" | "lamina" | "pantalla" | "escena"; title: string; text: string; visual: string; duration: string }[]; notes: string };
-export type AiOptions = { tone?: string; instruction?: string; channel?: string; format?: string; findings?: { element: string; rule: string; reason: string; recommendation: string }[] };
+export type AiWireframe = { frames: (Composition & { kind: "imagen" | "lamina" | "pantalla" | "escena"; title: string; text: string; visual: string; duration: string })[]; notes: string };
+export type AiOptions = { frames?: (Required<Composition> & {title:string;text:string;visual:string;duration:string})[];tone?: string; instruction?: string; channel?: string; format?: string; findings?: { element: string; rule: string; reason: string; recommendation: string }[] };
 
 let statusPromise: Promise<ContentAiStatus> | null = null;
 function fetchStatus(): Promise<ContentAiStatus> {
@@ -90,9 +92,28 @@ export function useContentAi(client: OsClient, guidelines: ContentGuidelinesApi,
     const body = await call(action, record, options) as unknown as { result: { proposals: AiProposal[]; notes: string[] }; meta: AiMeta };
     return body;
   }, [call]);
-  const wireframe = useCallback(async (record: ModuleRecord, channel: string, format: string) => {
-    return await call("wireframe", record, { channel, format }) as unknown as { result: AiWireframe; meta: AiMeta };
-  }, [call]);
+  const wireframe = useCallback(async (record: ModuleRecord, channel: string, format: string, previous:Wireframe|null, include:boolean, signal:AbortSignal) => {
+    const frames=previous?.frames.map((f,i)=>({title:f.title,text:f.text||"",visual:f.visual||"",duration:f.duration||"",...composition(f,i,previous.frames.length)}))??[];
+    type Reply={result: AiWireframe;meta:AiMeta};
+    if(!sharedSketchAi(client.slug)){
+      return await call("wireframe",record,{channel,format,frames}) as unknown as Reply;
+    }
+    await ensureSharedSaved();
+    const versions=sharedRevisions();
+    const slug=client.slug;
+    if(!versions||!sharedAccess(slug)||record.client!==slug||signal.aborted)throw Error("Revisá la cuenta antes de generar.");
+    const res=await fetch("/api/content-workspace/"+encodeURIComponent(slug)+"/sketch",{
+      method:"POST",headers:{"Content-Type":"application/json"},signal,
+      body:JSON.stringify({pieceId:record.id,updatedAt:record.updatedAt,channel,format,revision:versions.revision,guidelines:include,frames}),
+    });
+    const body=await res.json().catch(()=>({}));
+    updateSharedAttempts(slug,body.remaining);
+    if(!res.ok)throw Error(body.message||"No se pudo obtener el boceto.");
+    const now=sharedRevisions();
+    if(!sharedAccess(slug)||!now||now.revision!==versions.revision||now.profileRevision!==versions.profileRevision)
+      throw Error("La pieza o el plan cambiaron mientras se preparaba la propuesta. Revisá la versión guardada.");
+    return body as Reply;
+  }, [call,client.slug]);
 
   /** Revisión inteligente: reglas siempre; IA solo si el servidor la tiene configurada. */
   const audit = useCallback(async (record: ModuleRecord, actor: string): Promise<AuditRun> => {
