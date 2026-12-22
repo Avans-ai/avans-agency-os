@@ -83,7 +83,8 @@ function EditorialChapter({client,inPlan,decisions}:{client:OsClient;inPlan:bool
   const router = useRouter();
   const {role,localHydrated}=useOsStore();
   const source=useContentGuidelinesDoc(client);
-  const manage=source.canEditValues&&canEditDiscovery(role,client);
+  const trial=!!axisExample(client.slug);
+  const manage=!trial&&source.canEditValues&&canEditDiscovery(role,client);
   const guidelines=inPlan&&manage?source:{...source,canEditValues:false,canEditStages:false,canDecide:false};
   const requested = params.get("tab");
   const tab: TabId = TABS.some((item) => item.id === requested) ? requested as TabId : "resumen";
@@ -116,9 +117,10 @@ function EditorialChapter({client,inPlan,decisions}:{client:OsClient;inPlan:bool
     <nav className={o.guideTabs} aria-label="Secciones de lineamientos">{TABS.map(item=><button key={item.id} type="button" aria-pressed={tab===item.id} onClick={()=>go(item.id)}>
       {item.label}{inPlan && item.id==="aprendizajes" && pending>0 && <em>{pending}</em>}
     </button>)}</nav>
+    {inPlan && trial && decisions?.[tab]}
     {summary && <EditorialSummary slug={client.slug} guidelines={guidelines} canEdit={inPlan&&manage} go={go}/>}
     {section && (inPlan&&manage ? <SectionForm key={section+"-"+guidelines.doc.revision+"-"+guidelines.hydrated} section={section} guidelines={guidelines}/> : <EditorialDetail section={section} guidelines={guidelines}/>)}
-    {inPlan && decisions?.[tab]}
+    {inPlan && !trial && decisions?.[tab]}
     {!inPlan && tab==="estrategia" && guidelines.plan.axes.length>0 && <section className={o.card}><h3>Ejes del plan de marketing</h3><ul className={o.plainList}>{guidelines.plan.axes.map(axis=><li key={axis.id}><strong>{axis.name}</strong><p>{axis.description}</p><small>{[axis.audience,axis.formats].filter(Boolean).join(" · ")}</small></li>)}</ul></section>}
     {!inPlan && tab==="verbal" && guidelines.plan.rules.some(r=>r.type==="Nunca") && <section className={o.card}><h3>Qué evitar según el plan</h3><ul className={o.plainList}>{guidelines.plan.rules.filter(r=>r.type==="Nunca").map(r=><li key={r.id}>{r.rule}{r.examples&&<p>{r.examples}</p>}</li>)}</ul></section>}
     {tab === "estrategia" && !axisExample(client.slug) ? <AxesManager client={client} editable={guidelines.canEditValues} /> : null}

@@ -86,3 +86,19 @@ test("Ejes · la notificación de revisión llega al rol PM una vez y queda fuer
   expect(attentionFor(user,[{...account,role:"content"}])).toHaveLength(0);
   expect(attentionFor(user,[{...account,org:"otro"}])).toHaveLength(0);
 });
+
+test("Ejes · se puede confirmar una nueva versión de una fuente sin sustituirla por otra",()=>{
+  const k=ready().knowledge;
+  const item=k.plan.modules.contenidos![0];
+  const ref=item.axisRefs!.find(r=>r.id.startsWith("q:"))!;
+  k.questionnaire.responses[ref.id.slice(2)].updatedAt="2026-12-23T15:00:00Z";
+  expect(axisValidation(k,item)).toContain("Cambió una fuente. Revisá y actualizá el respaldo del eje antes de aprobarlo.");
+  const sources=axisSources(k,exampleSlug);
+  const refs=item.axisRefs!.map(r=>axisRef(sources.find(s=>s.id===r.id)!));
+  const save=(axisRefs:typeof refs)=>{
+    const approved=savePlanItem(k,{...item,status:"Validado",axisRefs},"contenidos",["contenidos"],ctx);
+    return changeProfile({"knowledge:v1":k},{"knowledge:v1":{...approved,revision:2}},exampleSlug,ctx.actor);
+  };
+  expect(()=>save(refs)).not.toThrow();
+  expect(()=>save([axisRef(sources[1]),refs[1]])).toThrow("AXIS");
+});

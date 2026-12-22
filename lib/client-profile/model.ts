@@ -184,7 +184,7 @@ export function changeProfile(
       const prior=oldAxes.find(x=>x.id===item.id);
       if(isDeepStrictEqual(item,prior)||(!item.axisRefs&&!prior?.axisRefs))continue;
       if(item.section!=="contentAxes"||item.demo||item.updatedBy!==actor||
-        (prior&&!isDeepStrictEqual(prior.axisRefs,item.axisRefs))||
+        (prior&&!isDeepStrictEqual(prior.axisRefs?.map(r=>r.id),item.axisRefs?.map(r=>r.id)))||
         (!prior&&item.status!=="Borrador")||
         !["Borrador","Validado"].includes(item.status))throw Error("AXIS");
       sourceRefs.parse(item.axisRefs);

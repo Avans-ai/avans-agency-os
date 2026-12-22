@@ -75,10 +75,10 @@ export function PlanView({
   }
   function cards(module:(typeof modules)[number], sections?:string[]){
     return <PlanCards chapter={{...module,items:module.items.filter(item=>!item.axisRefs)}} k={k} sections={sections}
-      onEdit={editable?(bp,item)=>setEditor({
+      onEdit={editable&&!axisExample(client.slug)?(bp,item)=>setEditor({
         item:item??newItem(bp.id,context()),bp,service:module.service,revision:k.revision,
       }):undefined}
-      onRemove={editable?item=>mutate((state,ctx)=>deletePlanItem(state,item,module.service,ctx)):undefined}
+      onRemove={editable&&!axisExample(client.slug)?item=>mutate((state,ctx)=>deletePlanItem(state,item,module.service,ctx)):undefined}
     />;
   }
   const hasStudio=axisExample(client.slug)||sharedAxisAi(client.slug)||k.plan.modules.contenidos?.some(x=>x.axisRefs);

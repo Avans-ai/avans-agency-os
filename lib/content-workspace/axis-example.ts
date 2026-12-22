@@ -70,14 +70,14 @@ export const exampleTasks=(s:ExampleState)=>(s.document.workflow as {tasks:OsTas
 // El ensayo permite un solo eje vigente y termina al recibirlo el PM.
 export function editExample(state:ExampleState,input:{scope:string;revision:number;changes:Record<string,unknown>},actor:string):ExampleState{
   const {knowledge:k,document}=state;
+  if(contentState(records(document,piecesKey)[0])!=="Borrador")throw Error("CLOSED");
   if(input.scope==="profile"){
     if(input.revision!==k.revision||Object.keys(input.changes).some(key=>key!=="knowledge:v1"))throw Error("SCOPE");
     const next=changeProfile({"knowledge:v1":k},input.changes,exampleSlug,actor)["knowledge:v1"]!;
     const rows=next.plan.modules.contenidos??[];
     const stable=(x:KnowledgeState)=>({...x,revision:0,updatedAt:"",updatedBy:"",plan:{modules:{...x.plan.modules,contenidos:[]}},versions:[],dependencies:[],reviews:[],audit:[]});
     if(!equal(stable(k),stable(next))||rows.length>4||rows.some(i=>i.section!=="contentAxes"||!i.axisRefs)
-      ||rows.filter(i=>i.status==="Validado").length>1
-      ||contentState(records(document,piecesKey)[0])!=="Borrador")throw Error("SCOPE");
+      ||rows.filter(i=>i.status==="Validado").length>1)throw Error("SCOPE");
     return {...state,version:state.version+1,knowledge:next};
   }
   if(input.scope!=="content"||input.revision!==state.revision||

@@ -54,10 +54,11 @@ export async function previewWorkspace(req:Request,ctx:AuthContext){
   const state=run?.state??exampleState();
   const db=createSupabaseAdminClient();
   if(req.method==="GET"){
+    const delivered=exampleTasks(state).some(t=>t.workflow?.stage==="Revisión interna de producción"&&t.status!=="Hecho");
     const enabled=account.manage&&trialEnabled(process.env)&&!run;
     const left=enabled?(await remaining(db,account.org)).slots.length:0;
     return json({document:state.document,revision:state.revision,profile:{document:{"knowledge:v1":state.knowledge},revision:state.knowledge.revision},
-      axisAi:enabled,attempts:left,manage:account.manage,editable:account.edit,contentActive:true,example:true});
+      axisAi:enabled,attempts:left,manage:account.manage,editable:account.edit&&!delivered,contentActive:true,example:true});
   }
   if(!run||!account.manage||!isSameOrigin(req)||!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"FORBIDDEN"},403);
   if(Number(req.headers.get("content-length"))>220000)return json({error:"SIZE"},413);
