@@ -79,7 +79,7 @@ function EditorialChapter({client,inPlan,decisions}:{client:OsClient;inPlan:bool
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const {role}=useOsStore();
+  const {role,localHydrated}=useOsStore();
   const source=useContentGuidelinesDoc(client);
   const manage=source.canEditValues&&canEditDiscovery(role,client);
   const guidelines=inPlan&&manage?source:{...source,canEditValues:false,canEditStages:false,canDecide:false};
@@ -99,6 +99,8 @@ function EditorialChapter({client,inPlan,decisions}:{client:OsClient;inPlan:bool
   const editTarget = tab==="resumen" ? "estrategia" : tab;
   const editHref=planHref(client.slug).replace("#","&tab="+editTarget+"#");
   const summary=tab==="resumen";
+  // Evitar que la primera edición se pierda al montar los valores de la cuenta.
+  if(!localHydrated || !source.hydrated)return <p role="status">Cargando lineamientos…</p>;
   return <div className={o.guidelines+" "+e.chapter} id={inPlan?undefined:"editorial-overview"}>
     <header className={e.head}>
       <div>
