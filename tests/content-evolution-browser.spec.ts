@@ -157,7 +157,7 @@ test("wireframe por formato: se genera, se edita, se guarda, se regenera y la IA
   const id = await createPiece(page, "aca", { title: "QA Wireframe carrusel", axis: true, idea: "Checklist en láminas", formats: { Instagram: "Carrusel", TikTok: "Video" } });
   await page.getByRole("button", { name: "Editar boceto" }).click();
   const card = page.getByRole("region", { name: "Boceto preliminar" });
-  await expect(card).toContainText("Editá el título y el texto");
+  await expect(card).toContainText("Editá el título, el texto o la indicación visual");
   // Sin proveedor configurado, la IA queda deshabilitada y dice por qué.
   await expect(card.getByRole("button", { name: "Proponer con IA" })).toBeDisabled();
   await page.locator('details[data-tool="ai"] > summary').click();
@@ -165,6 +165,7 @@ test("wireframe por formato: se genera, se edita, se guarda, se regenera y la IA
   await card.getByRole("button", { name: "Generar estructura base" }).click();
   const frames = card.getByRole("list", { name: "Cuadros del boceto" }).getByRole("listitem");
   expect(await frames.count()).toBeGreaterThan(2); // carrusel = secuencia de láminas
+  for(const field of ["Título","Texto","Indicación visual"])await expect(frames.first().getByLabel(field,{exact:true})).toBeEditable();
   await frames.first().getByLabel("Título").fill("Portada QA: tu checklist de viaje");
   await card.getByRole("button", { name: "Guardar boceto" }).click();
   await page.reload();
