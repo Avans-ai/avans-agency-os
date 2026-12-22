@@ -369,7 +369,7 @@ test("aislamiento entre clientes, IA sin credenciales en el navegador y 390 px s
   await page.locator("#guide-tone").fill("QA tono exclusivo de ACA");
   await page.getByRole("button", { name: "Guardar identidad verbal" }).click();
   await page.goto("/v2/clientes/epsa/contenido?area=lineamientos&tab=verbal");
-  await expect(page.getByRole("form",{name:"Identidad verbal"})).not.toContainText("QA tono exclusivo de ACA");
+  await expect(page.getByRole("region",{name:"Identidad verbal",exact:true})).not.toContainText("QA tono exclusivo de ACA");
 
   // IA: el estado no expone claves y, sin proveedor, el servidor no inventa respuestas.
   const status = await request.get("/api/content-ai/status");

@@ -52,7 +52,7 @@ export function ContractWorkspace({
       <main className={d.clientBody}>
         <div className={s.page}>
           <header
-            className={s.surface + " " + d.homePanel}
+            className={[s.surface, d.homePanel, s.cardBody].join(" ")}
             style={{ overflowWrap: "anywhere" }}
           >
             <span className={s.rotulo}>

@@ -22,3 +22,6 @@
 }
 .index{border-radius:var(--av-radius-card)}
 .index a{border-radius:var(--av-radius-control)}
+
+.sectionHead>div{min-width:0;max-width:100%}
+@media(max-width:767px){.sectionTools:has([aria-label="Avance de la estrategia"]){width:100%}}

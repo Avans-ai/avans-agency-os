@@ -356,6 +356,51 @@ test("temporary recovery code is verified only on submit, scoped to activation, 
   expect((await context.cookies()).some(c => c.name.startsWith("avans-activacion"))).toBe(false);
 });
 
+test("shared clients · márgenes, estrategia en columnas y resumen del plan en el panel de Contenidos",async({page,context},info)=>{
+  await signIn(context);
+  const root=REQUIRED+"/v2/clientes/"+account.slug;
+  const dimensions=async (width:number)=>{
+    await page.setViewportSize({width,height:960});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  };
+  await page.goto(root);
+  const link=page.getByRole("link",{name:"Ver lineamientos",exact:true});
+  await expect(link).toBeVisible();
+  for(const width of [1440,390]){
+    await dimensions(width);
+    for (const node of [link,page.getByText("Todavía no hay piezas cargadas.",{exact:true}),page.getByText(/Completá el cuestionario o importá material/),page.getByRole("link",{name:"Discovery del negocio",exact:true})]){
+      const inset=await node.evaluate(el=>{
+        const box=el.closest("section")!.getBoundingClientRect();
+        const pos=el.getBoundingClientRect();
+        return Math.min(pos.x-box.x,box.right-pos.right,box.bottom-pos.bottom);
+      });
+      expect(inset).toBeGreaterThanOrEqual(12);
+    }
+    await page.screenshot({path:info.outputPath("inicio-"+width+".png"),fullPage:true});
+  }
+  await link.click();
+  await expect(page.getByRole("link",{name:"Editar en el plan de marketing"})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Resumen editorial"})).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page.getByRole("link",{name:"Editar en el plan de marketing"}).click();
+  await expect(page).toHaveURL(/view=plan.*tab=estrategia#plan-contenidos/);
+  const strategy=page.locator("#plan-lineamientos-generales");
+  const progress=strategy.getByRole("group",{name:"Avance de la estrategia"});
+  await expect(progress).toContainText("0 de 6 áreas validadas");
+  await expect(progress.getByRole("link")).toHaveCount(6);
+  await expect(strategy.getByText("Sin decisiones cargadas.")).toHaveCount(0);
+  for(const width of [1440,900,390]){
+    await dimensions(width);
+    const cols=await strategy.locator("section[data-topic]").evaluateAll(elements=>new Set(elements.map(el=>Math.round(el.getBoundingClientRect().left))).size);
+    if(width===1440)expect(cols).toBe(3);
+    if(width===390)expect(cols).toBe(1);
+    await strategy.screenshot({path:info.outputPath("estrategia-"+width+".png")});
+    await page.locator("#plan-contenidos").screenshot({path:info.outputPath("pautas-"+width+".png")});
+  }
+  await page.getByRole("navigation",{name:"Secciones de lineamientos"}).getByRole("button",{name:"Resumen",exact:true}).click();
+  await expect(page.getByRole("region",{name:"Resumen editorial"})).toBeVisible();
+});
+
 test("shared clients · Inicio, Gestión, fuentes, tareas y contenido conservan la cuenta al recargar",async({page,context})=>{
   await signIn(context);
   const root=REQUIRED+"/v2/clientes/"+account.slug;

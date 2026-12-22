@@ -148,3 +148,42 @@ test("un boceto con un término prohibido o un error de red no entrega la pieza 
     "Revisión interna de producción",
   );
 });
+
+test("El resumen publicado y el plan usan la misma guía y la edición conserva su sección", async ({page},info)=>{
+  const root = "/v2/clientes/epsa";
+  await page.goto(root+"?view=plan&tab=estrategia#plan-contenidos");
+  const section = page.locator("#plan-contenidos");
+  const nav = page.getByRole("navigation",{name:"Secciones de lineamientos"});
+  await section.getByLabel("Público objetivo",{exact:true}).fill("Comercios que venden a otras provincias");
+  await section.getByLabel("Objetivos de comunicación",{exact:true}).fill("Explicar cómo preparar un envío");
+  await section.getByRole("button",{name:"Guardar estrategia",exact:true}).click();
+  await expect(section.getByRole("button",{name:"Guardar estrategia",exact:true})).toBeDisabled();
+  await nav.getByRole("button",{name:"Identidad verbal",exact:true}).click();
+  await section.getByLabel("Tono",{exact:true}).fill("Directo y cercano");
+  await section.getByLabel("Palabras prohibidas",{exact:true}).fill("indestructible");
+  await section.getByRole("button",{name:"Guardar identidad verbal",exact:true}).click();
+  await expect(section.getByRole("button",{name:"Guardar identidad verbal",exact:true})).toBeDisabled();
+  await nav.getByRole("button",{name:"Resumen",exact:true}).click();
+  const summary = page.getByRole("region",{name:"Resumen editorial"});
+  const expected=["Comercios que venden a otras provincias","Explicar cómo preparar un envío","Directo y cercano","indestructible"];
+  for(const text of expected)await expect(summary).toContainText(text);
+  await page.getByRole("link",{name:"Ver en Contenidos",exact:true}).click();
+  await expect(page).toHaveURL(/epsa\/contenido.*area=lineamientos/);
+  await page.reload();
+  for(const text of expected)await expect(summary).toContainText(text);
+  await expect(page.locator("#editorial-overview").locator("form,textarea,input,select")).toHaveCount(0);
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:900});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.locator("#editorial-overview").screenshot({path:info.outputPath("resumen-"+width+".png")});
+  }
+  await summary.getByRole("button",{name:"Ver todas las reglas"}).click();
+  await expect(page.getByRole("region",{name:"Identidad verbal",exact:true})).toContainText("indestructible");
+  await page.getByRole("link",{name:"Editar en el plan de marketing"}).click();
+  await expect(page).toHaveURL(/epsa.*view=plan.*tab=verbal#plan-contenidos/);
+  await expect(section.getByLabel("Tono",{exact:true})).toHaveValue("Directo y cercano");
+  await expect(section.getByRole("heading",{name:"Do's & don'ts"})).toHaveCount(1);
+  await page.goto("/v2/clientes/aca/contenido?area=lineamientos");
+  await expect(page.getByRole("link",{name:"Editar en el plan de marketing"})).toBeVisible();
+  await expect(page.locator("#editorial-overview")).not.toContainText("Comercios que venden a otras provincias");
+});
