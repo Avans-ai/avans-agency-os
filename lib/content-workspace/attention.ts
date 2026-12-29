@@ -1,3 +1,4 @@
+import {productionAlerts,productionLabel,allowed,type ProductionEntry} from "../../app/v2/os/modules/production";
 import type { OsTask } from "../../app/v2/os/os-data";
 import { pieceHref } from "../../app/v2/os/modules/content-calendar-state";
 import type { AuthContext } from "../auth/authorize";
@@ -15,7 +16,7 @@ const help={
 } as const;
 
 export type Attention={key:string;name:string;title:string;stage:string;help:string;href:string;at:string};
-type Scope={slug:string;org:string;id:string;name:string;role:string;edit:boolean;contentActive:boolean;tasks:OsTask[]};
+type Scope={acting?:string;production?:ProductionEntry[];slug:string;org:string;id:string;name:string;role:string;edit:boolean;contentActive:boolean;tasks:OsTask[]};
 export type IdeaProject = { id: string; name: string };
 export type IdeaDestination = Pick<Scope, "id" | "slug" | "name"> & { project?: IdeaProject };
 
@@ -39,7 +40,21 @@ export function attentionFor(ctx:AuthContext,accounts:Scope[]):Attention[]{
   for(const account of accounts){
     if(!account.edit||!account.contentActive||!ctx.memberships.some(m=>m.organizationId===account.org))continue;
     if(accounts.some(a=>a!==account&&a.slug===account.slug))continue;
+    const managed=new Set<string>();
+    for(const row of account.production||[]){
+      if(!row?.id||!row.title)continue;
+      const url="/v2/clientes/"+account.slug+"/contenido";
+      const monthly="month" in row;
+      if(!monthly)managed.add(row.id);
+      for(const alert of productionAlerts(row)){
+        if(!alert.roles.some(role=>allowed(account.acting??account.role,role)))continue;
+        const key=[account.id,row.id,alert.code,row.state].join("|");
+        const href=monthly?url+"?mes="+encodeURIComponent(row.month):pieceHref(url,row.id,row.date);
+        result.set(key,{key,name:account.name,title:row.title,stage:monthly?row.state:productionLabel(row.state),href,help:alert.text,at:row.at});
+      }
+    }
     for(const t of account.tasks){
+      if(t?.workItem&&managed.has(t.workItem.id))continue;
       if(!t||t.clientSlug!==account.slug||t.workflow?.kind!=="content"||t.status==="Hecho"||t.archivedAt||t.completedAt||t.workItem?.collection!=="piezas")continue;
       const id=t.workItem.id;
       if(typeof id!=="string"||!id||id.length>100||typeof t.title!=="string"||typeof t.owner!=="string")continue;

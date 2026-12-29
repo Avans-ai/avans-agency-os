@@ -1,5 +1,8 @@
 "use client";
+import {agencyRole} from "../shared-cache";
 
+import {axisExample,sharedOpen} from "../shared-cache";
+import {approvedMonth,allowed,checkDates} from "./production";
 import type { EditorialPlan } from "./editorial-plan";
 import { canEditService } from "../director-data";
 import { readLocalJson } from "../local-persistence";
@@ -48,6 +51,7 @@ function auditHistoryText(run: AuditRun) {
 }
 export function useContentOperations(client: OsClient, editorialPlan?:EditorialPlan) {
   const store = useOsStore();
+  const acting=agencyRole(store.role);
   const role: ContentRole | undefined = store.role === "operativo" ? "content" : ["admin", "pm", "content", "designer", "client"].includes(store.role) ? store.role as ContentRole : undefined;
   const read = (serviceId: "contenidos" | "diseno-marca", collection: string) => readLocalJson<ModuleRecord[]>(moduleKey(client.slug, serviceId, collection), seedRecords(client.slug, serviceId, collection));
 
@@ -75,41 +79,45 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
     const task = stage.current;
     const writes: LocalWrite[] = [...extraWrites, { key: moduleKey(client.slug, "contenidos", "piezas"), value: records.map((item) => item.id === record.id && item.client === client.slug ? record : item) }];
     const state = contentState(record);
-    const designKey = moduleKey(client.slug, "diseno-marca", "trabajos");
-    const designRecords = read("diseno-marca", "trabajos");
-    if (state === "Producción de diseño" || (state === "Ajustes" && ["Revisión interna del diseño", "Aprobación final del cliente"].includes(record.values.returnState))) {
-      // Un único pedido por contenido, con propuesta, preproducción, pedidos al cliente y recursos del Design System.
-      const axis = read("contenidos", "ejes").find((item) => item.id === record.values.eje);
-      const result = upsertContentDesignRequest(designRecords, record, { actor: record.user, at: record.updatedAt, taskId: task.id, designer: contentOwner(client, record), system: read("diseno-marca", "sistema"), axis });
-      writes.push({ key: designKey, value: result.records });
-    } else if (designRecords.some((item) => item.values.contenidoId === record.id)) {
-      writes.push({ key: designKey, value: designRecords.map((item) => item.values.contenidoId === record.id && item.client === client.slug ? { ...item, updatedAt: record.updatedAt, values: { ...item.values, estado: ["Aprobado", "Programado", "Publicada"].includes(state) ? "Aprobado" : "En aprobación", tareaId: task.id, archivo: record.values.archivoDiseno || item.values.archivo || "" } } : item) });
-    }
-    const lastAction = contentTransitions(record).at(-1)?.action;
-    if (record.values.archivoDiseno && ["Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado"].includes(state)) {
-      const libraryKey = moduleKey(client.slug, "diseno-marca", "biblioteca");
-      const library = read("diseno-marca", "biblioteca");
-      const versions = library.filter((item) => item.client === client.slug && item.values.contenidoId === record.id);
-      // Una versión ya registrada se reconoce por su archivo o por la versión del contenido: nunca se duplica.
-      const same = versions.find((item) => item.values.archivo === record.values.archivoDiseno || item.values.enlace === record.values.archivoDiseno || (Boolean(record.values.version) && item.values.versionContenido === record.values.version));
-      const status = ["Aprobado", "Programado"].includes(state) ? "Aprobado" : "En revisión";
-      if (same) writes.push({ key: libraryKey, value: library.map((item) => item.id === same.id ? { ...item, updatedAt: record.updatedAt, values: { ...item.values, estado: status } } : item) });
-      else if (lastAction === "deliver-design" || lastAction === "resubmit") {
-        const previous = versions.sort((a, b) => Number(b.values.version) - Number(a.values.version))[0];
-        const result = createDesignVersion(library, { client: client.slug, id: `PIE-${crypto.randomUUID()}`, previousId: previous?.id,
-          values: { nombre: record.values.titulo, contenidoId: record.id, pedidoId: designRecords.find((item) => item.values.contenidoId === record.id)?.id || `DIS-${record.id}`, servicioOrigen: "contenidos", categoria: "Redes", archivo: record.values.archivoDiseno, versionContenido: record.values.version || "", responsable: record.values.disenador || record.user, fecha: record.updatedAt.slice(0, 10), estado: status } }, { actor: record.user, at: record.updatedAt });
-        // La versión derivada hereda el origen del contenido (demo o manual), como el pedido de diseño.
-        writes.push({ key: libraryKey, value: result.records.map((item) => item.id === result.record.id ? { ...item, source: record.source } : item) });
+    // El espacio compartido conserva brief y versiones en la pieza. El módulo
+    // de Diseño local usa otro documento y no participa en esa transacción.
+    if (!sharedOpen()) {
+      const designKey = moduleKey(client.slug, "diseno-marca", "trabajos");
+      const designRecords = read("diseno-marca", "trabajos");
+      if (state === "Producción de diseño" || (state === "Ajustes" && ["Revisión interna del diseño", "Aprobación final del cliente"].includes(record.values.returnState))) {
+        // Un único pedido por contenido, con propuesta, preproducción, pedidos al cliente y recursos del Design System.
+        const axis = read("contenidos", "ejes").find((item) => item.id === record.values.eje);
+        const result = upsertContentDesignRequest(designRecords, record, { actor: record.user, at: record.updatedAt, taskId: task.id, designer: contentOwner(client, record), system: read("diseno-marca", "sistema"), axis });
+        writes.push({ key: designKey, value: result.records });
+      } else if (designRecords.some((item) => item.values.contenidoId === record.id)) {
+        writes.push({ key: designKey, value: designRecords.map((item) => item.values.contenidoId === record.id && item.client === client.slug ? { ...item, updatedAt: record.updatedAt, values: { ...item.values, estado: ["Aprobado", "Programado", "Publicada"].includes(state) ? "Aprobado" : "En aprobación", tareaId: task.id, archivo: record.values.archivoDiseno || item.values.archivo || "" } } : item) });
+      }
+      const lastAction = contentTransitions(record).at(-1)?.action;
+      if (record.values.archivoDiseno && ["Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado"].includes(state)) {
+        const libraryKey = moduleKey(client.slug, "diseno-marca", "biblioteca");
+        const library = read("diseno-marca", "biblioteca");
+        const versions = library.filter((item) => item.client === client.slug && item.values.contenidoId === record.id);
+        // Una versión ya registrada se reconoce por su archivo o por la versión del contenido: nunca se duplica.
+        const same = versions.find((item) => item.values.archivo === record.values.archivoDiseno || item.values.enlace === record.values.archivoDiseno || (Boolean(record.values.version) && item.values.versionContenido === record.values.version));
+        const status = ["Aprobado", "Programado"].includes(state) ? "Aprobado" : "En revisión";
+        if (same) writes.push({ key: libraryKey, value: library.map((item) => item.id === same.id ? { ...item, updatedAt: record.updatedAt, values: { ...item.values, estado: status } } : item) });
+        else if (lastAction === "deliver-design" || lastAction === "resubmit") {
+          const previous = versions.sort((a, b) => Number(b.values.version) - Number(a.values.version))[0];
+          const result = createDesignVersion(library, { client: client.slug, id: `PIE-${crypto.randomUUID()}`, previousId: previous?.id,
+            values: { nombre: record.values.titulo, contenidoId: record.id, pedidoId: designRecords.find((item) => item.values.contenidoId === record.id)?.id || `DIS-${record.id}`, servicioOrigen: "contenidos", categoria: "Redes", archivo: record.values.archivoDiseno, versionContenido: record.values.version || "", responsable: record.values.disenador || record.user, fecha: record.updatedAt.slice(0, 10), estado: status } }, { actor: record.user, at: record.updatedAt });
+          // La versión derivada hereda el origen del contenido (demo o manual), como el pedido de diseño.
+          writes.push({ key: libraryKey, value: result.records.map((item) => item.id === result.record.id ? { ...item, source: record.source } : item) });
+        }
       }
     }
     // Aviso del evento al responsable de la etapa; si la etapa es nueva y no hubo evento, aviso de asignación (id estable).
-    const notification: WorkflowNotification | undefined = isUnassigned(task.owner) ? undefined : eventId ? workflowNotification(task, eventId, record.updatedAt, kind) : stage.created ? assignmentNotification(task, record.updatedAt) : undefined;
+    const notification: WorkflowNotification | undefined = record.values.calendario || isUnassigned(task.owner) ? undefined : eventId ? workflowNotification(task, eventId, record.updatedAt, kind) : stage.created ? assignmentNotification(task, record.updatedAt) : undefined;
     return store.commitWorkflow(stage.changed, notification, writes);
   }
   function transition(record: ModuleRecord, action: ContentAction, options: ContentOperationOptions = {}) {
     try {
       const { records, fresh, tasks } = current(record, options.role);
-      const effectiveRole = options.role === "client" ? "client" : role!;
+      const effectiveRole = options.role === "client" ? "client" : record.values.calendario ? acting as ContentRole : role!;
       const actor = options.actor || previewActor(store.role);
       let base = fresh;
       if (options.audit) {
@@ -124,13 +132,17 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
         }
       }
       let next = applyContentAction(base, action, { ...options, actor, role: effectiveRole });
-      if (options.owners && Object.keys(options.owners).length) next = { ...next, values: { ...next.values, ...options.owners } };
+      if (!record.values.calendario && options.owners && Object.keys(options.owners).length) next = { ...next, values: { ...next.values, ...options.owners } };
       // La etapa nueva completa la tarea vigente y crea (o reabre) la suya: la transición queda vinculada a esa tarea.
       const stage = contentStageTasks(client, next, tasks, actor, next.updatedAt);
       const transitions = contentTransitions(next);
       transitions[transitions.length - 1].responsible = stage.current.owner || contentOwner(client, next);
       transitions[transitions.length - 1].taskId = stage.current.id;
-      next = { ...next, values: { ...next.values, contentTransitions: JSON.stringify(transitions), tareaId: stage.current.id } };
+      // El historial y el evento deben apuntar al mismo ciclo de la tarea.
+      const last=transitions[transitions.length-1];
+      next = record.values.calendario
+        ? applyContentAction(base,action,{...options,actor,role:effectiveRole,at:next.updatedAt,responsible:last.responsible,taskId:last.taskId})
+        : { ...next, values: { ...next.values, contentTransitions: JSON.stringify(transitions), tareaId: stage.current.id } };
       if (options.guidelineOverride?.length) next = withGuidelineOverride(next, options.guidelineOverride, actor, next.updatedAt, `Enviar a revisión · ${transitions[transitions.length - 1].to}`);
       return save(next, records, stage, `${client.slug}-${record.id}-${transitions[transitions.length - 1].id}`, effectiveRole === "client" ? "client-response" : action === "request-changes" ? "changes" : action.startsWith("approve") ? "approval" : action === "request-information" ? "blocked" : "review");
     } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo completar la transición.", "error"); return false; }
@@ -170,11 +182,17 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
   }
   function saveDraft(values: Record<string, string>, previous?: ModuleRecord, extraWrites: LocalWrite[] | ((record: ModuleRecord) => LocalWrite[]) = []): ModuleRecord | null {
     try {
-      if (!store.localHydrated || !["admin", "pm", "content", "operativo"].includes(store.role) || !canEditService(store.role, client.slug, "contenidos")) throw new Error("Tu rol no puede editar propuestas de esta cuenta.");
+      if (!store.localHydrated || !["admin", "pm", "content", "operativo"].includes((previous?.values.calendario||!previous)?acting:store.role) || !canEditService(store.role, client.slug, "contenidos")) throw new Error("Tu rol no puede editar propuestas de esta cuenta.");
       if (!values.titulo?.trim()) throw new Error("Completá el título del contenido.");
       if (previous && !["Borrador", "Ajustes"].includes(contentState(previous))) throw new Error("La propuesta está en revisión. Solicitá ajustes antes de modificarla.");
       // En ajustes de diseño se corrige la pieza: la propuesta validada por el cliente no se reescribe.
       if (previous && isDesignReview(previous)) throw new Error("La propuesta ya fue validada: en esta etapa se ajusta el diseño.");
+      if(sharedOpen()&&!axisExample(client.slug)&&!previous){
+        if(!allowed(acting,"content"))throw Error("El CM crea las piezas del mes.");
+        const month=approvedMonth(read("contenidos","calendarios"),values.fecha);
+        if(!month)throw Error("Elegí una fecha de un calendario aprobado por el cliente.");
+        values={...values,calendario:month.id};
+      }
       const data = previous ? current(previous) : {
         records: read("contenidos", "piezas"),
         tasks: readLocalJson<{ tasks: OsTask[] }>("workspace", { tasks: store.tasks }).tasks,
@@ -211,7 +229,7 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
   /** Preproducción: copy definitivo, guion, wireframe, referencias, material e indicaciones antes del diseño. */
   function savePreproduction(record: ModuleRecord, values: Record<string, string>) {
     try {
-      if (!["admin", "pm", "content", "operativo"].includes(store.role)) throw new Error("La preproducción la completa Contenidos.");
+      if (!["admin", "pm", "content", "operativo"].includes(record.values.calendario?acting:store.role)) throw new Error("La preproducción la completa Contenidos.");
       const { records, fresh, tasks } = current(record);
       if (!PREPRODUCTION_STATES.includes(contentState(fresh))) throw new Error("La preproducción se completa después de la aprobación inicial y antes de la entrega del diseño.");
       const at = new Date().toISOString(), actor = previewActor(store.role);
@@ -222,7 +240,7 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
     } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo guardar la preproducción.", "error"); return false; }
   }
   function editableProposal(record: ModuleRecord) {
-    if (!["admin", "pm", "content", "operativo"].includes(store.role)) throw new Error("Tu rol no edita el contenido.");
+    if (!["admin", "pm", "content", "operativo"].includes(record.values.calendario?acting:store.role)) throw new Error("Tu rol no edita el contenido.");
     const state = contentState(record);
     if (!(state === "Borrador" || (state === "Ajustes" && !isDesignReview(record)))) throw new Error("El copy se edita en Redacción o en Ajustes. En otra etapa, pedí ajustes primero.");
   }
@@ -239,6 +257,10 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
         throw new Error("Completá una fecha válida antes de asignar el horario.");
       }
       if (draft.channels.some((name) => draft.copies[name]?.length > 5000)) throw new Error("Cada copy admite hasta 5000 caracteres en Avans.");
+      if(fresh.values.calendario){
+        if(!allowed(acting,"content")||!validContentDate(draft.date)||"MES-"+draft.date.slice(0,7)!==fresh.values.calendario)throw Error("Elegí una fecha del mes aprobado.");
+        if(fresh.values.inicioMaximo)checkDates(fresh.values.inicioMaximo,fresh.values.finalMaximo,draft.date);
+      }
       const fields = publicationFields(draft);
       const at = new Date().toISOString(), actor = previewActor(store.role);
       const changed = fields.copy !== (fresh.values.copy || "") || fields.copysPorCanal !== (fresh.values.copysPorCanal || "");
@@ -255,7 +277,7 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
   /** Guarda el boceto (base, de IA o editado). Se edita en Redacción, Ajustes y Coordinación de producción. */
   function saveWireframe(record: ModuleRecord, wireframe: Wireframe, ai?: AiRunEntry) {
     try {
-      if (!["admin", "pm", "content", "operativo"].includes(store.role)) throw new Error("Tu rol no edita el boceto.");
+      if (!["admin", "pm", "content", "operativo"].includes(record.values.calendario?acting:store.role)) throw new Error("Tu rol no edita el boceto.");
       const { records, fresh, tasks } = current(record);
       const state = contentState(fresh);
       if (!(["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !isDesignReview(fresh)))) throw new Error("El boceto se edita en Redacción, Ajustes o Coordinación de producción.");
@@ -292,7 +314,7 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
     try {
       const { records, fresh, tasks } = current(record);
       const at = new Date().toISOString(), actor = previewActor(store.role);
-      const result = withAuditException(fresh.values, { auditId, actor, role: store.role, justification, at });
+      const result = withAuditException(fresh.values, { auditId, actor, role: record.values.calendario?acting:store.role, justification, at });
       const next: ModuleRecord = { ...fresh, user: actor, updatedAt: at, values: result.values, history: [{ at, user: actor, text: `Registró una excepción sobre ${result.exception.findingIds.length} incumplimiento(s) crítico(s): ${result.exception.justification}` }, ...fresh.history] };
       if (!save(next, records, contentStageTasks(client, next, tasks, actor, at))) return null;
       store.notify("Excepción registrada en el historial", "success");
@@ -319,5 +341,15 @@ export function useContentOperations(client: OsClient, editorialPlan?:EditorialP
       return ok;
     } catch (error) { store.notify(error instanceof Error ? error.message : "No se pudo reiniciar la demostración.", "error"); return false; }
   }
-  return { transition, sync, comment, saveDraft, savePreproduction, resetDemo, savePublication, saveWireframe, logAiRun, recordAudit, registerException, recordResolution };
+  function saveDeadlines(record:ModuleRecord,start:string,end:string){
+    try{
+      const {records,fresh,tasks}=current(record);
+      if(!allowed(acting,"pm")||!fresh.values.calendario)throw Error("Las fechas las carga el PM.");
+      checkDates(start,end,fresh.values.fecha);
+      const at=new Date().toISOString(),actor=previewActor(store.role);
+      const next={...fresh,user:actor,updatedAt:at,values:{...fresh.values,inicioMaximo:start,finalMaximo:end},history:[{user:actor,at,text:"Definió los plazos de producción · "+start+" / "+end},...fresh.history]};
+      return save(next,records,contentStageTasks(client,next,tasks,actor,at));
+    }catch(error){store.notify(error instanceof Error?error.message:"Revisá las fechas.","error");return false;}
+  }
+  return { transition, sync, comment, saveDeadlines, saveDraft, savePreproduction, resetDemo, savePublication, saveWireframe, logAiRun, recordAudit, registerException, recordResolution };
 }

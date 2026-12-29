@@ -10,7 +10,9 @@ import { useRef, useEffect, useState, type FormEvent } from "react";
 import type { OsClient } from "../os-data";
 import { useUnsavedChanges } from "../navigation/back";
 import { Sparkles } from "lucide-react";
-import { sharedAttempts,sharedDraftAi,sharedAccess } from "../shared-cache";
+import {approvedMonth} from "./production";
+import {useModuleRecords} from "./store";
+import {sharedOpen,axisExample, sharedAttempts,sharedDraftAi,sharedAccess } from "../shared-cache";
 import { missingChannels,preparePublication,proposalSeed } from "./prepare-publication";
 import { OSModal } from "../overlays";
 import { buttonClass } from "../ui";
@@ -27,6 +29,8 @@ export function ContentPieceForm({ client, initial, axes, proposal=false, editin
   editing?:boolean; proposal?:boolean; client: OsClient; initial: Record<string, string>; axes: ModuleRecord[]; title?: string; submitLabel?: string;
   onClose: () => void; onSave: (values: Record<string, string>) => void;
 }) {
+  const {data}=useModuleRecords(client.slug,"contenidos",["calendarios"]);
+  const monthRequired=sharedOpen()&&!axisExample(client.slug)&&!editing;
   const [start] = useState(() => ({ titulo: initial.titulo || "", eje: initial.eje || "", idea: initial.idea || "", referencia: initial.referencia || "", channels: pieceChannels(initial), formats: pieceFormats(initial) }));
   const [details,setDetails]=useState(()=>({fecha:initial.fecha||"",copy:initial.copy||"",brief:initial.brief||"",controlPM:initial.controlPM||""}));
   const [values, setValues] = useState({ titulo: start.titulo, eje: start.eje, idea: start.idea, referencia: start.referencia });
@@ -40,7 +44,7 @@ export function ContentPieceForm({ client, initial, axes, proposal=false, editin
   const eligible = sharedAccess(client.slug) && sharedDraftAi(client.slug) && (!editing ||
     (!initial.copy && !initial.copysPorCanal && !initial.wireframe && !initial.wireframesPorCanal && initial.estado==="Borrador"));
   const [generate,setGenerate]=useState(!editing);
-  const input:Record<string,string>={...(proposal?{...details,ideaPlanSource:"claude"}:{}),titulo:values.titulo.trim(),eje:values.eje,
+  const input:Record<string,string>={...(monthRequired?{fecha:details.fecha}:{}),...(proposal?{...details,ideaPlanSource:"claude"}:{}),titulo:values.titulo.trim(),eje:values.eje,
     idea:values.idea.trim(),referencia:values.referencia.trim(),...channelValues(channels,formats)};
   const seed=proposal?proposalSeed(input,initial):input;
   const missing=missingChannels(seed);
@@ -65,6 +69,7 @@ export function ContentPieceForm({ client, initial, axes, proposal=false, editin
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (inflight.current) return;
+    if(monthRequired&&!approvedMonth(data.calendarios,details.fecha)){setError("Elegí una fecha de un mes aprobado en Planificación.");return;}
     if (!values.titulo.trim()) { setError("Completá el título."); document.getElementById("piece-titulo")?.focus(); return; }
     const problems = channelProblems(channels, formats).filter((problem) => problem.kind !== "unknown" || !formats[problem.channel || ""]);
     if (problems.length) { setError(problems[0].message); return; }
@@ -97,7 +102,9 @@ export function ContentPieceForm({ client, initial, axes, proposal=false, editin
     <form id="content-piece-form" onSubmit={submit} noValidate aria-busy={busy}>
     {busy?<div className={o.preparing} role="status"><Sparkles aria-hidden size={22}/><strong>Claude está preparando el copy y los bocetos</strong><span>{missing.join(" · ")}</span></div>:null}
     <fieldset className={o.form} disabled={busy} hidden={busy}>
-      {proposal?<p className={o.formContext}>Borrador editable. Revisá el canal, la fecha y el texto. La aprobación sigue en manos del equipo.</p>:initial.fecha ? <p className={o.formContext}>Fecha prevista: <strong>{longDate(initial.fecha)}</strong>{initial.hora ? ` · ${initial.hora}` : ""}. Responsables y validadores: según Lineamientos.</p> : <p className={o.formContext}>Responsables y validadores: según Lineamientos.</p>}
+      {monthRequired&&!proposal?<div className={o.field}><label htmlFor="piece-date">Fecha de publicación *</label><input className={s.input} id="piece-date" type="date" value={details.fecha} onChange={e=>setDetails({...details,fecha:e.target.value})}/></div>:null}
+      {monthRequired&&!approvedMonth(data.calendarios,details.fecha)&&<p className={o.hint}>Para guardar, elegí una fecha de un calendario aprobado en Planificación.</p>}
+      {proposal?<p className={o.formContext}>Borrador editable. Revisá el canal, la fecha y el texto. La aprobación sigue en manos del equipo.</p>:monthRequired?null:initial.fecha ? <p className={o.formContext}>Fecha prevista: <strong>{longDate(initial.fecha)}</strong>{initial.hora ? ` · ${initial.hora}` : ""}. Responsables y validadores: según Lineamientos.</p> : <p className={o.formContext}>Responsables y validadores: según Lineamientos.</p>}
 
       <div className={o.field}><label htmlFor="piece-titulo">Título *</label><input id="piece-titulo" className={s.input} value={values.titulo} onChange={set("titulo")} maxLength={160} autoFocus /></div>
       <div className={o.field}><label htmlFor="piece-eje">Eje temático</label>

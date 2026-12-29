@@ -1,3 +1,5 @@
+import {checkMonths,checkProductionEdit,matchProductionStep} from "./production-guard";
+import {monthKey,productionIndexKey,indexProduction} from "../../app/v2/os/modules/production";
 import { editorialRevision, editorialAxes } from "../../app/v2/os/modules/editorial-plan";
 import { isDeepStrictEqual as same } from "node:util";
 import { z } from "zod";
@@ -130,6 +132,7 @@ function validTransition(
     responsible: t.responsible,
     patch: next.values,
   });
+  if(prev.values.calendario)matchProductionStep(expected,next,actor);
   if (contentState(expected) !== contentState(next)) throw Error("STATE");
   if (actionNeedsAudit(t.action, isDesignReview(prev))) {
     const g = activeGuide(doc),
@@ -165,11 +168,13 @@ export function changeDocument(
   role: ContentRole,
   actor: string,
   profile?: EditorialContext,
+  acting:ContentRole=role,
 ) {
   const { revision, changes } = envelope.parse(body);
   const next = { ...previous, ...changes };
   if (!Object.keys(changes).length || role === "client") throw Error("SCOPE");
   if(!["pm","admin"].includes(role)&&[guideKey,"module:contenidos:ejes","service-guidelines:contenidos"].some(key=>key in changes)) throw Error("GUIDE");
+  if (monthKey in changes && Object.keys(changes).length!==1)throw Error("CALENDAR");
   if (guideKey in changes) {
     const prior = activeGuide(previous),
       now = activeGuide(next);
@@ -256,7 +261,8 @@ export function changeDocument(
       )
     )
       throw Error("SCOPE");
-    if (role === "designer" && key !== piecesKey) throw Error("FORBIDDEN");
+    if (key!==piecesKey && (key===monthKey||key==="module:contenidos:ideas"?acting:role)==="designer") throw Error("FORBIDDEN");
+    if (key===monthKey)checkMonths(existing,items,slug,acting,actor);
     if (key === "module:contenidos:ideas") {
       // El proyecto solo se asigna durante la captura, después de comprobar el acceso.
       const previousIdeas = new Map(existing.map(item => [item.id, item.values]));
@@ -267,6 +273,7 @@ export function changeDocument(
       }
     }
     if (key !== piecesKey) continue;
+    const months=records(previous,monthKey);
     const old = new Map(existing.map((r) => [r.id, r]));
     for (const x of existing) if (!map.has(x.id)) throw Error("DELETION");
     const activeAxes = new Set(editorialAxes(profile?.plan, slug, records(next, "module:contenidos:ejes"))
@@ -274,8 +281,10 @@ export function changeDocument(
       .map(a => a.id));
     for (const item of items) {
       const earlier = old.get(item.id);
+      const writer=item.values.calendario?acting:role;
+      checkProductionEdit(earlier,item,months,writer,actor);
       if (
-        role === "designer" &&
+        writer === "designer" &&
         (!earlier ||
           [
             "copy",
@@ -288,10 +297,10 @@ export function changeDocument(
           ].some((k) => earlier.values[k] !== item.values[k]))
       )
         throw Error("FORBIDDEN");
-      const submitting = earlier && contentState(earlier) === "Borrador" && contentState(item) === "Revisión interna de producción";
+      const submitting = earlier && (contentState(earlier) === "Borrador" || (earlier.values.calendario && contentState(earlier) === "Ajustes")) && contentState(item) === "Revisión interna de producción";
       if (profile?.plan && item.values.eje && (earlier?.values.eje !== item.values.eje || submitting)
         && !activeAxes.has(item.values.eje)) throw Error("AXIS");
-      if (earlier) validTransition(earlier, item, role, actor, next, profile);
+      if (earlier) validTransition(earlier, item, writer, actor, next, profile);
       else if (
         contentState(item) !== "Borrador" ||
         contentTransitions(item).length ||
@@ -299,6 +308,10 @@ export function changeDocument(
       )
         throw Error("NEW_STATE");
     }
+  }
+  if(monthKey in changes||piecesKey in changes){
+    const index=indexProduction(records(next,monthKey),records(next,piecesKey));
+    if(index.length)next[productionIndexKey]=index;
   }
   if (Buffer.byteLength(JSON.stringify(next)) > documentLimit)
     throw Error("SIZE");

@@ -1,3 +1,6 @@
+import {dayAfter,productionActions,checkDates,productionRole,teamRoles} from "./production";
+import {todayIso} from "../metrics/period";
+import {channelCopy,formatShape} from "./content-channels";
 import { layoutNames, type Layout } from "./sketch-layout";
 import {wireframeFor} from "./content-wireframe";
 import type { ModuleRecord } from "./types";
@@ -151,6 +154,7 @@ export function preproductionChecklist(values: Record<string, string>) {
 }
 
 export function contentTaskOwner(record: ModuleRecord, state = contentState(record)) {
+  if(record.values.calendario)return teamRoles[productionRole({...record.values,estado:state})].name;
   const assigned = stageOwnersOf(record.values)[stageIdForState(state, record.values.returnState)];
   if (assigned) return assigned;
   if (["Revisión preliminar del cliente", "Aprobación final del cliente", "Información del cliente"].includes(state)) return record.values.clienteResponsable || "Cliente";
@@ -163,6 +167,7 @@ const ACTION_LABELS: Record<ContentAction, string> = {
 };
 export function getContentActions(record: ModuleRecord, role: ContentRole): { id: ContentAction; label: string }[] {
   const state = contentState(record);
+  if(record.values.calendario)return productionActions(record.values,role);
   const allowed = (...roles: ContentRole[]) => role === "admin" || roles.includes(role);
   let actions: ContentAction[] = [];
   if (state === "Borrador" && allowed("pm", "content")) actions = ["submit"];
@@ -185,6 +190,7 @@ export function getContentActions(record: ModuleRecord, role: ContentRole): { id
 /** El servidor y el editor aplican las mismas reglas para adjuntar un original. */
 export function canUploadOriginal(record:ModuleRecord,role:ContentRole){
   const state=contentState(record);
+  if(record.values.calendario)return (role==="admin"||role===productionRole(record.values))&&["Borrador","Producción de diseño","Ajustes"].includes(state);
   if(["admin","pm","content"].includes(role)&&(state==="Borrador"||state==="Preproducción"||state==="Ajustes"&&!isDesignReview(record)))return true;
   return getContentActions(record,role).some(({id})=>id==="deliver-design"||id==="resubmit"&&isDesignReview(record));
 }
@@ -221,7 +227,7 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
   const from = contentState(record);
   const at = context.at || new Date().toISOString();
   // Only delivery/scheduling data may accompany an action. Reviewers cannot silently alter approved copy.
-  const patchKeys = action === "deliver-design" || action === "resubmit" ? ["archivoDiseno", "version"] : action === "schedule" ? ["fecha", "hora", "enlaceMetricool"] : [];
+  const patchKeys = action === "deliver-design" || (action === "resubmit" && (!record.values.calendario||isDesignReview(record))) ? ["archivoDiseno", "version"] : action === "schedule" ? ["fecha", "hora", "enlaceMetricool"] : [];
   const patch = Object.fromEntries(Object.entries(context.patch || {}).filter(([key]) => patchKeys.includes(key)));
   const values = { ...record.values, ...patch };
   // Imported/legacy pieces may predate public snapshots. Freeze the currently
@@ -255,6 +261,10 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
     case "send-to-design": {
       const checklist = preproductionChecklist(values);
       if (!checklist.ready) throw new Error(`Completá ${checklist.missing.join(", ").toLowerCase()} antes de enviar a diseño.`);
+      if(values.calendario){
+        if(!values.preReferencias?.trim())throw Error("Dejá las referencias para el equipo creativo.");
+        if(Object.values(pieceFormats(values)).some(f=>formatShape(f)==="video")&&!values.preGuion?.trim())throw Error("Incluí el guion del video.");
+      }
       to = "Producción de diseño"; break;
     }
     case "request-changes":
@@ -271,6 +281,7 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
       break;
     case "request-information":
       if (!comment) throw new Error("Indicá qué información falta.");
+      if(values.calendario)values.infoHasta=dayAfter(todayIso(new Date(at)),3,true);
       values.informationReturnState = from;
       to = "Información del cliente"; break;
     case "provide-information":
@@ -292,6 +303,16 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
       if (values.enlaceMetricool && !safeContentUrl(values.enlaceMetricool)) throw new Error("Revisá el enlace de programación.");
       to = "Programado"; break;
   }
+  if(values.calendario){
+    if(to==="Revisión interna de producción"&&(!values.eje?.trim()||!values.idea?.trim()||!values.copy?.trim()))throw Error("Completá el eje, la idea y el copy antes de enviar al PM.");
+    if(to==="Revisión interna de producción"&&pieceChannels(values).some(c=>!channelCopy(values,c).trim()))throw Error("Completá el copy de cada canal.");
+    if(to==="Revisión interna del diseño"&&(!values.version?.trim()||values.version.length>30))throw Error("Ingresá una versión válida.");
+    if(to==="Revisión interna del diseño")values.primeraEntrega ||= at;
+    if(to==="Programado"){
+      if("MES-"+values.fecha.slice(0,7)!==values.calendario)throw Error("La fecha debe pertenecer al calendario aprobado.");
+      if(values.inicioMaximo)checkDates(values.inicioMaximo,values.finalMaximo,values.fecha);
+    }
+  }
   const nextBase = { ...record, values };
   const version = contentVersionLabel(nextBase, from);
   const transition: ContentTransition = { id: `TRANSITION-${at}-${contentTransitions(record).length}`, from, to, actor: context.actor, at, comment, responsible: context.responsible || contentTaskOwner(nextBase, to), taskId: context.taskId || `CONTENT-${record.client}-${record.id}`, action, version };
@@ -301,6 +322,12 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
     if (action === "approve-design") publicFields.push("archivoDiseno", "version");
     values.clientSnapshot = JSON.stringify(Object.fromEntries(publicFields.map((key) => [key, values[key] || ""])));
   }
+  if(values.calendario&&["approve-internal","approve-design","request-information"].includes(action)){
+    const snapshot=JSON.parse(values.clientSnapshot);
+    delete snapshot.wireframe;
+    snapshot.borradorPublico=clientDraft(values);
+    values.clientSnapshot=JSON.stringify(snapshot);
+  }
   values.contentTransitions = JSON.stringify([...contentTransitions(record), transition]);
   values.tareaId = transition.taskId;
   if (action === "approve-preliminary") { values.preliminaryApprovedAt = at; values.preliminaryApprovedVersion = version; }
@@ -308,7 +335,7 @@ export function applyContentAction(record: ModuleRecord, action: ContentAction, 
   if (["request-changes", "resubmit"].includes(action)) { delete values.finalApprovedAt; delete values.finalApprovedVersion; }
   const next: ModuleRecord = { ...record, user: context.actor, updatedAt: at, values, history: [{ at, user: context.actor, text: `${from} → ${to}${comment ? ` · ${comment}` : ""} · ${transition.taskId}` }, ...record.history] };
   // El comentario de una transición pertenece a la versión revisada (no a la siguiente).
-  if (comment) return addContentComment(next, { actor: context.actor, at, text: comment, visibility: context.role === "client" || action === "request-information" ? "client" : "internal", version, stage: from, kind: reviewKind(from, action) });
+  if (comment) return addContentComment(next, { actor: context.actor, at, text: comment, visibility: context.role === "client" || (action === "request-information"&&!values.calendario) ? "client" : "internal", version, stage: from, kind: reviewKind(from, action) });
   return next;
 }
 
@@ -409,4 +436,13 @@ export function sketchSummary(values:Record<string,string>){
     const sketch=wireframeFor(values,channel,formats[channel]);
     return sketch?wireframeSummary(JSON.stringify(sketch)):"";
   }).filter(Boolean).join("\n\n");
+}
+
+// Esta lista blanca también sirve para copiar la propuesta sin notas privadas.
+export function clientDraft(v:Record<string,string>){
+  return [v.titulo,v.idea,...pieceChannels(v).map(channel=>{
+    const format=pieceFormats(v)[channel];
+    const frames=wireframeFor(v,channel,format)?.frames||[];
+    return [channel+" · "+format,channelCopy(v,channel),...frames.map((f,i)=>[String(i+1)+".",f.title,f.text].join(" ").trim())].filter(Boolean).join("\n");
+  }),safeContentUrl(v.referencia)?v.referencia:""].filter(Boolean).join("\n\n");
 }

@@ -1,3 +1,6 @@
+import { checkProductionTasks } from "../../../../lib/content-workspace/production-guard";
+import {operationalRole,teamKey} from "../../../../lib/content-workspace/production-team";
+import {roleIn} from "../../../../lib/auth/authorize";
 import { isExampleSlug } from "../../../../lib/content-workspace/axis-example";
 import { previewWorkspace } from "../../../../lib/content-workspace/axis-preview";
 import {requiresClaude,verifyDeliveries} from "../../../../lib/content-workspace/review";
@@ -11,6 +14,7 @@ import {
   profileLimit,
 } from "../../../../lib/client-profile/model";
 import {
+  productionAssistantAllowed,
   pilotAllowed,
   draftAllowed,
   remaining,
@@ -22,6 +26,8 @@ import { getAccount, getState, readEditorial } from "../../../../lib/content-wor
 import {
   changeDocument,
   documentLimit,
+  piecesKey,
+  records,
 } from "../../../../lib/content-workspace/model";
 import type { ContentRole } from "../../../v2/os/modules/content-workflow";
 
@@ -44,13 +50,15 @@ async function workspace(req: Request, { params }: Route) {
     const [current, profile] = await Promise.all([
       account.contentActive
         ? getState(account.id, account.org)
-        : { revision: 0, document: {} },
+        : { revision: 0, document: {} as Record<string,unknown> },
       account.manage ? readProfile(account).catch(() => null) : null,
     ]);
+    const role=operationalRole(account.role,auth.ctx.userId,current.document[teamKey]);
     const profileAi = !!profile && pilotAllowed(auth.ctx, account);
     const draftAi = draftAllowed(auth.ctx,account) && (!account.manage ||
       (!!profile && profile.document["service-modules"]?.modules.contenidos?.active!==false));
-    const attempts = profileAi || draftAi
+    const productionAi=productionAssistantAllowed(auth.ctx,account)&&(!account.manage||!!profile&&profile.document["service-modules"]?.modules.contenidos?.active!==false);
+    const attempts = profileAi || draftAi || productionAi
       ? await remaining(createSupabaseAdminClient(), account.org)
           .then((r) => r.slots.length)
           .catch(() => 0)
@@ -59,8 +67,11 @@ async function workspace(req: Request, { params }: Route) {
       ...current,
       editorial: account.manage?undefined:(await readEditorial(account))?.plan,
       profileAi,
+      productionAi,
+      productionRole:role,
+      canAssign:roleIn(auth.ctx,account.org)==="admin",
       axisAi: draftAi && account.manage && ["pm","admin"].includes(account.role),
-      draftAi,
+      draftAi:productionAi&&["content","admin"].includes(role),
       attempts,
       contentActive: account.contentActive,
       editable: account.edit && account.contentActive,
@@ -111,6 +122,8 @@ async function workspace(req: Request, { params }: Route) {
   }
   if (!account.edit || !account.contentActive)
     return json({ error: "FORBIDDEN" }, 403);
+  if(account.manage&&(await readProfile(account)).document["service-modules"]?.modules.contenidos?.active===false)
+    return json({error:"INACTIVE"},403);
   const current = await getState(account.id, account.org);
   if (input?.revision !== current.revision)
     return json({ error: "CONFLICT" }, 409);
@@ -132,7 +145,11 @@ async function workspace(req: Request, { params }: Route) {
       account.role as ContentRole,
       auth.ctx.name || auth.ctx.email,
       editorial,
+      operationalRole(account.role,auth.ctx.userId,current.document[teamKey]) as ContentRole,
     ).document;
+    if(Object.hasOwn(input.changes,"workflow")||Object.hasOwn(input.changes,piecesKey)){
+      checkProductionTasks(records(document,piecesKey),current.document.workflow,document.workflow);
+    }
   } catch {
     return json({ error: "INVALID_CHANGE" }, 422);
   }

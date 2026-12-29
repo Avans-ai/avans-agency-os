@@ -51,7 +51,13 @@ export function draftAllowed(ctx:AuthContext|null,account:Account & {edit:boolea
     && canEditService(ctx,account.org,account.id,"contenidos");
 }
 
-function inAcaTrial(account:Account,env:NodeJS.ProcessEnv) {
+export function productionAssistantAllowed(ctx:AuthContext|null,account:Account & {edit:boolean;contentActive:boolean},env=process.env){
+  if(!ctx||!account.edit||!account.contentActive||!inAcaTrial(account,env,true))return false;
+  const m=ctx.memberships.find(x=>x.organizationId===account.org&&x.organizationSlug==="avans");
+  return !!m&&(m.role==="admin"?account.manage:
+    ["project_manager","content_manager","designer"].includes(m.role)&&canEditService(ctx,account.org,account.id,"contenidos"));
+}
+function inAcaTrial(account:Account,env:NodeJS.ProcessEnv,allowPreview=false) {
   return (
     !!account.org &&
     !!account.id &&
@@ -60,7 +66,7 @@ function inAcaTrial(account:Account,env:NodeJS.ProcessEnv) {
     account.acaPilot.slug === account.slug &&
     account.acaPilot.org === account.org &&
     account.name.trim().toLowerCase() === "aca" &&
-    env.VERCEL_ENV === "production" &&
+    (env.VERCEL_ENV === "production" || allowPreview && env.VERCEL_ENV==="preview" && env.VERCEL_GIT_COMMIT_REF==="avans-ai") &&
     env.AVANS_ACA_STRATEGY_ENABLED?.trim().toLowerCase() !== "false" &&
     trialEnabled(env)
   );

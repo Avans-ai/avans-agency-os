@@ -1,4 +1,5 @@
 "use client";
+import {agencyRole} from "../shared-cache";
 
 /* Revisión inteligente del contenido: reglas de los Lineamientos del cliente (siempre) y, si el
  * servidor tiene IA configurada, observaciones del modelo. Cada observación explica el elemento,
@@ -24,7 +25,8 @@ export function ContentReview({ record, editable, aiReady, guidelines, onResolve
   onResolution: (input: { auditId: string; finding: AuditFinding; how: "ia" | "manual"; note: string; learning: LearningKind }) => void;
   onException: (auditId: string, justification: string) => unknown;
 }) {
-  const { role } = useOsStore();
+  const { role:base } = useOsStore();
+  const role=record.values.calendario?agencyRole(base):base;
   const runs = auditRuns(record.values);
   const run = runs.at(-1);
   const gate = auditGate(record.values,guidelines.reviewRevision);

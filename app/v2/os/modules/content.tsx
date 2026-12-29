@@ -1,4 +1,5 @@
 "use client";
+import {agencyRole} from "../shared-cache";
 
 /* Contenidos · secciones de la operación mensual.
  *   - ContentCalendarSection: Calendario (pantalla por defecto) con la ficha de cada contenido.
@@ -6,6 +7,8 @@
  *   - ContentResultsSection: resultados (informe de Contenidos) y aprendizajes de resultados.
  * Los nombres anteriores (PlansSection, AxesSection, IdeasSection, PiecesSection,
  * CalendarSection) siguen exportados como alias para no romper enlaces ni importaciones. */
+import {sharedOpen} from "../shared-cache";
+import {allowed} from "./production";
 import type { OsClient } from "../os-data";
 import { useOsStore } from "../os-store";
 import { useReturnNavigation } from "../navigation/back";
@@ -57,7 +60,7 @@ export function ContentIdeasSection({ client, editable }: { client: OsClient; ed
   const thumbs = useContentThumbs(client);
   const base = serviceHref(client.slug, SERVICE);
   return <div className={c.section}><section className={c.workPanel} aria-labelledby="content-ideas"><header className={c.workHead}><div><h2 id="content-ideas">Ideas</h2><p>Guardá la idea ahora. Elegí el canal y la fecha cuando la vayas a trabajar.</p></div></header>
-    <IdeasBlock client={client} pieces={[]} refs={data} thumbs={thumbs} canPlan={editable && CONTENT_PLANNERS.includes(role)} editable={editable} onOpenPiece={(record) => navigate(pieceHref(base, record.id, record.values.fecha))} />
+    <IdeasBlock client={client} pieces={[]} refs={data} thumbs={thumbs} canPlan={editable && (sharedOpen()?allowed(agencyRole(role),"content"):CONTENT_PLANNERS.includes(role))} editable={editable} onOpenPiece={(record) => navigate(pieceHref(base, record.id, record.values.fecha))} />
   </section></div>;
 }
 

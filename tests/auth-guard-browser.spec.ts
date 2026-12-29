@@ -35,6 +35,19 @@ const campaigns=[
 const tables: Record<string,Record<string,unknown>[]>={content_workspaces:[],client_discoveries:[],knowledge_sources:[]};
 const reader="solo-lectura-local";
 const trialAdmin="administracion-local";
+const productionEditor="b6564f25-21c4-4ccb-94ba-8f3d7039e211";
+const productionAdmin="87058414-3ce2-4282-bdc1-7aa654648bb1";
+const staff:Record<string,string>={teamAdmin:"admin",teamEditor:"content_manager",cmTest:"content_manager",pmTest:"project_manager",designTest:"designer",clientTest:"cliente"};
+function approvedDecember(){
+  const current=tables.content_workspaces.find(r=>r.client_id===account.id);
+  const entry=current||{client_id:account.id,organization_id:account.organization_id,revision:1,document:{}};
+  const doc=entry.document as Record<string,unknown>;
+  const at="2026-11-30T13:00:00.000Z";
+  doc["module:contenidos:calendarios"]??=[{id:"MES-2026-12",client:account.slug,collection:"calendarios",module:"contenidos",user:"Ana Pérez",source:"manual",createdAt:at,updatedAt:at,
+    values:{estado:"Aprobado",mes:"2026-12",temas:"Producción textil",vence:"2026-12-01",accion:"approve"},history:[{at,user:"Ana Pérez",text:"Aprobado"}]}];
+  if(!current)tables.content_workspaces.push(entry);
+}
+
 let stub: Server;
 let stubUrl = "";
 const servers: ChildProcess[] = [];
@@ -154,10 +167,10 @@ test.beforeAll(async () => {
         return json(200, { access_token: VALID_TOKEN, refresh_token: "login-mock", token_type: "bearer", expires_in: 3600, user: ACTIVATED });
       }
     }
-    if (url.pathname === "/auth/v1/user") return bearer === VALID_TOKEN || bearer===trialAdmin || bearer===reader ? json(200, USER) : json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
+    if (url.pathname === "/auth/v1/user") return bearer === VALID_TOKEN || bearer===trialAdmin || bearer===reader || !!staff[bearer||""] ? json(200, bearer==="teamAdmin"?{...USER,id:productionAdmin}:bearer==="teamEditor"?{...USER,id:productionEditor}:USER) : json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
     if (url.pathname === "/auth/v1/token") return json(400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
     if (url.pathname === "/auth/v1/logout") { response.writeHead(204); return response.end(); }
-    const authorized = bearer === VALID_TOKEN || bearer===trialAdmin || bearer===reader;
+    const authorized = bearer === VALID_TOKEN || bearer===trialAdmin || bearer===reader || !!staff[bearer||""];
     if(url.pathname==="/rest/v1/client_files")return json(200,[]);
     if(url.pathname==="/rest/v1/clients")return json(200,authorized?[account,another]:[]);
     if(url.pathname==="/rest/v1/projects"){
@@ -189,7 +202,7 @@ test.beforeAll(async () => {
           return {organization_id:row.organization_id,client_id:row.client_id,settings:data?.["service-modules"]?.modules,private_tasks:data?.["service-tasks"]};
         }
         if(!url.searchParams.get("select")?.includes("tasks:"))return row;
-        return {...row,tasks:(row.document as {workflow?:{tasks:unknown[]}}).workflow?.tasks??[]}
+        return {...row,team:(row.document as Record<string,unknown>)["production-team:v1"],production:(row.document as Record<string,unknown>)["production-index:v1"],tasks:(row.document as {workflow?:{tasks:unknown[]}}).workflow?.tasks??[]}
       }));
       if(bearer!=="private-stub")return json(403,{});
       let content="";
@@ -204,8 +217,20 @@ test.beforeAll(async () => {
       for(const row of rows)Object.assign(row,patch);
       return json(200,rows);
     }
-    if (url.pathname === "/rest/v1/organization_members") return json(200, authorized ? [{ organization_id: "org-a", organization:{slug:"avans"},role: bearer===reader?"content_manager":bearer===trialAdmin?"admin":"socio" }] : []);
-    if (url.pathname === "/rest/v1/client_assignments") return json(200, bearer===reader?[{organization_id:"org-a",client_id:account.id,service_id:"contenidos",active:true,can_manage:false,can_edit:false}]:[]);
+    if(bearer==="teamAdmin"){
+      const select=url.searchParams.get("select");
+      if(table==="client_assignments"&&select==="user_id"){
+        const q=url.searchParams;
+        if(q.get("organization_id")!=="eq.org-a"||q.get("client_id")!=="eq.cuenta-a"||
+           q.get("can_edit")!=="eq.true"||q.get("active")!=="eq.true"||!q.get("or")?.includes("service_id.eq.contenidos"))return json(403,{});
+        return json(200,[{user_id:productionEditor}]);
+      }
+      if(table==="organization_members"&&select==="user_id,role"&&url.searchParams.get("organization_id")==="eq.org-a")
+        return json(200,[{user_id:productionEditor,role:"content_manager"}]);
+      if(table==="profiles"&&select==="id,full_name")return json(200,[{id:productionEditor,full_name:"Clara"}]);
+    }
+    if (url.pathname === "/rest/v1/organization_members") return json(200, authorized ? [{ organization_id: "org-a", organization:{slug:"avans"},role: staff[bearer||""]||(bearer===reader?"content_manager":bearer===trialAdmin?"admin":"socio") }] : []);
+    if (url.pathname === "/rest/v1/client_assignments") return json(200, (bearer===reader||staff[bearer||""])?[{organization_id:"org-a",client_id:account.id,service_id:"contenidos",active:true,can_manage:false,can_edit:bearer!==reader}]:[]);
     if (url.pathname === "/rest/v1/profiles") {
       const single = String(request.headers.accept ?? "").includes("vnd.pgrst.object");
       return authorized ? json(200, single ? { full_name: "Ana Pérez" } : [{ full_name: "Ana Pérez" }]) : json(single ? 406 : 200, single ? { code: "PGRST116" } : []);
@@ -598,6 +623,7 @@ test("shared clients · asignación de solo lectura no recibe la ficha ni accede
 });
 
 test("shared clients · contenido nuevo mantiene su tarea, el glosario y el control de versiones",async({page,context})=>{
+  approvedDecember();
  await signIn(context);
  const root=REQUIRED+"/v2/clientes/"+account.slug;
  const api=REQUIRED+"/api/content-workspace/"+account.slug;
@@ -656,7 +682,7 @@ test("shared clients · contenido nuevo mantiene su tarea, el glosario y el cont
  expect((await persisted()).copy).toContain("proceso artesanal");
  expect(JSON.parse((await persisted()).auditRuns)).toHaveLength(1);
  await page.reload();
- await expect(timeline.locator('li[aria-current="step"]')).toContainText("Revisión interna de producción");
+ await expect(timeline.locator('li[aria-current="step"]')).toContainText("Revisión borrador interna");
 });
 
 test("prueba de ficha · solo administración, tres fuentes, decisiones locales, sin escrituras al recargar",async({context,page})=>{
@@ -792,6 +818,7 @@ test("Servicios compartidos · alta, registro, tarea, recarga, aislamiento, baja
 });
 
 test("Captura en una cuenta · texto, audio privado, recarga, restricciones y aviso de tarea",async({page,context},info)=>{
+  approvedDecember();
   test.setTimeout(160000);
   await signIn(context);
   const root=REQUIRED+"/v2/clientes/"+account.slug;
@@ -877,6 +904,7 @@ test("Captura en una cuenta · texto, audio privado, recarga, restricciones y av
   await page.unroute(api);
   await card.getByRole("button",{name:"Planificar contenido"}).click();
   const editor=page.getByRole("dialog",{name:"Planificar idea como contenido"});
+  await editor.getByLabel("Fecha de publicación *").fill("2026-12-10");
   await editor.getByRole("checkbox",{name:"Instagram"}).check();
   await editor.locator("#piece-format-Instagram").selectOption("Reel");
   // Esta variante continúa manualmente con el cupo disponible.
@@ -888,7 +916,7 @@ test("Captura en una cuenta · texto, audio privado, recarga, restricciones y av
   await expect(card.getByRole("link",{name:"Abrir contenido"})).toBeVisible();
   await page.getByRole("button",{name:/Notificaciones de Contenidos/}).click();
   const alert=page.getByRole("dialog",{name:"Tareas de Contenidos"});
-  await expect(alert.getByText(/Preparar propuesta · Cómo se arma un telar/)).toHaveCount(1);
+  await expect(alert.getByText(/Preparar propuesta · Cómo se arma un telar/)).toHaveCount(0); // Borrador no genera aviso de etapa.
   await alert.getByRole("link",{name:/Cómo se arma un telar/}).click();
   await expect(page.getByRole("heading",{level:2,name:"Cómo se arma un telar"})).toBeVisible();
   await signIn(context,reader);
@@ -900,6 +928,7 @@ test("Captura en una cuenta · texto, audio privado, recarga, restricciones y av
 });
 
 test("Propuesta de ideas con respuesta simulada · revisable, borrador editable y sin autoaprobación",async({page,context})=>{
+  approvedDecember();
   await signIn(context);
   const root=REQUIRED+"/v2/clientes/"+account.slug;
   const api=REQUIRED+"/api/content-workspace/"+account.slug;
@@ -1115,6 +1144,7 @@ test("Ideas · dos proyectos del mismo cliente, guardado y rechazo de destinos a
 });
 
 test("Calendario · un pedido multicanal con Claude simulado, edición persistente y sin entrega automática",async({page,context},info)=>{
+  approvedDecember();
   await signIn(context,trialAdmin);
   const root=REQUIRED+"/v2/clientes/"+account.slug+"/contenido";
   const api=REQUIRED+"/api/content-workspace/"+account.slug;
@@ -1199,6 +1229,7 @@ test("Calendario · un pedido multicanal con Claude simulado, edición persisten
 });
 
 test("Si el proveedor falla conserva los campos y deja crear a mano sin repetir la llamada",async({page,context})=>{
+  approvedDecember();
   await signIn(context,trialAdmin);
   const api=REQUIRED+"/api/content-workspace/"+account.slug;
   await page.route(api,async r=>{
@@ -1501,4 +1532,193 @@ test("Originales · selección privada por lámina, persistencia, otro usuario y
     await expect(coworker.getByRole("complementary",{name:"Validación"}).locator("li[data-status]")).toHaveCount(8);
     await expect.poll(()=>coworker.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }finally{await peer.close();Object.assign(tables,old);}
+});
+
+test("Producción mensual · PM, CM y Diseño operan el circuito completo y el cliente no recibe el brief",async({page,context},info)=>{
+  test.setTimeout(135000);
+  const backup=structuredClone(tables);
+  const slug=account.slug, root=REQUIRED+"/v2/clientes/"+slug+"/contenido",api=REQUIRED+"/api/content-workspace/"+slug;
+  const now="2026-12-28T14:00:00Z";
+  const eje={id:"EJE-TELAR",module:"contenidos",client:slug,collection:"ejes",source:"manual",createdAt:now,updatedAt:now,user:"Ana Pérez",values:{estado:"Activo",nombre:"Textiles"},history:[]};
+  tables.content_workspaces=[{client_id:account.id,organization_id:account.organization_id,revision:1,document:{"module:contenidos:ejes":[eje]}}];
+  tables.client_discoveries=[];tables.knowledge_sources=[];
+  const planning=root+"?mes=2027-02";
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  const login=async(token:string,url:string)=>{
+    await signIn(context,token);
+    await page.goto(url);
+    await expect(page.getByRole("status").filter({hasText:"Sincronizado"}).first()).toBeVisible();
+  };
+  const get=async()=>await (await page.request.get(api)).json();
+  const piece=async()=> (await get()).document["module:contenidos:piezas"]?.[0];
+  const attention=async()=> (await (await page.request.get(REQUIRED+"/api/content-attention")).json()).items as {title:string;help:string}[];
+  const change=async(label:string)=>{
+    const response=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT",{timeout:15000});
+    await button(label).click();
+    expect((await response).status(),label).toBe(200);
+    await expect(page.getByRole("status").filter({hasText:"Sincronizado"}).first()).toBeVisible();
+  };
+  const put=async(key:string,value:unknown)=>page.request.put(api,{headers:{origin:REQUIRED},data:{revision:(await get()).revision,changes:{[key]:value}}});
+  const calendar="module:contenidos:calendarios",key="module:contenidos:piezas";
+  const stage=page.getByRole("region",{name:"Proceso de producción"});
+  try{
+    await login("pmTest",planning);
+    await expect(button("Nuevo contenido")).toBeDisabled();
+    await page.getByLabel("Vencimiento del calendario").fill("2027-01-25");
+    await change("Crear calendario");
+    expect(await attention()).toHaveLength(0);
+    const initial=(await get()).document[calendar][0];
+    expect((await put(calendar,[{...initial,values:{...initial.values,estado:"Aprobado"}}])).status()).toBe(422);
+    await login("cmTest",planning);
+    await expect(button("Crear calendario")).toHaveCount(0);
+    await expect(button("Nuevo contenido")).toBeDisabled();
+    expect(await attention()).toHaveLength(1);
+    await page.getByLabel("Temas y descripción").fill("Textiles · El origen de la fibra.");
+    await change("Listo para presentar");
+    await button("Cliente pidió ajustes").click();
+    await page.getByLabel("Ajustes del cliente").fill("Agregar una nota sobre el taller");
+    await change("Volver a temas");
+    await page.getByLabel("Temas y descripción").fill("Textiles · El origen de la fibra y el taller.");
+    await change("Listo para presentar");
+    await change("Cliente aprobó el mes");
+    await page.setViewportSize({width:390,height:844});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByRole("region",{name:"Calendario del mes"}).screenshot({path:info.outputPath("mes-movil.png")});
+    await page.setViewportSize({width:1440,height:960});
+    await button("Crear contenido el 2027-02-20").click();
+    const modal=page.getByRole("dialog",{name:"Nuevo contenido"});
+    await modal.getByLabel("Título *").fill("Tejidos del taller");
+    await modal.getByLabel("Eje temático").selectOption({label:"Textiles"});
+    await modal.getByLabel("Idea o concepto").fill("El proceso de tejido");
+    await modal.getByRole("checkbox",{name:"LinkedIn"}).check();
+    await modal.locator("#piece-format-LinkedIn").selectOption("Publicación");
+    await change("Crear contenido");
+    const original=await piece();
+    expect(original.values.calendario).toBe("MES-2027-02");
+    const workflow=(await get()).document.workflow;
+    const linked=workflow.tasks.find((t:{id:string})=>t.id===original.values.tareaId);
+    expect(linked.workflow.stage).toBe("Borrador");
+    expect((await put("workflow",{...workflow,tasks:[]})).status()).toBe(422);
+    expect((await put("workflow",{...workflow,tasks:[{...linked,status:"Hecho",completedAt:now}]})).status()).toBe(422);
+    const url=root+"?pieza="+original.id;
+    expect(await attention()).toHaveLength(0);
+    await stage.getByLabel("Nota interna").fill("Confirmar el material.");
+    await change("Falta información del cliente");
+    expect((await piece()).values.infoHasta).toMatch(/^\d{4}-/);
+    await stage.getByLabel("Información recibida").fill("El material es algodón.");
+    await change("Registrar información recibida");
+    await page.getByLabel("Copy del contenido").fill("Conocé cómo preparamos la fibra de algodón en nuestro taller.");
+    await change("Guardar cambios");
+    const receipt=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+    await button("Enviar a revisión interna").click();
+    expect((await receipt).status()).toBe(200);
+    if((await piece()).values.estado==="Borrador")await change("Confirmar envío al gestor");
+    expect((await piece()).values.estado).toBe("Revisión interna de producción");
+    await login("pmTest",url);
+    expect(await attention()).toHaveLength(1);
+    await page.getByLabel("Inicio máximo").fill("2027-02-10");
+    await page.getByLabel("Final máximo").fill("2027-02-15");
+    await change("Guardar plazos");
+    await change("Aprobar y pasar al CM");
+    await login("cmTest",url);
+    expect(await attention()).toHaveLength(1);
+    await change("Cliente aprobó el borrador");
+    await stage.getByLabel("Indicaciones internas").fill("PRIVADO · foto cenital");
+    await stage.getByLabel("Referencias creativas").fill("Muestra del telar");
+    await change("Guardar brief");
+    await change("Pasar a producción");
+    await login("designTest",url);
+    expect(await attention()).toHaveLength(1);
+    await expect(page.getByLabel("Copy del contenido")).toHaveCount(0);
+    const production=await piece();
+    expect((await put(key,[{...production,values:{...production.values,preIndicaciones:"falso"}}])).status()).toBe(422);
+    expect((await page.request.post(api+"/assist",{headers:{origin:REQUIRED},data:{revision:(await get()).revision,id:production.id,task:"note",notes:"",guidelines:false}})).status()).toBe(403);
+    await stage.getByLabel("Enlace a la pieza").fill("https://example.org/diseno-1");
+    await change("Entregar a revisión interna");
+    await login("pmTest",url);
+    expect(await attention()).toHaveLength(1);
+    await expect(button("Validar y pasar a revisión del cliente")).toHaveCount(0);
+    await login("cmTest",url);
+    expect(await attention()).toHaveLength(1);
+    await stage.getByLabel("Nota interna").fill("Subir el contraste.");
+    await change("Pedir ajustes");
+    await login("designTest",url);
+    await expect(stage).toContainText("Subir el contraste.");
+    await stage.getByLabel("Enlace a la pieza").fill("https://example.org/diseno-2");
+    await change("Reenviar a revisión");
+    await login("cmTest",url);
+    await expect(stage.getByRole("listitem")).toHaveCount(8);
+    await page.setViewportSize({width:390,height:844});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await stage.screenshot({path:info.outputPath("validacion.png")});
+    await change("Validar y pasar a revisión del cliente");
+    expect((await piece()).values.clientSnapshot).not.toContain("PRIVADO");
+    expect(await attention()).toHaveLength(0);
+    await change("Cliente aprobó en Metricool");
+    await stage.getByLabel("Hora programada").fill("10:30");
+    await change("Registrar como programado");
+    await page.reload();
+    await expect(stage).toContainText("Ciclo cerrado");
+    expect((await piece()).values).toMatchObject({estado:"Programado",version:"v2",hora:"10:30"});
+    expect(await attention()).toHaveLength(0);
+    await signIn(context,"clientTest");
+    expect((await page.request.get(api)).status()).toBe(403);
+    expect((await page.request.get(REQUIRED+"/api/content-attention")).status()).toBe(200);
+  }finally{Object.assign(tables,backup);}
+});
+
+test("Roles de producción · solo admin asigna editores y la propuesta de IA no pasa de etapa sola",async({page,context})=>{
+  const backup=structuredClone(tables);
+  tables.content_workspaces=[];tables.client_discoveries=[];tables.knowledge_sources=[];
+  const root=REQUIRED+"/v2/clientes/"+account.slug+"/contenido?mes=2027-03";
+  const api=REQUIRED+"/api/content-workspace/"+account.slug,url=api+"/team";
+  const view=async()=>await (await page.request.get(api)).json();
+  const assign=(revision:number,user:string,role:string|null)=>page.request.put(url,{headers:{origin:REQUIRED},data:{revision,user,role}});
+  try{
+    await signIn(context,"teamAdmin");
+    await page.goto(root);
+    await page.getByText("Roles y permisos",{exact:true}).click();
+    await page.getByRole("button",{name:"Asignar roles de producción"}).click();
+    await page.getByLabel("Rol de Clara").selectOption("pm");
+    await page.getByRole("button",{name:"Guardar rol"}).click();
+    await expect(page.getByText(/Rol actualizado/)).toBeVisible();
+    expect((await assign(1,"61471a54-858a-4680-8471-97df6902e31e","pm")).status()).toBe(403);
+    expect((await assign(0,productionEditor,null)).status()).toBe(409);
+    expect((await assign(1,productionEditor,"admin")).status()).toBe(400);
+
+    await signIn(context,"teamEditor");
+    await page.goto(root);
+    expect((await page.request.get(url)).status()).toBe(403);
+    expect((await assign(1,productionEditor,"content")).status()).toBe(403);
+    expect((await view()).productionRole).toBe("pm");
+    await page.getByLabel("Vencimiento del calendario").fill("2027-02-22");
+    const saved=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
+    await page.getByRole("button",{name:"Crear calendario"}).click();
+    expect((await saved).status()).toBe(200);
+    await signIn(context,"teamAdmin");
+    expect((await assign((await view()).revision,productionEditor,null)).status()).toBe(200);
+
+    await signIn(context,"teamEditor");
+    const before=await view();
+    expect(before.productionRole).toBe("content");
+    await page.route(api,async r=>{
+      if(r.request().method()!=="GET")return r.continue();
+      const response=await r.fetch();
+      await r.fulfill({response,json:{...await response.json(),productionAi:true,attempts:1}});
+    });
+    await page.route(api+"/assist",async r=>{
+      expect(r.request().postDataJSON()).toMatchObject({id:"MES-2027-03",task:"topics",revision:before.revision});
+      await r.fulfill({json:{remaining:0,result:{texto:"Una propuesta"}}});
+    });
+    await page.goto(root);
+    await page.getByRole("button",{name:"Proponer temas con IA"}).click();
+    await page.getByRole("button",{name:"Generar propuesta"}).click();
+    await expect(page.getByLabel("Propuesta de IA")).toHaveValue("Una propuesta");
+    await page.getByLabel("Propuesta de IA").fill("Mi edición");
+    await page.getByRole("button",{name:"Usar propuesta"}).click();
+    await expect(page.getByLabel("Temas y descripción")).toHaveValue("Mi edición");
+    expect((await view()).revision).toBe(before.revision);
+    await page.getByRole("button",{name:"Listo para presentar"}).click();
+    await expect.poll(async()=>(await view()).document["module:contenidos:calendarios"][0].values.temas).toBe("Mi edición");
+  }finally{Object.assign(tables,backup);}
 });

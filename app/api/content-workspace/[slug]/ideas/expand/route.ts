@@ -1,8 +1,9 @@
+import {operationalRole,teamKey} from "../../../../../../lib/content-workspace/production-team";
 import { NextResponse } from "next/server";
 import { isSameOrigin,requireApiAuth } from "../../../../../../lib/auth/session";
 import { getAccount,getState,readEditorial } from "../../../../../../lib/content-workspace/access";
 import { readProfile } from "../../../../../../lib/client-profile/access";
-import { draftAllowed,remaining,model,limitedProvider } from "../../../../../../lib/client-profile/strategy";
+import { productionAssistantAllowed,remaining,model,limitedProvider } from "../../../../../../lib/client-profile/strategy";
 import { createSupabaseAdminClient } from "../../../../../../lib/supabase/admin";
 import { ideaContext,ideaPrompt,ideaProposal,requestIdea,verifiedIdea } from "../../../../../../lib/content-workspace/idea-plan";
 
@@ -21,8 +22,9 @@ export async function POST(req:Request,{params}:{params:Promise<{slug:string}>})
     if(!request.success)return fail(400,"Revisá el texto de la idea.");
     const {slug}=await params;
     const account=await getAccount(auth.ctx,slug);
-    if(!account?.edit||!account.contentActive||!draftAllowed(auth.ctx,account))return fail(403,"Esta cuenta no está habilitada para la prueba con Claude.");
+    if(!account?.edit||!account.contentActive||!productionAssistantAllowed(auth.ctx,account))return fail(403,"Esta cuenta no está habilitada para la prueba con Claude.");
     const current=await getState(account.id,account.org);
+    if(!["admin","content"].includes(operationalRole(account.role,auth.ctx.userId,current.document[teamKey])))return fail(403,"El CM prepara el borrador.");
     const input=request.data;
     if(current.revision!==input.revision)return fail(409,"La cuenta cambió. Actualizá antes de generar.");
     try{verifiedIdea(current.document,slug,input);}catch{return fail(409,"Esta idea cambió o ya está planificada.");}

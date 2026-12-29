@@ -1,3 +1,4 @@
+import type {PreviewRole} from "./preview-roles";
 /* Sólo existe en el navegador, entre el montaje y la salida de la cuenta.
    Nunca se hace fallback a la copia de demostración ante un error de red. */
 import type {ServiceModuleState} from "./service-modules";
@@ -12,6 +13,9 @@ type Data = {
   editable: boolean;
   contentActive?:boolean;
   profileAi?: boolean;
+  productionRole?:PreviewRole;
+  canAssign?:boolean;
+  productionAi?:boolean;
   draftAi?: boolean;
   axisAi?: boolean;
   sketchAi?: boolean;
@@ -29,6 +33,9 @@ type Cache = {
   profileRevision: number;
   profileError: boolean;
   profileAi: boolean;
+  productionRole?:PreviewRole;
+  canAssign:boolean;
+  productionAi:boolean;
   draftAi: boolean;
   axisAi: boolean;
   sketchAi: boolean;
@@ -62,6 +69,9 @@ export function updateSharedAttempts(slug:string,remaining:number){
 export const sharedSketchAi=(slug:string)=>current?.slug===slug&&current.sketchAi;
 export const sharedAxisAi=(slug:string)=>current?.slug===slug&&current.axisAi;
 export const axisExample=(slug:string)=>current?.slug===slug&&current.example;
+export const agencyRole=(base:PreviewRole)=>current?.productionRole||base;
+export const canAssignTeam=(slug:string)=>current?.slug===slug&&current.canAssign;
+export const sharedProductionAi=(slug:string)=>current?.slug===slug&&current.productionAi;
 export const sharedDraftAi = (slug:string) => current?.slug===slug && current.draftAi;
 export const sharedProfileAi = () => current?.profileAi === true;
 export const profileUnavailable = () => current?.profileError === true;
@@ -120,6 +130,9 @@ export async function openShared(
     edit: data.editable,
     manage: !!data.manage && !!data.profile,
     profileAi: !!data.profileAi,
+    productionRole:data.productionRole,
+    canAssign:!!data.canAssign,
+    productionAi:!!data.productionAi,
     draftAi: !!data.draftAi,
     axisAi:!!data.axisAi,
     sketchAi:!!(data.sketchAi||data.draftAi),
@@ -174,7 +187,7 @@ async function send(c: Cache) {
       if (revision !== c[field] + 1) throw Error("REVISION");
       c[field] = revision;
       c.queue.shift();
-      if(c===current&&scope==="content"&&changes.workflow)window.dispatchEvent(new Event("avans-content-saved"));
+      if(c===current&&scope==="content"&&(changes.workflow||changes["module:contenidos:calendarios"]))window.dispatchEvent(new Event("avans-content-saved"));
     } catch {
       update(c, "error");
       return;
@@ -297,8 +310,9 @@ export async function saveSharedIdea(slug:string,body:FormData){
   }
 }
 
-// La revisión de la selección cambia una sola vez al confirmar todas las láminas.
-export async function sharedOriginalWrite(slug:string,write:(revision:number)=>Promise<number>){
+// Los originales y los roles se guardan en sus rutas y comparten la revisión de la cuenta.
+export const sharedOriginalWrite=(slug:string,write:(revision:number)=>Promise<number>)=>sharedRevisionWrite(slug,write,"original");
+export async function sharedRevisionWrite(slug:string,write:(revision:number)=>Promise<number>,kind:"original"|"team"){
   const cache=current;
   if(!cache?.edit||cache.slug!==slug)throw Error("El contenido es de solo lectura.");
   await ensureSharedSaved();
@@ -307,9 +321,10 @@ export async function sharedOriginalWrite(slug:string,write:(revision:number)=>P
   update(cache,"saving");
   try{
     const next=await write(cache.revision);
-    if(next!==cache.revision+1)throw Error("Actualizá la página para verificar el original.");
+    if(next!==cache.revision+1)throw Error("Actualizá la cuenta para verificar el cambio.");
     cache.revision=next;
-    cache.hasOriginals=true;
+    if(kind==="original")cache.hasOriginals=true;
+    else window.dispatchEvent(new Event("avans-content-saved"));
   }finally{
     cache.capturing=false;
     update(cache,"saved");
