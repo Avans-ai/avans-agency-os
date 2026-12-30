@@ -1395,6 +1395,7 @@ test("Bocetos · regeneración simulada sobre la edición actual, deshacer, erro
       const input=sketchRequest.parse(route.request().postDataJSON());
       expect(input.frames[0]).toMatchObject({title,text:body,visual,layout:"hero"});
       expect(input.frames).toHaveLength(4);
+      expect(input.frames[2].text).toBe("Planificá dos descansos en el camino.");
       const prompt=sketchPrompt(input,seed.document,account.slug);
       expect(JSON.parse(prompt.user).cuadros[0].visual).toBe(visual);
       expect(prompt.user).not.toContain("LinkedIn");
@@ -1410,13 +1411,19 @@ test("Bocetos · regeneración simulada sobre la edición actual, deshacer, erro
     const open=page.getByRole("button",{name:"Editar boceto"});
     await open.click();
     const card=page.getByRole("region",{name:"Boceto preliminar"});
-    const tiles=card.getByRole("listitem");
+    const channels=page.getByRole("group",{name:"Canales de publicación"});
+    const linkedin=channels.getByRole("button",{name:/LinkedIn/});
+    const tiles=card.getByRole("button",{name:/Ver lámina/});
     await expect(tiles).toHaveCount(4);
-    const first=tiles.first();
+    const first=card.locator('[data-sketch="true"]');
+    await expect(first.getByLabel("Título",{exact:true})).toBeFocused();
+    await expect(card.locator("[data-layout]:not([data-small])")).toHaveCount(1);
+    await expect(page.getByText(/Estructura del boceto|Historial completo y uso de IA|Materiales vinculados/)).toHaveCount(0);
+    await expect(page.locator('[data-tool="wireframe"]')).toHaveCount(0);
     const titleField=first.getByLabel("Título",{exact:true});
     const textField=first.getByLabel("Texto",{exact:true});
-    const indication=first.getByLabel("Indicación visual");
-    const layout=first.getByRole("combobox");
+    const indication=card.getByLabel("Indicación visual");
+    const layout=card.getByRole("combobox");
     const generate=card.getByRole("button",{name:"Regenerar boceto con IA"});
     const noClipping=async()=>{
       await expect.poll(()=>card.locator("textarea").evaluateAll(fields=>fields.filter(
@@ -1427,8 +1434,19 @@ test("Bocetos · regeneración simulada sobre la edición actual, deshacer, erro
     await textField.fill(body);
     await indication.fill(visual);
     await expect(layout).toHaveValue("hero");
-    await expect(card.getByLabel("Canal",{exact:true})).toBeDisabled();
+    await expect(linkedin).toBeDisabled();
+    await expect(page.getByLabel("Formato de Instagram")).toBeDisabled();
+    await tiles.nth(2).click();
+    await expect(titleField).not.toHaveValue(title);
+    await textField.fill("Planificá dos descansos en el camino.");
+    await tiles.first().click();
+    await expect(titleField).toHaveValue(title);
+    await expect(indication).toHaveValue(visual);
+    expect(calls).toBe(0);
     await noClipping();
+    await expect(generate).toBeEnabled();
+    await page.setViewportSize({width:1700,height:1270});
+    await page.getByRole("region",{name:"Vista previa",exact:true}).screenshot({path:info.outputPath("edicion-en-carrusel.png")});
     await generate.click();
     await expect(card.getByRole("alert")).toHaveText("Servicio en pausa");
     await expect(indication).toHaveValue(visual);
@@ -1445,18 +1463,23 @@ test("Bocetos · regeneración simulada sobre la edición actual, deshacer, erro
     await page.setViewportSize({width:390,height:844});
     await noClipping();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await first.screenshot({path:info.outputPath("boceto-390.png")});
+    await card.screenshot({path:info.outputPath("boceto-390.png")});
     expect(calls).toBe(3);
     const saving=page.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT");
     await card.getByRole("button",{name:"Guardar boceto"}).click();
     expect((await saving).status()).toBe(200);
+    const latest=(await (await page.request.get(api)).json()).document;
+    const savedPiece=records(latest,piecesKey).find(p=>p.id===piece.id)!;
+    expect(JSON.parse(savedPiece.values.aiRuns)).toContainEqual(expect.objectContaining({id:"qa-3",action:"wireframe",applied:true}));
     await page.reload();
     await open.click();
     await expect(layout).toHaveValue("poster");
     await expect(indication).toHaveValue(visual);
     await expect(titleField).toHaveValue(title);
-    await card.getByLabel("Canal",{exact:true}).selectOption("LinkedIn");
-    await expect(tiles).toHaveCount(1);
+    await tiles.nth(2).click();
+    await expect(textField).toHaveValue("Planificá dos descansos en el camino.");
+    await linkedin.click();
+    await expect(tiles).toHaveCount(0);
     await expect(titleField).toHaveValue("Preparativos para viajes de trabajo en auto");
     await noClipping();
   }finally{Object.assign(tables,old);}
@@ -1508,8 +1531,13 @@ test("Originales · selección privada por lámina, persistencia, otro usuario y
     await expect(original).toHaveAttribute("aria-pressed","true");
     await gallery.getByRole("button",{name:"Editar boceto"}).click();
     const editor=page.getByRole("region",{name:"Boceto preliminar"});
-    await expect(editor.getByLabel("Título",{exact:true}).nth(2)).toBeFocused();
-    await editor.getByLabel("Indicación visual").nth(2).fill("Resaltar un mapa y dos paradas.");
+    await expect(editor.getByLabel("Título",{exact:true})).toBeFocused();
+    await expect(editor.getByRole("button",{name:"Ver lámina 3"})).toHaveAttribute("aria-pressed","true");
+    await editor.getByLabel("Indicación visual").fill("Resaltar un mapa y dos paradas.");
+    await original.click();
+    await expect(gallery.getByRole("img",{name:/· 3$/})).toBeVisible();
+    await gallery.getByRole("button",{name:"Boceto",exact:true}).click();
+    await expect(editor.getByLabel("Indicación visual")).toHaveValue("Resaltar un mapa y dos paradas.");
     await editor.getByRole("button",{name:"Guardar boceto"}).click();
     await expect.poll(()=>tables.content_workspaces[0].revision).toBe(3);
     await page.reload();
@@ -1529,6 +1557,11 @@ test("Originales · selección privada por lámina, persistencia, otro usuario y
     await expect(shared.getByRole("img",{name:/· 2$/})).toBeVisible();
     await expect.poll(()=>shared.locator("img[alt^='Pieza de']").evaluateAll(imgs=>imgs.map(x=>(x as HTMLImageElement).naturalWidth))).toEqual([1]);
     await expect(shared.locator("input[type=file]")).toHaveCount(0);
+    await shared.getByRole("button",{name:"Boceto",exact:true}).click();
+    await shared.getByRole("button",{name:"Ver lámina 3"}).click();
+    await expect(shared).toContainText("Resaltar un mapa y dos paradas.");
+    await expect(shared.locator("textarea")).toHaveCount(0);
+    await expect(shared.getByRole("button",{name:/Editar boceto|boceto con IA/i})).toHaveCount(0);
     await expect(coworker.getByRole("complementary",{name:"Validación"}).locator("li[data-status]")).toHaveCount(8);
     await expect.poll(()=>coworker.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }finally{await peer.close();Object.assign(tables,old);}

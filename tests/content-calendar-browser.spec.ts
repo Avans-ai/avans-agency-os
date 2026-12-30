@@ -170,7 +170,7 @@ test("«Volver» desde una pieza restaura mes, vista, filtros y búsqueda; cambi
   expect(errors).toEqual([]);
 });
 
-test("materiales vinculados desde Archivos y documentos: se consultan sin copiarse, persisten y no cruzan clientes", async ({ page }) => {
+test("materiales vinculados previos: se conservan al editar, se descargan en Archivos y no cruzan clientes", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/v2/clientes/aca?view=documentos&archivos=biblioteca");
   await page.getByRole("button", { name: "Agregar archivo", exact: true }).click();
@@ -181,41 +181,49 @@ test("materiales vinculados desde Archivos y documentos: se consultan sin copiar
   await editor.getByRole("button", { name: "Guardar material" }).click();
   await expect(editor).toHaveCount(0);
 
-  await page.goto("/v2/clientes/aca/contenido?seccion=calendario&mes=2026-12&pieza=PZA-ACA-D06");
-  const materials = page.getByRole("region", { name: "Materiales vinculados" });
-  await materials.getByRole("button", { name: "Vincular material" }).click();
-  const picker = page.getByRole("dialog", { name: "Vincular material" });
-  await picker.getByLabel("Buscar material").fill("Brief QA");
-  await picker.getByRole("checkbox", { name: /Brief QA de comercios/ }).check();
-  await picker.getByRole("button", { name: /^Vincular/ }).click();
-  await expect(picker).toHaveCount(0);
-  await expect(materials).toContainText("Brief QA de comercios");
-  await expect(materials).toContainText("brief-comercios.txt");
-  const [popup] = await Promise.all([page.waitForEvent("popup"), materials.getByRole("button", { name: "Abrir Brief QA de comercios" }).click()]);
-  await popup.waitForLoadState();
-  expect(popup.url()).toMatch(/^blob:/);
-  await expect(popup.locator("body")).toContainText("Brief QA: comercios adheridos de diciembre");
-  await popup.close();
-
-  // Solo se guarda la referencia: ni el archivo ni su contenido se copian al contenido.
-  const stored = (await local(page, "client:aca:module:contenidos:piezas")).find((item: { id: string }) => item.id === "PZA-ACA-D06");
-  const links = JSON.parse(stored.values.materialesVinculados);
-  expect(links).toHaveLength(1);
-  expect(Object.keys(links[0]).sort()).toEqual(["at", "by", "id"]);
-  expect(JSON.stringify(stored)).not.toContain("Brief QA: comercios");
+  const file=page.getByRole("article",{name:"Brief QA de comercios"});
+  await expect(file).toBeVisible();
+  const source=(await local(page,"client:aca:knowledge:v1")).sources.find((s:{title:string})=>s.title==="Brief QA de comercios");
+  const ref=[{id:source.id,at:new Date().toISOString(),by:"QA"}];
+  await page.goto("/v2/clientes/aca/contenido?seccion=calendario&mes=2026-12&vista=semana&fecha=2026-12-07");
+  await page.getByRole("button", { name: "Crear contenido el 2026-12-09 a las 10:00" }).click();
+  const form=page.getByRole("dialog",{name:"Nuevo contenido",exact:true});
+  await form.getByLabel("Título *").fill("QA con referencia histórica");
+  await form.getByLabel("Eje temático").selectOption({index:1});
+  await form.getByLabel("Idea o concepto").fill("Un recorrido en auto");
+  await form.getByRole("checkbox",{name:"Instagram"}).check();
+  await form.locator("#piece-format-Instagram").selectOption("Carrusel");
+  await form.getByRole("button",{name:"Crear contenido",exact:true}).click();
+  await expect(page).toHaveURL(/pieza=PZA-/);
+  const key="client:aca:module:contenidos:piezas";
+  const id=new URL(page.url()).searchParams.get("pieza");
+  // Reproducir un registro de la versión anterior sin reintroducir el selector en la ficha.
+  await page.evaluate(({key,id,ref})=>{
+    const snapshot=JSON.parse(localStorage.getItem(key)!);
+    snapshot.value.find((item:{id:string})=>item.id===id).values.materialesVinculados=JSON.stringify(ref);
+    localStorage.setItem(key,JSON.stringify(snapshot));
+  },{key:PREFIX+key,id,ref});
   await page.reload();
-  await expect(materials).toContainText("Brief QA de comercios");
-
-  // EPSA no ve los materiales de ACA ni sus contenidos.
-  await page.goto("/v2/clientes/epsa/contenido?seccion=calendario&pieza=PZA-ACA-D06");
+  await expect(page.getByRole("heading",{name:"QA con referencia histórica"})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Materiales vinculados"})).toHaveCount(0);
+  await page.getByLabel("Título",{exact:true}).fill("Actualización del título");
+  await page.getByRole("button",{name:"Guardar boceto"}).click();
+  await page.reload();
+  await expect(page.getByLabel("Título",{exact:true})).toHaveValue("Actualización del título");
+  const stored=(await local(page,key)).find((item:{id:string})=>item.id===id);
+  expect(JSON.parse(stored.values.materialesVinculados)).toEqual(ref);
+  expect(JSON.stringify(stored)).not.toContain("Brief QA: comercios");
+  await page.goto("/v2/clientes/aca?view=documentos&archivos=biblioteca");
+  const [download]=await Promise.all([page.waitForEvent("download"),file.getByRole("button",{name:"Descargar"}).click()]);
+  expect(download.suggestedFilename()).toBe("brief-comercios.txt");
+  const {readFile}=await import("node:fs/promises");
+  expect(await readFile(await download.path(),"utf8")).toBe("Brief QA: comercios adheridos de diciembre");
+  await page.goto("/v2/clientes/epsa/contenido?seccion=calendario&pieza="+id);
   await expect(page.getByRole("complementary", { name: "Validación" })).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("comercios adheridos");
-  await page.goto("/v2/clientes/epsa/contenido?seccion=calendario&vista=lista");
-  await page.getByRole("table", { name: "Contenidos planificados" }).getByRole("button").first().click();
-  await page.getByRole("region", { name: "Materiales vinculados" }).getByRole("button", { name: "Vincular material" }).click();
-  const epsaPicker = page.getByRole("dialog", { name: "Vincular material" });
-  await epsaPicker.getByLabel("Buscar material").fill("Brief QA");
-  await expect(epsaPicker.getByRole("checkbox")).toHaveCount(0);
+  await page.goto("/v2/clientes/epsa?view=documentos&archivos=biblioteca");
+  await expect(page.getByRole("region",{name:"Archivos de la cuenta"})).toBeVisible();
+  await expect(file).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

@@ -92,10 +92,10 @@ test("reusable axis from Lineamientos and full content cycle, both adjustment lo
   expect(expectChain(chain).status).toBe("Hecho");
   expect(openOf(chain)).toHaveLength(0);
   expect(chain.filter((task: ChainTask) => task.workflow?.stage === "Ajustes").length).toBeGreaterThanOrEqual(2);
-  // Historial: decisiones en la línea de validación y cambios en el historial completo.
+  // Las decisiones siguen visibles en Validación y el registro completo se guarda en la pieza.
   await expect(timeline(page)).toContainText("Aclarar el diferencial");
-  await page.getByText("Historial completo y uso de IA").click();
-  await expect(page.getByRole("region", { name: "Historial del contenido" })).toContainText("a pedido de");
+  await expect(page.getByText("Historial completo y uso de IA")).toHaveCount(0);
+  expect(JSON.parse(record.values.contentChanges).some((entry:{requestedBy?:string})=>!!entry.requestedBy)).toBe(true);
   await page.reload();
   await expect(page.getByRole("heading", { level: 2 }).locator("xpath=..")).toContainText("Programado");
   await page.locator("summary").filter({hasText:"Datos de la propuesta"}).click();

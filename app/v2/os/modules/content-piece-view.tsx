@@ -2,7 +2,7 @@
 import {agencyRole} from "../shared-cache";
 
 /* Editor por canal. Una única fecha por pieza y validaciones por etapa. */
-import { CalendarDays, ChevronDown, Info, PanelsTopLeft, Sparkles, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Info, Sparkles, X } from "lucide-react";
 import { examplePieceUrl,practiceSlug,exampleSlug } from "./content-example";
 import { ContentMedia } from "./content-media";
 import { ChannelLogo } from "./channel-logo";
@@ -20,12 +20,9 @@ import { actionNeedsAudit, auditGate, withAuditRun, type AuditFinding } from "./
 import { CHANNEL_COPY_LIMIT, CONTENT_CHANNELS, compatibleFormats, publicationDraft, publicationFields, type PublicationDraft } from "./content-channels";
 import {ProductionPanel} from "./production-panel";
 import {allowed,productionLabel} from "./production";
-import { HistoryTab, PreproductionTab, workflowRole } from "./content-detail";
-import { MaterialLinks } from "./content-materials";
+import { PreproductionTab, workflowRole } from "./content-detail";
 import { ContentPieceForm } from "./content-piece-form";
 import { ContentReview } from "./content-piece-review";
-import type {Wireframe} from "./content-wireframe";
-import { WireframeEditor } from "./content-piece-wireframe";
 import { AxisTag, ScheduleTag, StagePill, useContentThumbs } from "./content-ui";
 import { canUploadOriginal, CONTENT_STAGES, STAGE_ROLE_LABEL, contentComments, contentState, contentTransitions, contentVersionLabel, currentDesignVersion, getContentActions, isDesignReview, preproductionChecklist, safeContentUrl, stageIdForState, stageIndex, stageOwnersOf, type ContentAction, type ContentState } from "./content-workflow";
 import { formatDateTime } from "./module-ui";
@@ -34,7 +31,7 @@ import type { ModuleRecord } from "./types";
 import { useContentAi, type AiMeta, type AiProposal } from "./use-content-ai";
 import {editorialAxes} from "./editorial-plan";
 import { useContentGuidelinesDoc } from "./use-content-guidelines";
-import { aiRuns, useContentOperations, type AiRunEntry } from "./use-content-operations";
+import { useContentOperations, type AiRunEntry } from "./use-content-operations";
 import { Check as StageCheck, ChevronDown as StageChevron, TriangleAlert as StageAlert } from "lucide-react";
 import validationStyles from "./content-validation.module.css";
 import o from "./content-ops.module.css";
@@ -84,8 +81,6 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const copyDirty = canEdit && dirty;
   const conflicts = dirty && pending?.base !== savedKey;
   const [sketchDirty,setSketchDirty]=useState(false);
-  const [sketch,setSketch]=useState<Wireframe|null>(null);
-  const wirePanel = useRef<HTMLDetailsElement>(null);
   const issues = useRef<HTMLDivElement>(null);
   const aiPanel = useRef<HTMLDetailsElement>(null);
   const available = Array.from(new Set([...CONTENT_CHANNELS, ...channels]));
@@ -118,7 +113,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   function discard() {
     setPending(null);
     setPendingAi(undefined);
-    setTab("");
+    if(!sketchDirty) setTab("");
   }
   function showPanel(panel: HTMLDetailsElement | null) {
     if (!panel) return;
@@ -172,7 +167,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
     }
   }
   async function act(action: ContentAction, extra: { comment: string; patch: Record<string, string> }) {
-    if(sketchDirty){showPanel(wirePanel.current);notify("Guardá o descartá el boceto antes de avanzar.","error");return false;}
+    if(sketchDirty){notify("Guardá o descartá el boceto antes de avanzar.","error");return false;}
     if(reviewing.current)return false;
     const toManager=action==="submit"||(action==="resubmit"&&!designReturn);
     if (conflicts || (copyDirty&&!toManager) || aiBusy || proposals) { notify("Guardá o descartá los cambios antes de avanzar.", "error"); return false; }
@@ -234,15 +229,15 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
         <section className={`${o.card} ${e.composer}`} aria-label="Vista previa">
           {v.borradorIA&&canEdit&&<div className={o.draftLabel}><Sparkles size={16} aria-hidden/>Borrador de Claude<span>Revisá el copy y el boceto de cada canal.</span></div>}
           <div className={e.layout}>
-            <ContentMedia sketch={sketch} client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
+            <ContentMedia client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
               thumb={active === v.canal && formats[active] === saved.formats[active] ? thumb : null}
               canUpload={canUpload && !auditing && saved.channels.includes(active) && saved.formats[active] === formats[active]}
-              onEditWireframe={canWireframe ? (index) => {
-                showPanel(wirePanel.current);
-                const tile=wirePanel.current?.querySelectorAll("ol > li")[index];
-                const field=tile?.querySelector("textarea");
-                if(field){field.focus({preventScroll:true});tile?.scrollIntoView({block:"center"});}
-              } : undefined} />
+              editor={{
+                actor, guidelines, ai, copyDirty, onDirty: setSketchDirty,
+                editable: canWireframe && !auditing && saved.channels.includes(active) && saved.formats[active] === formats[active],
+                onSave: (wireframe, entry) => operations.saveWireframe(record, wireframe, entry),
+                onLog: entry => operations.logAiRun(record, entry),
+              }} />
             <div className={e.editor}>
               <header className={e.head}><h3>Canales y formatos</h3><span>{channels.length} de {available.length}</span></header>
               <div className={e.rail} role="group" aria-label="Canales de publicación">
@@ -312,13 +307,6 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           }}
           onException={(auditId, justification) => operations.registerException(record, auditId, justification)} />
             </div>}
-            <details ref={wirePanel} data-tool="wireframe" open={record.client===practiceSlug||undefined}>
-              <summary><PanelsTopLeft size={16} /> Estructura del boceto<ChevronDown size={15} /></summary>
-              <WireframeEditor key={record.id} onPreview={setSketch} onChannel={setTab} copyDirty={copyDirty} record={record} channels={saved.channels} formats={saved.formats} preferred={active} onDirty={setSketchDirty} editable={canWireframe && !auditing} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
-                if (copyDirty) { notify("Guardá primero los cambios de la publicación.", "error"); return null; }
-                return operations.saveWireframe(record, wireframe, entry);
-              }} onLog={(entry) => operations.logAiRun(record, entry)} />
-            </details>
             {writingTools ? <details ref={aiPanel} data-tool="ai">
               <summary><Sparkles size={16} /> Asistente de redacción<ChevronDown size={15} /></summary>
               <div className={o.aiBox} aria-label="Mejorar con IA">
@@ -357,13 +345,6 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
 
         {!monthly&&["Preproducción", "Producción de diseño", "Información del cliente"].includes(state) ? <section className={o.card} aria-label="Coordinación de producción"><header className={o.cardHead}><div><h3>Coordinación de producción</h3><p className={o.muted}>Lo que Diseño necesita para producir la pieza final.</p></div>{state === "Preproducción" ? <span className={o.tag} role="status">{readiness.done}/{readiness.total} listo{readiness.missing.length ? ` · falta: ${readiness.missing.join(", ").toLowerCase()}` : " · listo para diseño"}</span> : null}</header><PreproductionTab key={record.updatedAt} client={client} record={record} editable={editable && contentRole && state !== "Información del cliente"} designRequest={designRequest} onDirty={setPreDirty} /></section> : null}
 
-        {/* Referencias del repositorio de Archivos y documentos: se vinculan, no se piden ni se copian. */}
-        <div className={o.card}><MaterialLinks client={client} record={record} canLink={!axisExample(record.client) && editable && contentRole&&(!monthly||canEdit||state==="Preproducción")} /></div>
-
-        <details className={o.card}><summary className={o.summary}>Historial completo y uso de IA</summary>
-          <HistoryTab record={record} />
-          {aiRuns(v).length ? <><h4>Ejecuciones de IA · {aiRuns(v).length}</h4><ol className={o.plainList}>{[...aiRuns(v)].reverse().map((entry) => <li key={`${entry.id}-${entry.at}`}>{formatDateTime(entry.at)} · {entry.actor} · {entry.action} · {entry.provider || "—"} {entry.model} · {entry.status === "ok" ? entry.applied ? "aplicada tras revisión" : entry.applied === false ? "descartada" : "generada" : "error"}{entry.inputTokens ? ` · ${entry.inputTokens}/${entry.outputTokens} tokens` : ""}{entry.note ? ` · ${entry.note}` : ""}</li>)}</ol></> : null}
-        </details>
       </div>
 
       <aside className={o.sideCol} aria-label="Validación">

@@ -150,11 +150,10 @@ test("QA Contenidos ACA: eje, propuesta, validación del cliente, preproducción
 
   // Historial: quién pidió cada cambio y la secuencia completa de etapas.
   await expect(timeline(page)).toContainText("Subir el contraste del titular");
-  await page.getByText("Historial completo y uso de IA").click();
-  const history = page.getByRole("region", { name: "Historial del contenido" });
-  await expect(history).toContainText("a pedido de Cliente · ACA");
-  await expect(history).toContainText("Revisión interna del diseño → Ajustes");
+  await expect(page.getByRole("region",{name:"Historial del contenido"})).toHaveCount(0);
   stored = await contentFor(page);
+  expect(JSON.parse(stored.values.contentChanges)).toContainEqual(expect.objectContaining({requestedBy:"Cliente · ACA"}));
+  expect(JSON.parse(stored.values.contentTransitions)).toContainEqual(expect.objectContaining({from:"Revisión interna del diseño",to:"Ajustes"}));
   expect(JSON.parse(stored.values.contentTransitions).map((entry: { to: string }) => entry.to)).toEqual(["Revisión interna de producción", "Revisión preliminar del cliente", "Ajustes", "Revisión interna de producción", "Revisión preliminar del cliente", "Preproducción", "Producción de diseño", "Revisión interna del diseño", "Ajustes", "Revisión interna del diseño", "Aprobación final del cliente", "Aprobado", "Programado"]);
 
   // La pieza aparece en la biblioteca de Diseño (apoyo a Contenidos para ACA).

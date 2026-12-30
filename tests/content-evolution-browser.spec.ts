@@ -155,30 +155,35 @@ test("alta simplificada, varios canales, formatos compatibles por canal, edició
 test("wireframe por formato: se genera, se edita, se guarda, se regenera y la IA no se simula", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
   const id = await createPiece(page, "aca", { title: "QA Wireframe carrusel", axis: true, idea: "Checklist en láminas", formats: { Instagram: "Carrusel", TikTok: "Video" } });
-  await page.getByRole("button", { name: "Editar boceto" }).click();
+  const gallery = page.getByRole("article", { name: "Vista previa en Instagram" });
   const card = page.getByRole("region", { name: "Boceto preliminar" });
-  await expect(card).toContainText("Editá el título, el texto o la indicación visual");
-  // Sin proveedor configurado, la IA queda deshabilitada y dice por qué.
-  await expect(card.getByRole("button", { name: "Proponer con IA" })).toBeDisabled();
+  // El texto de la lámina es editable directamente, sin abrir otro panel.
+  await gallery.getByLabel("Título", {exact:true}).click();
+  await expect(gallery.getByRole("button", {name:"Generar boceto con IA"})).toBeDisabled();
   await page.locator('details[data-tool="ai"] > summary').click();
   await expect(page.getByLabel("Mejorar con IA")).toContainText("No disponible:");
-  await card.getByRole("button", { name: "Generar estructura base" }).click();
-  const frames = card.getByRole("list", { name: "Cuadros del boceto" }).getByRole("listitem");
-  expect(await frames.count()).toBeGreaterThan(2); // carrusel = secuencia de láminas
-  for(const field of ["Título","Texto","Indicación visual"])await expect(frames.first().getByLabel(field,{exact:true})).toBeEditable();
-  await frames.first().getByLabel("Título").fill("Portada QA: tu checklist de viaje");
+  expect(await card.getByRole("button", { name: /Ver lámina/ }).count()).toBeGreaterThan(2);
+  for(const field of ["Título","Texto","Indicación visual"])await expect(gallery.getByLabel(field,{exact:true})).toBeEditable();
+  const headline = gallery.getByLabel("Título",{exact:true});
+  const initial = await headline.inputValue();
+  await headline.fill("Cambio temporal");
+  await gallery.getByRole("button",{name:"Descartar cambios"}).click();
+  await expect(headline).toHaveValue(initial);
+  await headline.fill("Portada QA: tu checklist de viaje");
+  await card.getByRole("combobox").selectOption("mosaic");
   await card.getByRole("button", { name: "Guardar boceto" }).click();
   await page.reload();
-  await page.getByRole("button", { name: "Editar boceto" }).click();
-  await expect(card.getByRole("list", { name: "Cuadros del boceto" }).getByRole("listitem").first().getByLabel("Título")).toHaveValue("Portada QA: tu checklist de viaje");
-  // Otro canal: el video es vertical y por escenas.
-  await card.getByLabel("Canal").selectOption("TikTok");
-  await card.getByRole("button", { name: /estructura base/ }).click();
-  await expect(card.getByRole("list", { name: "Cuadros del boceto" }).getByRole("listitem").first()).toHaveAttribute("data-aspect", "9:16");
+  await expect(headline).toHaveValue("Portada QA: tu checklist de viaje");
+  await expect(card.locator("[data-layout]:not([data-small])")).toHaveAttribute("data-layout","mosaic");
+  await page.getByRole("group",{name:"Canales de publicación"}).getByRole("button",{name:/TikTok/}).click();
+  await card.getByRole("button", { name: "Editar boceto" }).click();
+  await expect(card.locator('[data-sketch="true"]')).toHaveAttribute("data-aspect", "9:16");
+  await card.getByLabel("Duración").fill("0–5 s");
   await card.getByRole("button", { name: "Guardar boceto" }).click();
   const stored = await pieceById(page, "aca", id);
   const wire = JSON.parse(stored.values.wireframe);
   expect(wire).toMatchObject({ channel: "TikTok", format: "Video", aspect: "9:16" });
+  expect(wire.frames[0].duration).toBe("0–5 s");
   // El historial registra cada guardado.
   expect(stored.history.map((entry: { text: string }) => entry.text).join(" ")).toMatch(/boceto/i);
   expect(errors).toEqual([]);
