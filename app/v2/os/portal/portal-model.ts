@@ -80,6 +80,7 @@ export function portalNoticeKey(record: ModuleRecord) {
 export function projectPortalContent(record: ModuleRecord, clientSlug: string, axis = ""): PortalContent | null {
   if (record.client !== clientSlug || record.module !== "contenidos" || record.collection !== "piezas") return null;
   const v = record.values;
+  if(v.calendario)return null; // La presentación la hace el CM, fuera del portal interno.
   const transitions = array(v.contentTransitions);
   const sharedBefore = transitions.some((entry) => (typeof entry.to === "string" && visibleStates.has(entry.to)) || (typeof entry.from === "string" && visibleStates.has(entry.from)));
   if (!visibleStates.has(v.estado) && !sharedBefore && !v.clientSnapshot) return null;

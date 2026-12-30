@@ -1,3 +1,4 @@
+import {productionRole,teamRoles} from "./modules/production";
 /* Tareas operativas generadas por los flujos de los módulos (Contenidos, Diseño de marca,
  * Publicidad digital y Audiovisuales).
  *
@@ -155,6 +156,11 @@ export function contentTaskId(clientSlug: string, record: ModuleRecord, tasks: O
   return latestChainTask(tasks, base)?.id ?? base;
 }
 export function contentOwner(client: OsClient, record: ModuleRecord) {
+  if(record.values.calendario){
+    const role=productionRole(record.values);
+    const person=role==="pm"?record.values.revisor:role==="designer"?record.values.disenador:record.values.responsable;
+    return person||teamRoles[role].name;
+  }
   const state = record.values.estado;
   // Responsable definido en Lineamientos > Operación para la etapa vigente (puede ser una persona del cliente).
   const assigned = stageOwnersOf(record.values)[stageIdForState(contentState(record), record.values.returnState)];
@@ -189,11 +195,12 @@ export function buildContentTask(client: OsClient, record: ModuleRecord, tasks: 
   const stage = record.values.estado || "Borrador";
   const done = ["Programado", "Publicada", "Publicado"].includes(stage);
   const design = stage === "Producción de diseño" || (stage === "Ajustes" && DESIGN_RETURN.includes(record.values.returnState));
-  const serviceId: ServiceId = design ? "diseno-marca" : "contenidos";
+  const serviceId: ServiceId = design && !record.values.calendario ? "diseno-marca" : "contenidos";
   const owner = ownerOrPending(contentOwner(client, record));
   const review = /Revisión|Aprobación/.test(stage);
-  const title = `${stage==="Borrador"&&record.values.borradorIA?"Validar copy y bocetos":contentTaskVerb(stage, record.values.returnState)} · ${record.values.titulo || record.id}`;
-  const due = record.values.fecha || record.values.fechaPublicacion || "Sin fecha";
+  const verb=record.values.calendario?({"Información del cliente":"Conseguir información","Revisión preliminar del cliente":"Presentar el borrador","Aprobación final del cliente":"Seguir la revisión en Metricool","Preproducción":"Preparar el brief interno"} as Record<string,string>)[stage]:"";
+  const title = `${verb||(stage==="Borrador"&&record.values.borradorIA?"Validar copy y bocetos":contentTaskVerb(stage, record.values.returnState))} · ${record.values.titulo || record.id}`;
+  const due = (record.values.calendario&&(stage==="Información del cliente"?record.values.infoHasta:design?record.values.finalMaximo:""))||record.values.fecha || record.values.fechaPublicacion || "Sin fecha";
   return {
     ...previous, id, clientSlug: client.slug,
     projectSlug: previous?.projectSlug || osProjects.find((p) => p.clientSlug === client.slug && /contenido/i.test(p.slug))?.slug || osProjects.find((p) => p.clientSlug === client.slug)?.slug || "",
@@ -203,7 +210,7 @@ export function buildContentTask(client: OsClient, record: ModuleRecord, tasks: 
     status: done ? "Hecho" : review ? "En aprobación" : "Por hacer",
     prio: previous?.prio || "Media", due, dueKind: done ? "past" : dueKindForDate(due, at),
     blocked: stage === "Información del cliente" ? record.values.necesitaCliente || record.values.necesidadCliente || "Esperando información del cliente" : undefined,
-    desc: [record.values.idea, record.values.bajada, record.values.objetivo, record.values.copy, record.values.referencia].filter(Boolean).join("\n\n"),
+    desc: [design&&record.values.calendario?[record.values.preIndicaciones,record.values.preReferencias,record.values.preGuion].filter(Boolean).join("\n"):"",record.values.idea, record.values.bajada, record.values.objetivo, record.values.copy, record.values.referencia].filter(Boolean).join("\n\n"),
     files: previous?.files || [], comments: previous?.comments || [],
     activity: [{ text: `${actor}: ${stage} · responsable ${owner}`, when: at }, ...(previous?.activity || [])],
     completedAt: done ? previous?.completedAt || at : undefined, archivedAt: undefined,

@@ -1,7 +1,8 @@
 "use client";
+import {agencyRole} from "../shared-cache";
 
 /* Editor por canal. Una única fecha por pieza y validaciones por etapa. */
-import { CalendarDays, ChevronDown, Info, PanelsTopLeft, Sparkles, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Info, Sparkles, X } from "lucide-react";
 import { examplePieceUrl,practiceSlug,exampleSlug } from "./content-example";
 import { ContentMedia } from "./content-media";
 import { ChannelLogo } from "./channel-logo";
@@ -17,12 +18,11 @@ import { buttonClass } from "../ui";
 import s from "../os.module.css";
 import { actionNeedsAudit, auditGate, withAuditRun, type AuditFinding } from "./content-audit";
 import { CHANNEL_COPY_LIMIT, CONTENT_CHANNELS, compatibleFormats, publicationDraft, publicationFields, type PublicationDraft } from "./content-channels";
-import { HistoryTab, PreproductionTab, workflowRole } from "./content-detail";
-import { MaterialLinks } from "./content-materials";
+import {ProductionPanel} from "./production-panel";
+import {allowed,productionLabel} from "./production";
+import { PreproductionTab, workflowRole } from "./content-detail";
 import { ContentPieceForm } from "./content-piece-form";
 import { ContentReview } from "./content-piece-review";
-import type {Wireframe} from "./content-wireframe";
-import { WireframeEditor } from "./content-piece-wireframe";
 import { AxisTag, ScheduleTag, StagePill, useContentThumbs } from "./content-ui";
 import { canUploadOriginal, CONTENT_STAGES, STAGE_ROLE_LABEL, contentComments, contentState, contentTransitions, contentVersionLabel, currentDesignVersion, getContentActions, isDesignReview, preproductionChecklist, safeContentUrl, stageIdForState, stageIndex, stageOwnersOf, type ContentAction, type ContentState } from "./content-workflow";
 import { formatDateTime } from "./module-ui";
@@ -31,7 +31,7 @@ import type { ModuleRecord } from "./types";
 import { useContentAi, type AiMeta, type AiProposal } from "./use-content-ai";
 import {editorialAxes} from "./editorial-plan";
 import { useContentGuidelinesDoc } from "./use-content-guidelines";
-import { aiRuns, useContentOperations, type AiRunEntry } from "./use-content-operations";
+import { useContentOperations, type AiRunEntry } from "./use-content-operations";
 import { Check as StageCheck, ChevronDown as StageChevron, TriangleAlert as StageAlert } from "lucide-react";
 import validationStyles from "./content-validation.module.css";
 import o from "./content-ops.module.css";
@@ -48,7 +48,8 @@ const TONES = ["Más cercano", "Más formal", "Más breve", "Más inspirador", "
 const aiEntry = (meta: AiMeta, action: string, actor: string): AiRunEntry => ({ id: meta.runId, at: meta.at, actor, action, provider: meta.provider, model: meta.model, status: "ok", inputTokens: meta.usage?.inputTokens, outputTokens: meta.usage?.outputTokens, durationMs: meta.durationMs, loggedOnServer: meta.loggedOnServer });
 
 export function ContentPieceView({ client, record, editable, onClose }: { client: OsClient; record: ModuleRecord; editable: boolean; onClose: () => void }) {
-  const { role, notify } = useOsStore();
+  const { role:base, notify } = useOsStore();
+  const role=record.values.calendario?agencyRole(base):base;
   const { data } = useModuleRecords(client.slug, "contenidos", ["piezas", "ejes"]);
   const { data: designData } = useModuleRecords(client.slug, "diseno-marca", ["trabajos"]);
   const thumbs = useContentThumbs(client);
@@ -60,9 +61,10 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const v = record.values;
   const state = contentState(record);
   const designReturn = state === "Ajustes" && isDesignReview(record);
-  const contentRole = CONTENT_ROLES.includes(role);
+  const monthly=!!v.calendario;
+  const contentRole = monthly?allowed(role,"content"):CONTENT_ROLES.includes(role);
   const canEdit = editable && contentRole && (state === "Borrador" || (state === "Ajustes" && !designReturn));
-  const canWireframe = editable && contentRole && (["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !designReturn));
+  const canWireframe = editable && contentRole && (!monthly||state!=="Preproducción") && (["Borrador", "Preproducción"].includes(state) || (state === "Ajustes" && !designReturn));
   const designRequest = (designData.trabajos || []).find((item) => item.values.contenidoId === record.id);
   const readiness = preproductionChecklist(v);
 
@@ -79,8 +81,6 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   const copyDirty = canEdit && dirty;
   const conflicts = dirty && pending?.base !== savedKey;
   const [sketchDirty,setSketchDirty]=useState(false);
-  const [sketch,setSketch]=useState<Wireframe|null>(null);
-  const wirePanel = useRef<HTMLDetailsElement>(null);
   const issues = useRef<HTMLDivElement>(null);
   const aiPanel = useRef<HTMLDetailsElement>(null);
   const available = Array.from(new Set([...CONTENT_CHANNELS, ...channels]));
@@ -113,7 +113,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
   function discard() {
     setPending(null);
     setPendingAi(undefined);
-    setTab("");
+    if(!sketchDirty) setTab("");
   }
   function showPanel(panel: HTMLDetailsElement | null) {
     if (!panel) return;
@@ -167,7 +167,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
     }
   }
   async function act(action: ContentAction, extra: { comment: string; patch: Record<string, string> }) {
-    if(sketchDirty){showPanel(wirePanel.current);notify("Guardá o descartá el boceto antes de avanzar.","error");return false;}
+    if(sketchDirty){notify("Guardá o descartá el boceto antes de avanzar.","error");return false;}
     if(reviewing.current)return false;
     const toManager=action==="submit"||(action==="resubmit"&&!designReturn);
     if (conflicts || (copyDirty&&!toManager) || aiBusy || proposals) { notify("Guardá o descartá los cambios antes de avanzar.", "error"); return false; }
@@ -213,7 +213,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
       <button type="button" className={buttonClass("ghost", true)} onClick={onClose}>← Volver a planificación</button>
       <div className={o.viewTitle}>
         <h2>{v.titulo || "Contenido sin título"}</h2>
-        <div className={o.chipRow}><StagePill state={state} /><ScheduleTag record={record} /><span className={o.muted}>{contentVersionLabel(record)}</span>{record.source === "demo" ? <span className={o.tag}>Ejemplo</span> : null}<span className={o.code} title="Código interno">{record.id}</span></div>
+        <div className={o.chipRow}>{monthly?<strong>{productionLabel(state)}</strong>:<StagePill state={state} />}<ScheduleTag record={record} /><span className={o.muted}>{contentVersionLabel(record)}</span>{record.source === "demo" ? <span className={o.tag}>Ejemplo</span> : null}<span className={o.code} title="Código interno">{record.id}</span></div>
       </div>
       {canEdit ? <button type="button" className={buttonClass("secondary", true)} disabled={copyDirty||sketchDirty||auditing||Boolean(aiBusy||proposals)} title={copyDirty ? "Guardá o descartá los cambios de la publicación primero" : undefined} onClick={() => setEditing(true)}>Editar datos</button> : null}
     </header>
@@ -229,15 +229,15 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
         <section className={`${o.card} ${e.composer}`} aria-label="Vista previa">
           {v.borradorIA&&canEdit&&<div className={o.draftLabel}><Sparkles size={16} aria-hidden/>Borrador de Claude<span>Revisá el copy y el boceto de cada canal.</span></div>}
           <div className={e.layout}>
-            <ContentMedia sketch={sketch} client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
+            <ContentMedia client={client} record={record} channel={active} format={formats[active] || ""} copy={copy}
               thumb={active === v.canal && formats[active] === saved.formats[active] ? thumb : null}
               canUpload={canUpload && !auditing && saved.channels.includes(active) && saved.formats[active] === formats[active]}
-              onEditWireframe={canWireframe ? (index) => {
-                showPanel(wirePanel.current);
-                const tile=wirePanel.current?.querySelectorAll("ol > li")[index];
-                const field=tile?.querySelector("textarea");
-                if(field){field.focus({preventScroll:true});tile?.scrollIntoView({block:"center"});}
-              } : undefined} />
+              editor={{
+                actor, guidelines, ai, copyDirty, onDirty: setSketchDirty,
+                editable: canWireframe && !auditing && saved.channels.includes(active) && saved.formats[active] === formats[active],
+                onSave: (wireframe, entry) => operations.saveWireframe(record, wireframe, entry),
+                onLog: entry => operations.logAiRun(record, entry),
+              }} />
             <div className={e.editor}>
               <header className={e.head}><h3>Canales y formatos</h3><span>{channels.length} de {available.length}</span></header>
               <div className={e.rail} role="group" aria-label="Canales de publicación">
@@ -278,15 +278,15 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
               {pendingAi ? <small>Propuesta de IA pendiente de guardar.</small> : null}
               {canUpload && (!saved.channels.includes(active) || saved.formats[active] !== formats[active]) ? <small>Guardá el canal y el formato para subir originales.</small> : null}
               <div className={e.plan}>
-                <strong><CalendarDays size={16} />{state === "Programado" ? "Programación local" : scheduling ? "Programar en Avans" : "Fecha prevista"}</strong>
+                <strong><CalendarDays size={16} />{state === "Programado" ? "Programación local" : scheduling ? "Confirmá la programación en Validación" : "Fecha prevista"}</strong>
                 {channels.length > 1 ? <small>Para todos los canales</small> : null}
               </div>
-              {canEdit || scheduling ? <div className={e.dates}>
+              {canEdit || scheduling&&!monthly ? <div className={e.dates}>
                 <input aria-label="Fecha de la publicación" className={s.input} type="date" value={date} onChange={(event) => update({ date: event.target.value })} />
                 <input aria-label="Hora de la publicación" className={s.input} type="time" value={time} onChange={(event) => update({ time: event.target.value })} />
               </div> : <p className={e.readDate}>{date ? date.split("-").reverse().join("/") : "Sin fecha"}{time ? ` · ${time}` : ""}</p>}
               {conflicts ? <small role="alert" className={s.fieldError}>La publicación cambió en otra vista. Copiá tus cambios y descartá el borrador antes de editar la versión nueva.</small> : null}
-              {canEdit || scheduling ? <div className={e.save}>
+              {canEdit || scheduling&&!monthly ? <div className={e.save}>
                 {dirty ? <button type="button" className={buttonClass("ghost", true)} onClick={discard}>Descartar</button> : null}
                 {canEdit ? <button type="button" className={buttonClass("primary", true)} disabled={!copyDirty || conflicts || auditing || Boolean(aiBusy || proposals)} onClick={saveCopy}>Guardar cambios</button>
                   : <button type="button" className={buttonClass("primary", true)} disabled={!date || !time || conflicts || auditing}
@@ -298,7 +298,7 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           </div>
           <div className={e.utilities}>
             {feedback&&<div ref={issues} className={o.issues}>
-              <ContentReview record={record} editable={editable && contentRole} aiReady={aiReady && canEdit} guidelines={guidelines}
+              <ContentReview record={record} editable={editable && (contentRole||monthly&&role==="pm")} aiReady={aiReady && canEdit} guidelines={guidelines}
           onResolveWithAi={(finding: AuditFinding) => { if (!canEdit) { notify("El copy se corrige en Redacción o Ajustes.", "error"); return; } void askAi("improve", { findings: [{ element: finding.element, rule: finding.rule, reason: finding.reason, recommendation: finding.recommendation }] }, finding.id); document.getElementById(`copy-${record.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
           onResolution={({ auditId, finding, how, note, learning }) => {
             if (!operations.recordResolution(record, { auditId, findingId: finding.id, how, note, learning })) return;
@@ -307,13 +307,6 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           }}
           onException={(auditId, justification) => operations.registerException(record, auditId, justification)} />
             </div>}
-            <details ref={wirePanel} data-tool="wireframe" open={record.client===practiceSlug||undefined}>
-              <summary><PanelsTopLeft size={16} /> Estructura del boceto<ChevronDown size={15} /></summary>
-              <WireframeEditor key={record.id} onPreview={setSketch} onChannel={setTab} copyDirty={copyDirty} record={record} channels={saved.channels} formats={saved.formats} preferred={active} onDirty={setSketchDirty} editable={canWireframe && !auditing} guidelines={guidelines} ai={ai} onSave={(wireframe, entry) => {
-                if (copyDirty) { notify("Guardá primero los cambios de la publicación.", "error"); return null; }
-                return operations.saveWireframe(record, wireframe, entry);
-              }} onLog={(entry) => operations.logAiRun(record, entry)} />
-            </details>
             {writingTools ? <details ref={aiPanel} data-tool="ai">
               <summary><Sparkles size={16} /> Asistente de redacción<ChevronDown size={15} /></summary>
               <div className={o.aiBox} aria-label="Mejorar con IA">
@@ -350,20 +343,14 @@ export function ContentPieceView({ client, record, editable, onClose }: { client
           </div>
         </section>
 
-        {["Preproducción", "Producción de diseño", "Información del cliente"].includes(state) ? <section className={o.card} aria-label="Coordinación de producción"><header className={o.cardHead}><div><h3>Coordinación de producción</h3><p className={o.muted}>Lo que Diseño necesita para producir la pieza final.</p></div>{state === "Preproducción" ? <span className={o.tag} role="status">{readiness.done}/{readiness.total} listo{readiness.missing.length ? ` · falta: ${readiness.missing.join(", ").toLowerCase()}` : " · listo para diseño"}</span> : null}</header><PreproductionTab key={record.updatedAt} client={client} record={record} editable={editable && contentRole && state !== "Información del cliente"} designRequest={designRequest} onDirty={setPreDirty} /></section> : null}
+        {!monthly&&["Preproducción", "Producción de diseño", "Información del cliente"].includes(state) ? <section className={o.card} aria-label="Coordinación de producción"><header className={o.cardHead}><div><h3>Coordinación de producción</h3><p className={o.muted}>Lo que Diseño necesita para producir la pieza final.</p></div>{state === "Preproducción" ? <span className={o.tag} role="status">{readiness.done}/{readiness.total} listo{readiness.missing.length ? ` · falta: ${readiness.missing.join(", ").toLowerCase()}` : " · listo para diseño"}</span> : null}</header><PreproductionTab key={record.updatedAt} client={client} record={record} editable={editable && contentRole && state !== "Información del cliente"} designRequest={designRequest} onDirty={setPreDirty} /></section> : null}
 
-        {/* Referencias del repositorio de Archivos y documentos: se vinculan, no se piden ni se copian. */}
-        <div className={o.card}><MaterialLinks client={client} record={record} canLink={!axisExample(record.client) && editable && contentRole} /></div>
-
-        <details className={o.card}><summary className={o.summary}>Historial completo y uso de IA</summary>
-          <HistoryTab record={record} />
-          {aiRuns(v).length ? <><h4>Ejecuciones de IA · {aiRuns(v).length}</h4><ol className={o.plainList}>{[...aiRuns(v)].reverse().map((entry) => <li key={`${entry.id}-${entry.at}`}>{formatDateTime(entry.at)} · {entry.actor} · {entry.action} · {entry.provider || "—"} {entry.model} · {entry.status === "ok" ? entry.applied ? "aplicada tras revisión" : entry.applied === false ? "descartada" : "generada" : "error"}{entry.inputTokens ? ` · ${entry.inputTokens}/${entry.outputTokens} tokens` : ""}{entry.note ? ` · ${entry.note}` : ""}</li>)}</ol></> : null}
-        </details>
       </div>
 
       <aside className={o.sideCol} aria-label="Validación">
         {canEdit&&(auditing||sketchDirty||gate.status==="ok"&&gate.run.id===seenReview&&feedback)&&<p className={o.muted} role="status">{auditing?"Comprobando la entrega…":sketchDirty?"Guardá los cambios del boceto para enviar.":"Revisá las sugerencias y confirmá el envío al gestor."}</p>}
-        <ValidationTimeline confirming={gate.status==="ok"&&gate.run.id===seenReview&&!copyDirty&&!sketchDirty} date={date} time={time} setDate={(date) => update({date})} setTime={(time) => update({time})} client={client} record={record} editable={editable} guidelines={guidelines.assignments} busy={auditing} onAct={act} designRequest={designRequest} />
+        {monthly?<ProductionPanel key={state+"-"+record.id} record={record} ops={operations} role={workflowRole(role)} editable={editable} busy={auditing||sketchDirty||!!aiBusy||!!proposals} confirming={gate.status==="ok"&&gate.run.id===seenReview&&!copyDirty&&!sketchDirty}
+          date={date} time={time} setDate={date=>update({date})} setTime={time=>update({time})} onAct={act}/>:<ValidationTimeline confirming={gate.status==="ok"&&gate.run.id===seenReview&&!copyDirty&&!sketchDirty} date={date} time={time} setDate={(date) => update({date})} setTime={(time) => update({time})} client={client} record={record} editable={editable} guidelines={guidelines.assignments} busy={auditing} onAct={act} designRequest={designRequest} />}
       </aside>
     </div>
     {editing ? <ContentPieceForm editing client={client} title="Editar contenido" submitLabel="Guardar cambios" initial={v} axes={axes} onClose={() => setEditing(false)} onSave={(values) => { if (operations.saveDraft(values, record)) { setEditing(false); notify("Contenido actualizado", "success"); } }} /> : null}

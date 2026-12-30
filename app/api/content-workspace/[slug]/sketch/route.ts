@@ -1,9 +1,10 @@
+import {operationalRole,teamKey} from "../../../../../lib/content-workspace/production-team";
 import {NextResponse} from "next/server";
 import {isSameOrigin,requireApiAuth} from "../../../../../lib/auth/session";
 import {createSupabaseAdminClient} from "../../../../../lib/supabase/admin";
 import {getAccount,getState,readEditorial} from "../../../../../lib/content-workspace/access";
 import {readProfile} from "../../../../../lib/client-profile/access";
-import {draftAllowed,limitedProvider,model,remaining} from "../../../../../lib/client-profile/strategy";
+import {productionAssistantAllowed,limitedProvider,model,remaining} from "../../../../../lib/client-profile/strategy";
 import {isExampleSlug} from "../../../../../lib/content-workspace/axis-example";
 import {previewAccount,previewState} from "../../../../../lib/content-workspace/axis-preview";
 import {editorialPlan} from "../../../../v2/os/modules/editorial-plan";
@@ -31,10 +32,11 @@ export async function POST(req:Request,{params}:{params:Promise<{slug:string}>})
   let left:number|undefined;
   try{
     const account=trial?await previewAccount(auth.ctx,slug):await getAccount(auth.ctx,slug);
-    if(!account?.edit||!account.contentActive||(trial?!account.manage:!draftAllowed(auth.ctx,account)))
+    if(!account?.edit||!account.contentActive||(trial?!account.manage:!productionAssistantAllowed(auth.ctx,account)))
       return fail(403,"Tu rol no puede generar bocetos para esta cuenta.");
     const example=trial?(await previewState(account.org,slug)).state:null;
     const current=example??await getState(account.id,account.org);
+    if(!trial&&!["admin","content"].includes(operationalRole(account.role,auth.ctx.userId,current.document[teamKey])))return fail(403,"El CM prepara el borrador.");
     if(current.revision!==input.revision)return fail(409,"La cuenta cambió. Revisá la última versión.");
     if(!trial&&account.manage&&(await readProfile(account)).document["service-modules"]?.modules.contenidos?.active===false)
       return fail(403,"Contenidos está inactivo.");

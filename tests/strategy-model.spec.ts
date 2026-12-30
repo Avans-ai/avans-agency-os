@@ -13,7 +13,7 @@ import {
   questionState,
 } from "../app/v2/os/knowledge/strategy";
 import { incorporate } from "../app/v2/os/knowledge/strategy-publish";
-import { draftAllowed, pilotAllowed, pilotSlots } from "../lib/client-profile/strategy";
+import { productionAssistantAllowed, draftAllowed, pilotAllowed, pilotSlots } from "../lib/client-profile/strategy";
 import { type AuthContext } from "../lib/auth/authorize";
 import type { KnowledgeState } from "../app/v2/os/knowledge/types";
 
@@ -180,6 +180,12 @@ test("Piloto · solo ACA, producción, organización y administrador correctos",
     const scoped={...active,manage:false};
     expect(draftAllowed(person,scoped,env)).toBe(["project_manager","content_manager"].includes(role));
     expect(pilotAllowed(person,scoped,env)).toBe(false);
+    const staff=["project_manager","content_manager","designer"].includes(role);
+    expect(productionAssistantAllowed(person,scoped,env)).toBe(staff);
+    expect(productionAssistantAllowed(person,scoped,{...env,VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"avans-ai"})).toBe(staff);
+    expect(productionAssistantAllowed(person,scoped,{...env,VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"otra"})).toBe(false);
+    expect(productionAssistantAllowed({...person,assignments:[]},scoped,env)).toBe(false);
+    expect(productionAssistantAllowed(person,{...scoped,id:"otro"},env)).toBe(false);
     expect(draftAllowed({...person,assignments:[]},scoped,env)).toBe(false);
     expect(draftAllowed(person,{...scoped,edit:false},env)).toBe(false);
     expect(draftAllowed(person,{...scoped,contentActive:false},env)).toBe(false);

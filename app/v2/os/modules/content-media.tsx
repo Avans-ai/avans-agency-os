@@ -2,7 +2,7 @@
 
 /* La carga de originales y el envío a validación son acciones independientes. */
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Image as Photo, Pencil, Upload, Video } from "lucide-react";
 import type { OsClient } from "../os-data";
 import type { ModuleRecord } from "./types";
@@ -10,7 +10,7 @@ import {sharedOpen,sharedHasOriginals} from "../shared-cache";
 import {listOriginals,attachOriginals} from "./original-upload";
 import { ChannelLogo } from "./channel-logo";
 import { formatShape, pieceChannels, pieceFormats } from "./content-channels";
-import { baseWireframe, wireframeFor, type Wireframe } from "./content-wireframe";
+import { SketchControls, useSketchEditor, type SketchOptions } from "./content-piece-wireframe";
 import { SketchCanvas } from "./sketch-canvas";
 import { safeContentUrl } from "./content-workflow";
 import m from "./content-media.module.css";
@@ -21,10 +21,9 @@ type Props = {
   channel: string;
   format: string;
   copy: string;
-  sketch?:Wireframe|null;
+  editor: SketchOptions;
   thumb?: string | null;
   canUpload: boolean;
-  onEditWireframe?: (index:number) => void;
 };
 type Media = { url: string; video: boolean };
 const IMAGES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -98,7 +97,7 @@ function allowTypes(format:string,images:string[],shared:boolean){
   return (["video","story"].includes(formatShape(format))?[...images,...(shared?["video/mp4"]:MOVIES)]:images).join(",");
 }
 
-function Gallery({ client, record, channel, format, copy, sketch, thumb, canUpload, onEditWireframe, scope }: Props & { scope: string }) {
+function Gallery({ client, record, channel, format, copy, editor, thumb, canUpload, scope }: Props & { scope: string }) {
   const [media, setMedia] = useState(new Map<number, Media>());
   const shared=sharedOpen();
   const images=shared?IMAGES.filter(t=>t!=="image/gif"):IMAGES;
@@ -115,15 +114,34 @@ function Gallery({ client, record, channel, format, copy, sketch, thumb, canUplo
   const v = record.values;
   const shape = formatShape(format);
   const allowVideo = shape === "video" || shape === "story";
-  const saved = sketch?.channel===channel&&sketch.format===format?sketch:wireframeFor(v, channel, format);
-  const wire = saved?.frames.length && saved.shape === shape && saved.channel === channel
-    ? saved : baseWireframe({ values: { ...v, copy }, channel, format, visual: {}, at: record.updatedAt, by: record.user });
+  const sketch=useSketchEditor(record, channel, format, copy, editor);
+  const wire=sketch.shown;
+  const [editing, setEditing]=useState(false);
+  const canvas=useRef<HTMLDivElement>(null);
+  const focusTitle=useRef(false);
   const count = Math.max(wire.frames.length, ...Array.from(media.keys(), (n) => n + 1));
   const index = Math.min(position, count - 1);
   const frame = wire.frames[index];
   const original = media.get(index);
   const artwork = original?.url || (index === 0 ? thumb : null);
-  const showArt = Boolean(artwork && (!frame || (preferArt ?? (Boolean(original)&&!sketch))));
+  const showArt = Boolean(artwork && (!frame || (preferArt ?? (Boolean(original)&&!editing&&!sketch.dirty))));
+  const showTools = !showArt && !!frame && (editing || sketch.dirty || (!sketch.editable && !!sketch.saved));
+  function beginEditing() {
+    if (!sketch.editable || showArt) return;
+    setPreferArt(false);
+    setEditing(true);
+  }
+  function editHere() {
+    focusTitle.current=true;
+    setPreferArt(false);
+    setEditing(true);
+  }
+  useLayoutEffect(()=>{
+    if (focusTitle.current && editing && !showArt) {
+      focusTitle.current=false;
+      canvas.current?.querySelector("textarea")?.focus();
+    }
+  },[editing,showArt]);
   const showUpload = !original&&canUpload&&(!artwork||record.source!=="demo");
   const inRecord=!!channel&&!!format&&pieceChannels(v).includes(channel)&&pieceFormats(v)[channel]===format;
   const canPick=canUpload&&Boolean(channel&&format)&&(!shared||inRecord);
@@ -194,35 +212,42 @@ function Gallery({ client, record, channel, format, copy, sketch, thumb, canUplo
 
   return <article className={m.mock} aria-label={`Vista previa en ${channel || "canal a definir"}`}>
     <header><ChannelLogo channel={channel} size={18} decorative /><strong>{client.name}</strong><small>{format || "Sin formato"}</small></header>
-    <div className={m.canvas} data-sketch={!showArt&&!!frame} data-aspect={wire.aspect}>
-      {showArt && artwork ? original?.video
-        ? <video key={artwork} src={artwork} controls playsInline preload="metadata" aria-label={`Video de ${v.titulo}`} />
-        : <img src={artwork} alt={`Pieza de ${v.titulo} · ${index + 1}`} />
-        : frame ? <SketchCanvas frame={frame} index={index} total={wire.frames.length} aspect={wire.aspect}/> : null}
-    </div>
-    {count > 1 ? <div className={m.nav}>
-      <button type="button" aria-label="Lámina anterior" disabled={index === 0} onClick={() => setPosition(index - 1)}><ChevronLeft size={18} /></button>
-      <div className={m.strip} ref={strip}>
-        {Array.from({ length: count }, (_, i) => {
-          const item = media.get(i);
-          const image = item?.url || (i === 0 ? thumb : null);
-          return <button type="button" key={i} aria-label={`Ver lámina ${i + 1}`} aria-pressed={index === i} onClick={() => setPosition(i)}>
-            {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : wire.frames[i] ? <SketchCanvas frame={wire.frames[i]} index={i} total={wire.frames.length} aspect={wire.aspect} thumbnail/> : <span aria-hidden><Photo size={15}/></span>}
-          </button>;
-        })}
+    <section className={m.preview} aria-label={showArt?"Archivo original":"Boceto preliminar"} aria-busy={sketch.busy}>
+      <div className={m.canvas} ref={canvas} onFocus={beginEditing} data-sketch={!showArt&&!!frame} data-aspect={wire.aspect}>
+        {showArt && artwork ? original?.video
+          ? <video key={artwork} src={artwork} controls playsInline preload="metadata" aria-label={`Video de ${v.titulo}`} />
+          : <img src={artwork} alt={`Pieza de ${v.titulo} · ${index + 1}`} />
+          : frame ? <SketchCanvas key={frame.id} frame={frame} index={index} total={wire.frames.length} aspect={wire.aspect}
+            disabled={sketch.busy} onEdit={sketch.editable?patch=>sketch.patchFrame(index,patch):undefined}/> : null}
       </div>
-      <button type="button" aria-label="Lámina siguiente" disabled={index === count - 1} onClick={() => setPosition(index + 1)}><ChevronRight size={18} /></button>
-    </div> : null}
-    <div className={m.tools}>
-      <div className={m.switch}>
-        <button type="button" aria-pressed={!showArt} disabled={!frame} onClick={() => setPreferArt(false)}>Boceto</button>
-        <button type="button" aria-pressed={Boolean(showArt)} disabled={!artwork&&(!canAdd||busy||unavailable)} title={showUpload?"Subir original para esta lámina":"Ver original"} onClick={()=>{
-          if(canAdd&&!busy&&!unavailable&&(!artwork||showUpload))upload.current?.click();
-          else if(artwork)setPreferArt(true);
-        }}>{!original && artwork && record.source === "demo" ? "Ejemplo" : "Original"}</button>
+      {count > 1 ? <div className={m.nav}>
+        <button type="button" aria-label="Lámina anterior" disabled={index === 0} onClick={() => setPosition(index - 1)}><ChevronLeft size={18} /></button>
+        <div className={m.strip} ref={strip}>
+          {Array.from({ length: count }, (_, i) => {
+            const item = editing && !showArt && wire.frames[i] ? undefined : media.get(i);
+            const image = item?.url || (i === 0 && (!editing || showArt) ? thumb : null);
+            return <button type="button" key={i} aria-label={`Ver lámina ${i + 1}`} aria-pressed={index === i} onClick={() => setPosition(i)}>
+              {item?.video ? <Video size={15} /> : image ? <img src={image} alt="" /> : wire.frames[i] ? <SketchCanvas frame={wire.frames[i]} index={i} total={wire.frames.length} aspect={wire.aspect} thumbnail/> : <span aria-hidden><Photo size={15}/></span>}
+            </button>;
+          })}
+        </div>
+        <button type="button" aria-label="Lámina siguiente" disabled={index === count - 1} onClick={() => setPosition(index + 1)}><ChevronRight size={18} /></button>
+      </div> : null}
+      <div className={m.tools}>
+        <div className={m.switch}>
+          <button type="button" aria-pressed={!showArt} disabled={!frame} onClick={() => setPreferArt(false)}>Boceto</button>
+          <button type="button" aria-pressed={Boolean(showArt)} disabled={!artwork&&(!canAdd||busy||unavailable)} title={showUpload?"Subir original para esta lámina":"Ver original"} onClick={()=>{
+            if(canAdd&&!busy&&!unavailable&&(!artwork||showUpload))upload.current?.click();
+            else if(artwork)setPreferArt(true);
+          }}>{!original && artwork && record.source === "demo" ? "Ejemplo" : "Original"}</button>
+        </div>
       </div>
-    </div>
-    {onEditWireframe&&frame&&<button type="button" className={m.upload} onClick={()=>{setPreferArt(false);onEditWireframe(index);}}><Pencil size={14}/>Editar boceto</button>}
+      {showTools ? <SketchControls editor={sketch} index={index} onClose={()=>setEditing(false)}/>
+        : sketch.editable&&frame&&<button type="button" className={m.upload} disabled={sketch.busy} onClick={editHere}>
+          <Pencil size={14} aria-hidden/>{sketch.dirty?"Continuar edición del boceto":"Editar boceto"}
+        </button>}
+      {sketch.dirty&&!frame&&<small className={m.note}>Boceto sin guardar. Volvé a una lámina con boceto para continuar.</small>}
+    </section>
     {canAdd ? <>
       <input ref={upload} type="file" hidden aria-label="Archivos originales" accept={accept} multiple={maxFiles > 1} disabled={busy||unavailable}
         onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; void addFiles(files); }} />

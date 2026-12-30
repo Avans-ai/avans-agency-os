@@ -16,7 +16,8 @@
   line-height: 1.35;
   container-type: inline-size;
 }
-.mock > header, .mock a, .mock button {
+.preview { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; min-width:0; }
+.mock > header, .mock a, .mock button:where(.upload,.nav button,.switch button,.error button) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -26,7 +27,7 @@
 .mock > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mock > header small { flex-shrink: 0; margin-left: auto; color: var(--av-text-muted); font-size: 12px; }
 .mock a { color: var(--av-link); font-size: 12px; }
-.mock button {
+.mock button:where(.upload,.nav button,.switch button,.error button) {
   background: transparent;
   cursor: pointer;
   color: inherit;
@@ -38,8 +39,8 @@
   font-weight: 500;
   padding: 4px;
 }
-.mock button:enabled:hover { background: var(--av-accent-soft); }
-.mock button:disabled { opacity: .45; cursor: default; }
+.mock button:where(.upload,.nav button,.switch button,.error button):enabled:hover { background: var(--av-accent-soft); }
+.mock button:where(.upload,.nav button,.switch button,.error button):disabled { opacity: .45; cursor: default; }
 
 .canvas {
   position: relative;

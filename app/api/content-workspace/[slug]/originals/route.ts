@@ -1,3 +1,4 @@
+import {operationalRole,teamKey} from "../../../../../lib/content-workspace/production-team";
 import {NextResponse} from "next/server";
 import {isSameOrigin,requireApiAuth} from "../../../../../lib/auth/session";
 import {createSupabaseAdminClient} from "../../../../../lib/supabase/admin";
@@ -48,7 +49,7 @@ export async function POST(request:Request,{params}:{params:Promise<{slug:string
       if(items.some(item=>!item.url))return fail(503);
       return json({items});
     }
-    const role=account.role;
+    const role=target.record.values.calendario?operationalRole(account.role,ctx.userId,state.document[teamKey]):account.role;
     if(!account.edit||(draft&&atPM(draft.state))||
        !(role==="admin"||role==="pm"||role==="content"||role==="designer")||
        !canUploadOriginal(target.record,role))return fail(403);

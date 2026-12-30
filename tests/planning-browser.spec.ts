@@ -102,10 +102,9 @@ test("un boceto con un término prohibido o un error de red no entrega la pieza 
     .click();
   await page.getByRole("button", { name: "Editar boceto" }).click();
   const card = page.getByRole("region", { name: "Boceto preliminar" });
-  const text = card
-    .getByRole("listitem")
-    .nth(1)
-    .getByLabel("Texto", { exact: true });
+  const slide = card.getByRole("button", {name:"Ver lámina 2"});
+  await slide.click();
+  const text = card.getByLabel("Texto", { exact: true });
   await text.fill("Participá del sorteo");
   await card.getByRole("button", { name: "Guardar boceto" }).click();
   await expect(text).toHaveValue("Participá del sorteo");
@@ -131,6 +130,7 @@ test("un boceto con un término prohibido o un error de red no entrega la pieza 
     "Cuando llueve, aumentá la distancia de frenado.",
   );
   await page.getByRole("button", { name: "Editar boceto" }).click();
+  await slide.click();
   await text.fill("Circulá con las luces bajas.");
   await card.getByRole("button", { name: "Guardar boceto" }).click();
   await page.route("**/api/content-ai/audit", (route) =>

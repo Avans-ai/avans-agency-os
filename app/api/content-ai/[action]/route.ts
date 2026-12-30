@@ -1,3 +1,5 @@
+import {operationalRole,teamKey} from "../../../../lib/content-workspace/production-team";
+import {productionRole,allowed} from "../../../v2/os/modules/production";
 import {exampleSlug} from "../../../../lib/content-workspace/axis-example";
 import {previewAccount,previewRun} from "../../../../lib/content-workspace/axis-preview";
 /* IA de Contenidos (servidor). GET status · POST copy | improve | variants | tone | wireframe | audit.
@@ -15,7 +17,7 @@ import { lines } from "../../../v2/os/modules/content-guidelines-model";
 import {readProfile} from "../../../../lib/client-profile/access";
 import {editorialContext} from "../../../../lib/client-profile/editorial";
 import { getAccount, getState, readEditorial } from "../../../../lib/content-workspace/access";
-import { withVerifiedContext } from "../../../../lib/content-workspace/model";
+import { withVerifiedContext,piecesKey,records } from "../../../../lib/content-workspace/model";
 import { isSameOrigin, requireApiAuth } from "../../../../lib/auth/session";
 
 import { buildContentPrompt } from "../../../../lib/content-ai/prompts";
@@ -97,6 +99,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     scope={organizationId:account.org,clientId:account.id};
     try {
       const {document}=await getState(account.id,account.org);
+      const target=records(document,piecesKey).find(row=>row.id===input.piece.id);
+      if(target?.values.calendario){
+        const role=operationalRole(account.role,auth.ctx.userId,document[teamKey]);
+        const owner=productionRole(target.values);
+        const writing=target.values.estado==="Borrador"||target.values.estado==="Ajustes"&&owner==="content";
+        if(!allowed(role,owner)||!writing&&!(action==="audit"&&owner==="pm"))return json({error:"SCOPE"},403);
+      }
       const profile=account.manage?await readProfile(account):null;
       input=withVerifiedContext(input,document,account.name,profile?editorialContext(profile.document["knowledge:v1"],account.slug):await readEditorial(account));
       if(action==="audit"){

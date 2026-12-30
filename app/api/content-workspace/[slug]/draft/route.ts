@@ -1,8 +1,9 @@
+import {operationalRole,teamKey} from "../../../../../lib/content-workspace/production-team";
 import { NextResponse } from "next/server";
 import { requireApiAuth, isSameOrigin } from "../../../../../lib/auth/session";
 import { getAccount, getState, readEditorial } from "../../../../../lib/content-workspace/access";
 import { readProfile } from "../../../../../lib/client-profile/access";
-import { draftAllowed, remaining, limitedProvider, model } from "../../../../../lib/client-profile/strategy";
+import { productionAssistantAllowed, remaining, limitedProvider, model } from "../../../../../lib/client-profile/strategy";
 import { draftRequest, draftPrompt, parseDraft } from "../../../../../lib/content-workspace/channel-drafts";
 import { createSupabaseAdminClient } from "../../../../../lib/supabase/admin";
 
@@ -31,9 +32,10 @@ export async function POST(req:Request, {params}:{params:Promise<{slug:string}>}
   try {
     const {slug} = await params;
     const account = await getAccount(auth.ctx,slug);
-    if (!account?.edit || !account.contentActive || !draftAllowed(auth.ctx,account))
+    if (!account?.edit || !account.contentActive || !productionAssistantAllowed(auth.ctx,account))
       return fail(403,"La generación de contenidos no está habilitada para esta cuenta.");
     const current = await getState(account.id,account.org);
+    if(!["admin","content"].includes(operationalRole(account.role,auth.ctx.userId,current.document[teamKey])))return fail(403,"El CM prepara el borrador.");
     if (current.revision!==input.revision) return fail(409,"La cuenta cambió. Revisá los datos antes de continuar.");
     const profile = account.manage ? await readProfile(account) : null;
     if (profile?.document["service-modules"]?.modules.contenidos?.active===false) return fail(403,"Contenidos está inactivo.");
